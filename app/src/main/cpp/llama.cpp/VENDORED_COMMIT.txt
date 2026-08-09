@@ -1,0 +1,6 @@
+Upstream: https://github.com/ggml-org/llama.cpp
+Commit: 1425386fd996511e1f3295e7366c38289a92a271
+Retrieved: 2026-07-23
+
+This project intentionally vendors the source used for the Android arm64 build so
+the App does not need to download an inference runtime on the device.

@@ -1,0 +1,6 @@
+<resources>
+    <color name="launcher_background">#147A4B</color>
+    <color name="app_background">#F2F2F7</color>
+    <color name="app_surface">#FFFFFF</color>
+    <color name="app_accent">#007A66</color>
+</resources>

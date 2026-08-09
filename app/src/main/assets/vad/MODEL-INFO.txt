@@ -1,0 +1,7 @@
+Silero VAD 16 kHz ONNX opset 15
+
+Source: https://github.com/snakers4/silero-vad
+Commit: 76e3dc408eb2a5c655c34e230d2d5459b4439daa
+Path: src/silero_vad/data/silero_vad_16k_op15.onnx
+SHA-256: 7ED98DDBAD84CCAC4CD0AEB3099049280713DF825C610A8ED34543318F1B2C49
+License: MIT

@@ -1,0 +1,65 @@
+package app.lingualive.caption;
+
+import org.junit.Test;
+
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+public final class SemanticTranslationBufferTest {
+    @Test
+    public void stableFragmentsWaitForAnEndpoint() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+
+        assertTrue(buffer.offerStable("1234567890", false).isEmpty());
+        assertTrue(buffer.offerStable("abcdefghij", false).isEmpty());
+        assertEquals("1234567890 abcdefghij tail", buffer.composeDraft("tail"));
+
+        assertEquals(List.of("1234567890 abcdefghij"),
+                buffer.offerStable("", true));
+        assertEquals("", buffer.pendingText());
+    }
+
+    @Test
+    public void sentenceBoundaryFlushesWithoutWaitingForEndpoint() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+
+        assertEquals(List.of("これは一つ目の文です。"),
+                buffer.offerStable("これは一つ目の文です。次の文", false));
+        assertEquals("次の文", buffer.pendingText());
+    }
+
+    @Test
+    public void continuousSpeechIsBoundedWithoutLosingText() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        String source = "123456789012345678901234567890tail";
+
+        List<String> first = buffer.offerStable(source, false);
+        List<String> last = buffer.offerStable("", true);
+
+        assertEquals("123456789012345678901234567890", first.get(0));
+        assertEquals(List.of("tail"), last);
+        assertEquals(source, first.get(0) + last.get(0));
+    }
+
+    @Test
+    public void draftIsBoundedForLowLatencyTranslation() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        buffer.offerStable("12345678901234567890", false);
+
+        assertEquals("12345678901234567890 abcdefghijklmno",
+                buffer.composeDraft("abcdefghijklmnopqrstuvwxyz"));
+    }
+
+    @Test
+    public void clearDropsPendingClause() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        buffer.offerStable("pending", false);
+
+        buffer.clear();
+
+        assertEquals("", buffer.pendingText());
+        assertEquals("draft", buffer.composeDraft("draft"));
+    }
+}

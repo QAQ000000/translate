@@ -1,0 +1,17 @@
+.gradle/
+**/build/
+**/.cxx/
+.idea/
+local.properties
+*.iml
+*.jks
+*.keystore
+*.hprof
+*.log
+*.apk
+*.aab
+work/
+outputs/
+mp3/
+.codex-*.png
+captures/

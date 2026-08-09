@@ -1,0 +1,419 @@
+package app.lingualive.caption;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+
+import java.io.File;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Loads the real on-device Marian model and reports a non-empty long-caption translation. */
+public final class MarianTestInstrumentation extends Instrumentation {
+    private Bundle arguments;
+
+    @Override
+    public void onCreate(Bundle arguments) {
+        this.arguments = arguments;
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override
+    public void onStart() {
+        Bundle resultBundle = new Bundle();
+        try {
+            Context target = getTargetContext();
+            if (arguments != null
+                    && "translation_benchmark".equals(arguments.getString("mode"))) {
+                TranslationBenchmarkProbe.run(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "settings".equals(arguments.getString("mode"))) {
+                runSettingsProbe(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "vad".equals(arguments.getString("mode"))) {
+                runVadProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "bergamot".equals(arguments.getString("mode"))) {
+                runBergamotProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "marian".equals(arguments.getString("mode"))) {
+                runMarianProbe(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null
+                    && "bergamot_controller".equals(arguments.getString("mode"))) {
+                runBergamotControllerProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null
+                    && "bergamot_pipeline".equals(arguments.getString("mode"))) {
+                runBergamotPipelineProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "hy_mt".equals(arguments.getString("mode"))) {
+                runHyMtProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null
+                    && "hy_mt_benchmark".equals(arguments.getString("mode"))) {
+                HyMtBenchmarkProbe.run(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            File modelDirectory = new File(target.getExternalFilesDir(null),
+                    "models/translation/OPUS-MT-en-zh");
+            String source = "This is a long rolling recognition result from a foreign video, "
+                    + "and it should show actual Chinese translation instead of only saying ready.";
+
+            try (MarianTranslationEngine engine = new MarianTranslationEngine(modelDirectory)) {
+                MarianTranslationEngine.Result result = engine.translate(source);
+                if (result.text == null || result.text.trim().isEmpty()) {
+                    throw new AssertionError("Marian returned an empty translation");
+                }
+                if (!TranslationResultGate.matches(7L, 7L, source, source)) {
+                    throw new AssertionError("Full recognition source was rejected by the result gate");
+                }
+                if (TranslationResultGate.matches(6L, 7L, source, source)) {
+                    throw new AssertionError("Stale controller generation was accepted");
+                }
+                resultBundle.putString("translation", result.text);
+                resultBundle.putLong("encoder_ms", result.encoderMs);
+                resultBundle.putLong("first_decoder_ms", result.firstDecoderMs);
+                resultBundle.putLong("decoder_ms", result.decoderMs);
+                resultBundle.putLong("total_ms", result.totalMs);
+                resultBundle.putInt("tokens", result.tokens);
+            }
+            finish(Activity.RESULT_OK, resultBundle);
+        } catch (Throwable error) {
+            resultBundle.putString("error", error.toString());
+            finish(Activity.RESULT_CANCELED, resultBundle);
+        }
+    }
+
+    private static void runSettingsProbe(Context target, Bundle arguments,
+                                         Bundle resultBundle) {
+        SharedPreferences preferences = target.getSharedPreferences(
+                MainActivity.PREFS, Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = preferences.edit();
+        if (arguments.containsKey("translation_enabled")) {
+            editor.putBoolean("translation_enabled",
+                    strictBoolean(arguments, "translation_enabled"));
+        }
+        if (arguments.containsKey("recognition_enabled")) {
+            editor.putBoolean("recognition_enabled",
+                    strictBoolean(arguments, "recognition_enabled"));
+        }
+        if (arguments.containsKey("audio_source")) {
+            String audioSource = arguments.getString("audio_source", "").trim();
+            if (!"microphone".equals(audioSource) && !"internal".equals(audioSource)) {
+                throw new IllegalArgumentException(
+                        "audio_source must be microphone or internal");
+            }
+            editor.putString("audio_source", audioSource);
+        }
+        if (!editor.commit()) {
+            throw new IllegalStateException("Unable to persist application settings");
+        }
+        resultBundle.putBoolean("translation_enabled",
+                preferences.getBoolean("translation_enabled", false));
+        resultBundle.putBoolean("recognition_enabled",
+                preferences.getBoolean("recognition_enabled", false));
+        resultBundle.putString("audio_source",
+                preferences.getString("audio_source", "microphone"));
+    }
+
+    private static boolean strictBoolean(Bundle arguments, String name) {
+        String value = arguments.getString(name, "").trim();
+        if ("true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return false;
+        }
+        throw new IllegalArgumentException(name + " must be true or false");
+    }
+
+    private static void runVadProbe(Context target, Bundle resultBundle) throws Exception {
+        short[] silence = new short[1600];
+        float probability;
+        long started = android.os.SystemClock.elapsedRealtimeNanos();
+        try (SileroVadEngine engine = new SileroVadEngine(target)) {
+            probability = engine.observe(silence, silence.length);
+            for (int index = 0; index < 9; index++) {
+                probability = engine.observe(silence, silence.length);
+            }
+        }
+        long totalMs = (android.os.SystemClock.elapsedRealtimeNanos() - started) / 1_000_000L;
+        if (!Float.isFinite(probability) || probability < 0f || probability > 1f) {
+            throw new AssertionError("Silero returned an invalid probability: " + probability);
+        }
+        resultBundle.putFloat("silence_probability", probability);
+        resultBundle.putLong("load_and_30_chunks_ms", totalMs);
+    }
+
+    private static void runBergamotProbe(Context target, Bundle resultBundle) throws Exception {
+        File modelDirectory = new File(target.getExternalFilesDir(null),
+                "models/translation/Bergamot-en-zh");
+        File configFile = new File(modelDirectory, "config.yml");
+        String[] samples = new String[]{
+                "The train will leave soon, so hurry up.",
+                "It is okay. I will stay here with you.",
+                "If you open this door, you cannot come back.",
+                "Do you really remember what happened yesterday?",
+                "Be quiet. Someone is approaching.",
+                "Go ahead. I will catch up with you later.",
+                "I cannot believe that story.",
+                "Wait here and he will certainly come."
+        };
+        long started = android.os.SystemClock.elapsedRealtime();
+        try (BergamotTranslationEngine engine = new BergamotTranslationEngine(configFile)) {
+            long loadedAt = android.os.SystemClock.elapsedRealtime();
+            engine.translate(samples[0]);
+            long totalMs = 0L;
+            int tokens = 0;
+            String lastTranslation = "";
+            for (String sample : samples) {
+                BergamotTranslationEngine.Result result = engine.translate(sample);
+                if (result.text.isEmpty()) {
+                    throw new AssertionError("Bergamot returned an empty translation");
+                }
+                totalMs += result.totalMs;
+                tokens += result.tokens;
+                lastTranslation = result.text;
+            }
+            resultBundle.putLong("load_ms", loadedAt - started);
+            resultBundle.putInt("samples", samples.length);
+            resultBundle.putInt("tokens", tokens);
+            resultBundle.putLong("translation_ms", totalMs);
+            resultBundle.putFloat("tokens_per_second", totalMs <= 0 ? 0f
+                    : tokens * 1000f / totalMs);
+            resultBundle.putString("last_translation", lastTranslation);
+        }
+    }
+
+    private static void runMarianProbe(Context target, Bundle arguments,
+                                       Bundle resultBundle) throws Exception {
+        String modelId = arguments.getString("model_id", "OPUS-MT-en-zh").trim();
+        if (!modelId.matches("[A-Za-z0-9._-]+")) {
+            throw new IllegalArgumentException("Invalid Marian model_id");
+        }
+        File modelDirectory = new File(target.getExternalFilesDir(null),
+                "models/translation/" + modelId);
+        String language = arguments.getString("source_language", "en").trim();
+        String[] samples;
+        if ("ja".equals(language)) {
+            samples = new String[]{
+                    "もうすぐ列車が出る。急いで！",
+                    "大丈夫、私がそばにいる。",
+                    "この扉を開けたら、もう戻れない。",
+                    "昨日のこと、本当に覚えていないの？",
+                    "静かにして。誰かが近づいてくる。",
+                    "先に行って。あとで必ず追いつく。",
+                    "そんな話、信じられるわけがない。",
+                    "ここで待っていれば、彼はきっと来る。"
+            };
+        } else if ("ko".equals(language)) {
+            samples = new String[]{
+                    "곧 기차가 출발해. 서둘러!",
+                    "괜찮아, 내가 곁에 있을게.",
+                    "이 문을 열면 다시는 돌아갈 수 없어.",
+                    "어제 일을 정말 기억하지 못하는 거야?",
+                    "조용히 해. 누군가 다가오고 있어.",
+                    "먼저 가. 나중에 꼭 따라갈게.",
+                    "그런 말을 내가 믿을 것 같아?",
+                    "여기서 기다리면 그는 반드시 올 거야."
+            };
+        } else if ("en".equals(language)) {
+            samples = new String[]{
+                "The train will leave soon, so hurry up.",
+                "It is okay. I will stay here with you.",
+                "If you open this door, you cannot come back.",
+                "Do you really remember what happened yesterday?",
+                "Be quiet. Someone is approaching.",
+                "Go ahead. I will catch up with you later.",
+                "I cannot believe that story.",
+                "Wait here and he will certainly come."
+            };
+        } else {
+            throw new IllegalArgumentException("Unsupported Marian source_language: " + language);
+        }
+        long started = android.os.SystemClock.elapsedRealtime();
+        try (MarianTranslationEngine engine = new MarianTranslationEngine(modelDirectory)) {
+            long loadedAt = android.os.SystemClock.elapsedRealtime();
+            engine.translate(samples[0]);
+            long totalMs = 0L;
+            long encoderMs = 0L;
+            long firstTokenMs = 0L;
+            long decoderMs = 0L;
+            int tokens = 0;
+            String lastTranslation = "";
+            StringBuilder translations = new StringBuilder();
+            for (String sample : samples) {
+                MarianTranslationEngine.Result result = engine.translate(sample);
+                if (result.text.isEmpty()) {
+                    throw new AssertionError("Marian returned an empty translation");
+                }
+                totalMs += result.totalMs;
+                encoderMs += result.encoderMs;
+                firstTokenMs += result.firstDecoderMs;
+                decoderMs += result.decoderMs;
+                tokens += result.tokens;
+                lastTranslation = result.text;
+                if (translations.length() > 0) {
+                    translations.append('\n');
+                }
+                translations.append(result.text);
+            }
+            resultBundle.putLong("load_ms", loadedAt - started);
+            resultBundle.putInt("samples", samples.length);
+            resultBundle.putInt("tokens", tokens);
+            resultBundle.putLong("translation_ms", totalMs);
+            resultBundle.putLong("mean_encoder_ms", encoderMs / samples.length);
+            resultBundle.putLong("mean_first_token_ms", firstTokenMs / samples.length);
+            resultBundle.putFloat("decoder_tokens_per_second", decoderMs <= 0 ? 0f
+                    : tokens * 1000f / decoderMs);
+            resultBundle.putString("model_id", modelId);
+            resultBundle.putString("source_language", language);
+            resultBundle.putString("translations", translations.toString());
+            resultBundle.putString("last_translation", lastTranslation);
+        }
+    }
+
+    private static void runBergamotControllerProbe(Context target,
+                                                    Bundle resultBundle) throws Exception {
+        File modelDirectory = new File(target.getExternalFilesDir(null),
+                "models/translation/Bergamot-en-zh");
+        File configFile = new File(modelDirectory, "config.yml");
+        CountDownLatch ready = new CountDownLatch(1);
+        CountDownLatch translated = new CountDownLatch(1);
+        AtomicReference<String> result = new AtomicReference<>("");
+        AtomicReference<String> error = new AtomicReference<>("");
+        long started = android.os.SystemClock.elapsedRealtime();
+        try (RealtimeTranslationController controller =
+                     new RealtimeTranslationController(modelDirectory, configFile,
+                             "bergamot", "zh-CN", "zh-CN",
+                             new RealtimeTranslationController.Listener() {
+                                 @Override
+                                 public void onStatus(String status) {
+                                     if ("翻译就绪".equals(status)) {
+                                         ready.countDown();
+                                     }
+                                 }
+
+                                 @Override
+                                 public void onTranslation(String source, String translation) {
+                                     result.set(translation);
+                                     translated.countDown();
+                                 }
+
+                                 @Override
+                                 public void onError(String message) {
+                                     error.set(message);
+                                     ready.countDown();
+                                     translated.countDown();
+                                 }
+                             })) {
+            controller.start();
+            if (!ready.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Bergamot controller did not become ready");
+            }
+            if (!error.get().isEmpty()) {
+                throw new AssertionError(error.get());
+            }
+            long readyAt = android.os.SystemClock.elapsedRealtime();
+            controller.submit("Real-time subtitles should update quickly.");
+            if (!translated.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Bergamot controller did not return a translation");
+            }
+            if (!error.get().isEmpty() || result.get().trim().isEmpty()) {
+                throw new AssertionError(error.get().isEmpty()
+                        ? "Bergamot controller returned an empty translation" : error.get());
+            }
+            resultBundle.putLong("ready_ms", readyAt - started);
+            resultBundle.putLong("callback_ms",
+                    android.os.SystemClock.elapsedRealtime() - readyAt);
+            resultBundle.putString("translation", result.get());
+        }
+    }
+
+    private static void runBergamotPipelineProbe(Context target,
+                                                  Bundle resultBundle) throws Exception {
+        runPipelineDirection(target, resultBundle, "ja",
+                "Bergamot-ja-en-zh", "もうすぐ列車が出る。急いで！");
+        runPipelineDirection(target, resultBundle, "ko",
+                "Bergamot-ko-en-zh", "곧 기차가 출발합니다. 서두르세요!");
+    }
+
+    private static void runPipelineDirection(Context target, Bundle resultBundle,
+                                             String key, String modelId,
+                                             String source) throws Exception {
+        File modelDirectory = new File(target.getExternalFilesDir(null),
+                "models/translation/" + modelId);
+        File configFile = new File(modelDirectory, "stage1/config.yml");
+        long started = android.os.SystemClock.elapsedRealtime();
+        try (BergamotTranslationEngine engine = new BergamotTranslationEngine(configFile)) {
+            long loadedAt = android.os.SystemClock.elapsedRealtime();
+            engine.translate(source);
+            BergamotTranslationEngine.Result result = engine.translate(source);
+            if (result.text.isEmpty()) {
+                throw new AssertionError(modelId + " returned an empty translation");
+            }
+            resultBundle.putLong(key + "_load_ms", loadedAt - started);
+            resultBundle.putLong(key + "_translation_ms", result.totalMs);
+            resultBundle.putInt(key + "_tokens", result.tokens);
+            resultBundle.putFloat(key + "_tokens_per_second",
+                    result.totalMs <= 0 ? 0f : result.tokens * 1000f / result.totalMs);
+            resultBundle.putString(key + "_translation", result.text);
+        }
+    }
+
+    private static void runHyMtProbe(Context target, Bundle resultBundle) throws Exception {
+        File modelFile = new File(target.getExternalFilesDir(null),
+                "models/translation/Hy-MT1.5-1.8B-1.25bit/Hy-MT1.5-1.8B-1.25bit.gguf");
+        long started = android.os.SystemClock.elapsedRealtime();
+        try (QwenTranslationEngine engine = new QwenTranslationEngine(modelFile)) {
+            if (engine.supportsContext()) {
+                throw new AssertionError("HY-MT must translate the current caption without context labels");
+            }
+            resultBundle.putLong("load_ms",
+                    android.os.SystemClock.elapsedRealtime() - started);
+            runHyMtDirection(resultBundle, engine, "ja",
+                    "もうすぐ列車が出る。急いで！");
+            runHyMtDirection(resultBundle, engine, "ko",
+                    "곧 기차가 출발합니다. 서두르세요!");
+        }
+    }
+
+    private static void runHyMtDirection(Bundle resultBundle, QwenTranslationEngine engine,
+                                         String key, String source) {
+        QwenTranslationEngine.Result result = engine.translateWithMetrics(source, "zh-CN");
+        if (result.text.isEmpty()) {
+            throw new AssertionError("HY-MT " + key + " returned an empty translation");
+        }
+        resultBundle.putLong(key + "_translation_ms", result.totalMs);
+        resultBundle.putLong(key + "_prompt_ms", result.promptMs);
+        resultBundle.putLong(key + "_decode_ms", result.decodeMs);
+        resultBundle.putInt(key + "_tokens", result.tokens);
+        resultBundle.putFloat(key + "_tokens_per_second",
+                result.totalMs <= 0 ? 0f : result.tokens * 1000f / result.totalMs);
+        resultBundle.putFloat(key + "_decode_tokens_per_second",
+                result.decodeMs <= 0 ? 0f : result.tokens * 1000f / result.decodeMs);
+        resultBundle.putString(key + "_translation", result.text);
+    }
+}
