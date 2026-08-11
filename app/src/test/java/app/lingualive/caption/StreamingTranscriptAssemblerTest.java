@@ -26,7 +26,7 @@ public final class StreamingTranscriptAssemblerTest {
         StreamingTranscriptAssembler.Update endpoint = assembler.accept("", true);
 
         assertEquals("a short unfinished phrase", endpoint.stableText);
-        assertEquals("", endpoint.displayText);
+        assertEquals("a short unfinished phrase", endpoint.displayText);
     }
 
     @Test
@@ -41,7 +41,8 @@ public final class StreamingTranscriptAssemblerTest {
         assertEquals("", correction.stableText);
         assertEquals("this is a stable phrase waiting for translation",
                 endpoint.stableText);
-        assertEquals("", endpoint.displayText);
+        assertEquals("this is a stable phrase waiting for translation",
+                endpoint.displayText);
     }
 
     @Test
@@ -118,6 +119,33 @@ public final class StreamingTranscriptAssemblerTest {
         assertEquals("", revised.stableText);
         assertEquals("この二つの赤い資格の実力はどれほどなのか今後どこまでシェアを伸ばすのかそして記憶シアなど日本企業への影響を読み解きます",
                 endpoint.stableText);
-        assertEquals("", endpoint.displayText);
+        assertEquals("この二つの赤い資格の実力はどれほどなのか今後どこまでシェアを伸ばすのかそして記憶シアなど日本企業への影響を読み解きます",
+                endpoint.displayText);
+    }
+
+    @Test
+    public void alignedGrowthPromotesOnlyAnOlderStablePrefix() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
+
+        assembler.accept("I think we should go", false, false);
+        StreamingTranscriptAssembler.Update growing = assembler.accept(
+                "I think we should go there", false, false);
+        StreamingTranscriptAssembler.Update endpoint = assembler.accept(
+                "I think we should go there tomorrow", true, true);
+
+        assertEquals("I think", growing.stableText);
+        assertEquals("we should go there tomorrow", endpoint.stableText);
+        assertEquals("I think we should go there tomorrow", endpoint.displayText);
+    }
+
+    @Test
+    public void unalignedNoiseCannotBecomeAStablePrefix() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
+
+        assembler.accept("聞き違えた最初の断片", false, false);
+        StreamingTranscriptAssembler.Update unrelated = assembler.accept(
+                "まったく別の誤認識", false, false);
+
+        assertEquals("", unrelated.stableText);
     }
 }

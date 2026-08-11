@@ -16,7 +16,8 @@ public interface SpeechRecognitionEngine extends AutoCloseable {
     static boolean supports(String engine, String format) {
         return ("onnxruntime".equalsIgnoreCase(engine) && "onnx".equalsIgnoreCase(format))
                 || ("sherpa-onnx".equalsIgnoreCase(engine)
-                && "transducer".equalsIgnoreCase(format));
+                && ("transducer".equalsIgnoreCase(format)
+                || "online-transducer".equalsIgnoreCase(format)));
     }
 
     static SpeechRecognitionEngine open(String engine, String format, File modelDirectory,
@@ -28,6 +29,10 @@ public interface SpeechRecognitionEngine extends AutoCloseable {
         if ("sherpa-onnx".equalsIgnoreCase(engine)
                 && "transducer".equalsIgnoreCase(format)) {
             return new ReazonSpeechEngine(modelDirectory, modelFile, cpuMask);
+        }
+        if ("sherpa-onnx".equalsIgnoreCase(engine)
+                && "online-transducer".equalsIgnoreCase(format)) {
+            return new OnlineZipformerEngine(modelDirectory, modelFile, cpuMask);
         }
         throw new IllegalArgumentException("不支持的识别模型引擎：" + engine + "/" + format);
     }

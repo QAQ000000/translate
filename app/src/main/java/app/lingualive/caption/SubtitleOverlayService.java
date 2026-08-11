@@ -13,9 +13,12 @@ import android.content.pm.ServiceInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Canvas;
 import android.graphics.Insets;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.text.LineBreaker;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -102,12 +105,12 @@ public final class SubtitleOverlayService extends Service {
     private static final long TRANSLATION_RESULT_HOLD_MS = 1500L;
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
     private static final int TRANSLATION_MAX_LINES = 2;
-    private static final int RESIZE_NONE = 0;
-    private static final int RESIZE_LEFT = 1;
-    private static final int RESIZE_TOP = 1 << 1;
-    private static final int RESIZE_RIGHT = 1 << 2;
-    private static final int RESIZE_BOTTOM = 1 << 3;
-    private static final int RESIZE_HANDLE_DP = 18;
+    private static final int RESIZE_NONE = OverlayResizePolicy.NONE;
+    private static final int RESIZE_LEFT = OverlayResizePolicy.LEFT;
+    private static final int RESIZE_TOP = OverlayResizePolicy.TOP;
+    private static final int RESIZE_RIGHT = OverlayResizePolicy.RIGHT;
+    private static final int RESIZE_BOTTOM = OverlayResizePolicy.BOTTOM;
+    private static final int RESIZE_HANDLE_DP = 48;
     private static final int MIN_OVERLAY_WIDTH_DP = 160;
     private static final int MIN_OVERLAY_HEIGHT_DP = 84;
     // Android S+ only forwards touches through a non-touchable overlay at or below this alpha.
@@ -159,6 +162,7 @@ public final class SubtitleOverlayService extends Service {
             new TranslationRequestQueue();
     private final SemanticTranslationBuffer semanticTranslationBuffer =
             new SemanticTranslationBuffer();
+    private final StableSourceBuffer stableSourceBuffer = new StableSourceBuffer();
     private final StreamingTranslationPolicy.DraftGate draftTranslationGate =
             new StreamingTranslationPolicy.DraftGate();
     private long recognitionGeneration;
@@ -178,6 +182,7 @@ public final class SubtitleOverlayService extends Service {
     private float downRawY;
     private int resizeHandle = RESIZE_NONE;
     private boolean resizing;
+    private final Paint resizeChromePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final MediaProjection.Callback mediaProjectionCallback =
             new MediaProjection.Callback() {
                 @Override
@@ -371,6 +376,12 @@ public final class SubtitleOverlayService extends Service {
             public boolean performClick() {
                 return super.performClick();
             }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                drawResizeChrome(canvas);
+            }
         };
         overlayRoot.setOrientation(LinearLayout.VERTICAL);
         overlayRoot.setPadding(dp(18), dp(12), dp(18), dp(14));
@@ -487,6 +498,7 @@ public final class SubtitleOverlayService extends Service {
                 downRawY = event.getRawY();
                 resizeHandle = resizeHandleAt(event);
                 resizing = resizeHandle != RESIZE_NONE;
+                overlayRoot.invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (locked) {
@@ -513,6 +525,7 @@ public final class SubtitleOverlayService extends Service {
                     }
                     resizing = false;
                     resizeHandle = RESIZE_NONE;
+                    overlayRoot.invalidate();
                     return true;
                 }
                 float distance = Math.abs(event.getRawX() - downRawX)
@@ -538,26 +551,8 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private int resizeHandleAt(MotionEvent event) {
-        int handleSize = dp(RESIZE_HANDLE_DP);
-        int width = currentOverlayWidth();
-        int height = currentOverlayHeight();
-        float x = event.getX();
-        float y = event.getY();
-        int handle = RESIZE_NONE;
-        if (x <= handleSize) {
-            handle |= RESIZE_LEFT;
-        } else if (x >= width - handleSize) {
-            handle |= RESIZE_RIGHT;
-        }
-        if (y <= handleSize) {
-            handle |= RESIZE_TOP;
-        } else if (y >= height - handleSize) {
-            handle |= RESIZE_BOTTOM;
-        }
-        if (menuExpanded) {
-            handle &= ~(RESIZE_TOP | RESIZE_BOTTOM);
-        }
-        return handle;
+        return OverlayResizePolicy.handleAt(currentOverlayWidth(), currentOverlayHeight(),
+                event.getX(), event.getY(), dp(RESIZE_HANDLE_DP), !menuExpanded);
     }
 
     private void resizeOverlay(MotionEvent event) {
@@ -609,6 +604,73 @@ public final class SubtitleOverlayService extends Service {
             reflowTranslationPage();
         }
         updateLayout();
+        overlayRoot.invalidate();
+    }
+
+    private void drawResizeChrome(Canvas canvas) {
+        boolean editorVisible = menuExpanded && !locked;
+        if (!editorVisible && !resizing) {
+            return;
+        }
+        float width = overlayRoot.getWidth();
+        float height = overlayRoot.getHeight();
+        if (width <= 0f || height <= 0f) {
+            return;
+        }
+        int accent = Color.argb(resizing ? 245 : 215, 77, 216, 164);
+        resizeChromePaint.setStyle(Paint.Style.STROKE);
+        resizeChromePaint.setStrokeWidth(dp(resizing ? 3 : 2));
+        resizeChromePaint.setColor(accent);
+        canvas.drawRoundRect(new RectF(dp(1), dp(1), width - dp(1), height - dp(1)),
+                dp(5), dp(5), resizeChromePaint);
+
+        resizeChromePaint.setStyle(Paint.Style.FILL);
+        resizeChromePaint.setColor(accent);
+        float corner = dp(8);
+        float edgeLong = dp(24);
+        float edgeShort = dp(4);
+        drawHandle(canvas, 0f, 0f, corner, corner);
+        drawHandle(canvas, width - corner, 0f, width, corner);
+        drawHandle(canvas, 0f, height - corner, corner, height);
+        drawHandle(canvas, width - corner, height - corner, width, height);
+        drawHandle(canvas, 0f, height / 2f - edgeLong / 2f,
+                edgeShort, height / 2f + edgeLong / 2f);
+        drawHandle(canvas, width - edgeShort, height / 2f - edgeLong / 2f,
+                width, height / 2f + edgeLong / 2f);
+        if (!menuExpanded) {
+            drawHandle(canvas, width / 2f - edgeLong / 2f, 0f,
+                    width / 2f + edgeLong / 2f, edgeShort);
+            drawHandle(canvas, width / 2f - edgeLong / 2f, height - edgeShort,
+                    width / 2f + edgeLong / 2f, height);
+        }
+        if (resizing) {
+            drawResizeDimensions(canvas, width, height);
+        }
+    }
+
+    private void drawHandle(Canvas canvas, float left, float top, float right, float bottom) {
+        canvas.drawRoundRect(new RectF(left, top, right, bottom), dp(2), dp(2),
+                resizeChromePaint);
+    }
+
+    private void drawResizeDimensions(Canvas canvas, float width, float height) {
+        float density = getResources().getDisplayMetrics().density;
+        String label = Math.round(width / density) + " × " + Math.round(height / density)
+                + " dp";
+        resizeChromePaint.setTextSize(dp(12));
+        resizeChromePaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        resizeChromePaint.setTextAlign(Paint.Align.CENTER);
+        float textWidth = resizeChromePaint.measureText(label);
+        float centerX = width / 2f;
+        float top = dp(8);
+        resizeChromePaint.setColor(Color.argb(220, 20, 28, 24));
+        canvas.drawRoundRect(new RectF(centerX - textWidth / 2f - dp(8), top,
+                centerX + textWidth / 2f + dp(8), top + dp(26)), dp(6), dp(6),
+                resizeChromePaint);
+        resizeChromePaint.setColor(Color.WHITE);
+        canvas.drawText(label, centerX, top + dp(18), resizeChromePaint);
+        resizeChromePaint.setTypeface(null);
+        resizeChromePaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private int currentOverlayWidth() {
@@ -1381,23 +1443,24 @@ public final class SubtitleOverlayService extends Service {
                             }
                             boolean stable = activeTranslationStable;
                             boolean supersededDraft = !stable && translationRequests.hasStable();
+                            String displayedTranslation = stable
+                                    ? SubtitlePunctuation.atEndpoint(translation, targetLanguage)
+                                    : (translation == null ? "" : translation.trim());
                             activeTranslationSource = "";
                             activeTranslationStable = false;
                             translationResultReady = true;
                             if (supersededDraft) {
                                 Log.d(SCHEDULE_TAG, "discard kind=draft reason=stable_pending");
                             } else if (stable) {
-                                latestCommittedTranslationText = translation == null
-                                        ? "" : translation.trim();
+                                latestCommittedTranslationText = displayedTranslation;
                                 committedTranslationText =
                                         StreamingTranslationHistory.appendCommitted(
-                                                committedTranslationText, translation,
+                                                committedTranslationText, displayedTranslation,
                                                 SubtitleOverlayService.this::translationFitsPage);
                                 draftTranslationText = "";
                                 lastTranslationText = committedTranslationText;
                             } else {
-                                draftTranslationText = translation == null
-                                        ? "" : translation.trim();
+                                draftTranslationText = displayedTranslation;
                                 lastTranslationText = StreamingTranslationHistory.compose(
                                         committedTranslationText, draftTranslationText,
                                         SubtitleOverlayService.this::translationFitsPage);
@@ -1574,7 +1637,7 @@ public final class SubtitleOverlayService extends Service {
                                 }
                             } else if (!translationController.supportsContext()) {
                                 String requestText = semanticStableBatching
-                                        ? semanticTranslationBuffer.composeDraft(text) : text;
+                                        ? stableSourceBuffer.composeDraft(text) : text;
                                 queueRecognizedTranslation(requestText, false);
                             }
                             updateLayout();
@@ -1587,16 +1650,33 @@ public final class SubtitleOverlayService extends Service {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
                             }
+                            String stableDelta = text == null ? "" : text.trim();
+                            String completeSource;
+                            if (endpoint) {
+                                completeSource = SubtitlePunctuation.atEndpoint(
+                                        stableSourceBuffer.finish(stableDelta), inputLanguage);
+                                String finalDisplay = lastRecognitionText.isEmpty()
+                                        ? completeSource : SubtitlePunctuation.atEndpoint(
+                                        lastRecognitionText, inputLanguage);
+                                setSubtitleText(finalDisplay);
+                                updateLayout();
+                            } else {
+                                stableSourceBuffer.append(stableDelta);
+                                completeSource = "";
+                            }
                             if (!translationEnabled || translationController == null
                                     || !translationController.isRunning()) {
                                 return;
                             }
+                            if (!endpoint) {
+                                return;
+                            }
                             if (!semanticStableBatching) {
-                                queueRecognizedTranslation(text, true);
+                                queueRecognizedTranslation(completeSource, true);
                                 return;
                             }
                             List<String> ready = semanticTranslationBuffer.offerStable(
-                                    text, endpoint);
+                                    completeSource, true);
                             for (String chunk : ready) {
                                 queueRecognizedTranslation(chunk, true);
                             }
@@ -1742,6 +1822,7 @@ public final class SubtitleOverlayService extends Service {
         semanticStableBatching = false;
         translationRequests.clear();
         semanticTranslationBuffer.clear();
+        stableSourceBuffer.clear();
         draftTranslationGate.reset();
         activeTranslationSource = "";
         RealtimeTranslationController controller = translationController;

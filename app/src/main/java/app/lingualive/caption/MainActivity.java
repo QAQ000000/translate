@@ -14,6 +14,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -29,12 +30,17 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.AdapterView;
@@ -64,25 +70,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** The user-facing control surface. Model files remain outside the APK. */
 public final class MainActivity extends Activity implements ModelOperationCoordinator.Listener {
     public static final String PREFS = "subtitle_settings";
 
-    private static final int COLOR_BACKGROUND = Color.rgb(242, 242, 247);
-    private static final int COLOR_SURFACE = Color.WHITE;
-    private static final int COLOR_CONTROL = Color.rgb(248, 248, 250);
-    private static final int COLOR_TEXT = Color.rgb(28, 28, 30);
-    private static final int COLOR_TEXT_SECONDARY = Color.rgb(110, 110, 115);
-    private static final int COLOR_ACCENT = Color.rgb(0, 122, 102);
-    private static final int COLOR_ACCENT_SOFT = Color.rgb(229, 246, 241);
-    private static final int COLOR_BLUE = Color.rgb(10, 112, 230);
-    private static final int COLOR_BORDER = Color.rgb(209, 209, 214);
-    private static final int COLOR_WARNING = Color.rgb(168, 91, 0);
-    private static final int COLOR_LIVE = Color.rgb(215, 0, 21);
-    private static final int COLOR_SUCCESS = Color.rgb(22, 132, 86);
     private static final int NAVIGATION_HEIGHT_DP = 64;
     private static final int MAX_PAGE_WIDTH_DP = 640;
 
@@ -101,6 +94,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final String PREF_INPUT_LANGUAGE = "input_language";
     private static final String PREF_TARGET_LANGUAGE = "target_language";
     private static final String PREF_AUDIO_SOURCE = "audio_source";
+    private static final String PREF_MODEL_DOWNLOAD_SOURCE = "model_download_source";
     private static final String PREF_RECOGNITION_ENABLED = "recognition_enabled";
     private static final String PREF_MICROPHONE_PERMISSION_REQUESTED =
             "microphone_permission_requested";
@@ -117,32 +111,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final String AUDIO_MICROPHONE = "microphone";
     private static final String AUDIO_INTERNAL = "internal";
     private static final String MODELSCOPE_RESOLVE =
-            "https://modelscope.cn/models/%s/resolve/master/%s";
+            "https://modelscope.cn/models/%s/resolve/%s/%s";
     private static final String HUGGING_FACE_RESOLVE =
-            "https://huggingface.co/%s/resolve/main/%s";
-    private static final String[] SENSEVOICE_FILES = {
-            "model_quant.onnx", "am.mvn", "config.yaml", "configuration.json", "tokens.json"
-    };
-    private static final String[] SENSEVOICE_SHA256 = {
-            "21dc965f689a78d1604717bf561e40d5a236087c85a95584567835750549e822",
-            "", "", "", ""
-    };
-    private static final String[] OPUS_EN_ZH_FILES = {
-            "onnx/encoder_model_quantized.onnx",
-            "onnx/decoder_model_merged_quantized.onnx",
-            "config.json", "source.spm", "target.spm", "vocab.json"
-    };
-    private static final String[] OPUS_EN_ZH_SHA256 = {
-            "d3b7912bf6a9bd27e4c074c2df91d4ff3d5b4bc5f7f6c8d7cc9c805c98fbafee",
-            "023be4f841f4c47cd65fffcbaa81c0d99d7f7e0138f7ba0e03fa220a4e688aff",
-            "", "", "", ""
-    };
-    private static final String[] HY_MT_Q4_FILES = {
-            "HY-MT1.5-1.8B-Q4_K_M.gguf"
-    };
-    private static final String[] HY_MT_Q4_SHA256 = {
-            "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7"
-    };
+            "https://huggingface.co/%s/resolve/%s/%s";
 
     private static final String[] INPUT_LANGUAGE_CODES = {"auto", "zh", "yue", "en", "ja", "ko"};
     private static final String[] INPUT_LANGUAGE_LABELS = {
@@ -154,17 +125,18 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     };
 
     private SharedPreferences preferences;
+    private ModelCatalog modelCatalog = ModelCatalog.empty();
+    private UiTokens ui;
     private TextView sessionStatus;
     private TextView sessionDetail;
     private TextView overlayStatus;
     private TextView fontSizeValue;
     private TextView colorValue;
     private View colorPreview;
-    private LinearLayout colorOptions;
-    private LinearLayout colorPresetGrid;
-    private Button colorOptionsButton;
     private TextView modelPathValue;
     private TextView modelDiscoveryValue;
+    private TextView asrModelProfileValue;
+    private TextView translationModelProfileValue;
     private TextView asrRuntimeValue;
     private TextView translationRuntimeValue;
     private TextView configurationValue;
@@ -195,9 +167,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private Switch autoShowSwitch;
     private Switch textShadowSwitch;
     private SeekBar fontSizeSeekBar;
-    private Spinner asrModelSpinner;
+    private TextView asrModelPicker;
     private Spinner inputLanguageSpinner;
-    private Spinner translationModelSpinner;
+    private TextView translationModelPicker;
     private Spinner targetLanguageSpinner;
     private LinearLayout asrCpuCoreSection;
     private LinearLayout asrCpuCoreOptions;
@@ -205,14 +177,22 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private LinearLayout translationCpuCoreSection;
     private LinearLayout translationCpuCoreOptions;
     private TextView translationCpuCoreSummary;
+    private LinearLayout asrModelAdvancedSection;
+    private LinearLayout translationModelAdvancedSection;
+    private Button asrModelAdvancedButton;
+    private Button translationModelAdvancedButton;
     private RadioGroup audioSourceGroup;
     private RadioGroup subtitleOrderGroup;
+    private RadioGroup modelDownloadSourceGroup;
     private LinearLayout translationControls;
     private LinearLayout stylePreviewStack;
     private int microphoneRadioId;
     private int internalAudioRadioId;
     private int originalTopRadioId;
     private int translationTopRadioId;
+    private int automaticDownloadRadioId;
+    private int modelScopeDownloadRadioId;
+    private int huggingFaceDownloadRadioId;
     private View translationModelRow;
     private View targetLanguageRow;
     private View[] mainPages;
@@ -221,8 +201,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private int colorIndex;
     private int subtitleColor;
     private boolean customSubtitleColor;
-    private boolean colorOptionsExpanded;
-    private boolean populatingModels;
     private boolean populatingCpuCores;
     private boolean uiReady;
     private boolean pendingRecognitionStart;
@@ -279,10 +257,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ui = UiTokens.from(this);
         configureEdgeToEdgeWindow();
         selectedMainPage = savedInstanceState == null
                 ? 0 : savedInstanceState.getInt(STATE_SELECTED_MAIN_PAGE, 0);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        modelCatalog = loadModelCatalog();
         Boolean captionProcessRunning = captionProcessRunningState();
         boolean clearStaleCapture = savedInstanceState == null
                 && preferences.getBoolean(PREF_RECOGNITION_ENABLED, false)
@@ -364,12 +344,15 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private View createContentView() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(COLOR_BACKGROUND);
+        root.setBackgroundColor(ui.background);
 
         FrameLayout pageHost = new FrameLayout(this);
         ScrollView captionsPage = pageScroll(R.id.page_captions);
         ScrollView modelsPage = pageScroll(R.id.page_models);
         ScrollView settingsPage = pageScroll(R.id.page_settings);
+        captionsPage.setAccessibilityPaneTitle("实时字幕");
+        modelsPage.setAccessibilityPaneTitle("模型");
+        settingsPage.setAccessibilityPaneTitle("设置");
         LinearLayout captionsContent = (LinearLayout) captionsPage.getChildAt(0);
         LinearLayout modelsContent = (LinearLayout) modelsPage.getChildAt(0);
         LinearLayout settingsContent = (LinearLayout) settingsPage.getChildAt(0);
@@ -386,83 +369,140 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         LinearLayout content = captionsContent;
 
         LinearLayout statusCard = card();
-        sessionStatus = text("正在检查运行状态", 20, COLOR_TEXT);
+        sessionStatus = text("正在检查运行状态", 20, ui.contentPrimary);
         sessionStatus.setId(R.id.value_session_status);
         sessionStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         statusCard.addView(sessionStatus);
-        sessionDetail = text("正在读取本地模型与权限。", 14, COLOR_TEXT_SECONDARY);
+        sessionDetail = text("正在读取本地模型与权限。", 14, ui.contentSecondary);
         sessionDetail.setId(R.id.value_session_detail);
         sessionDetail.setPadding(0, dp(6), 0, 0);
         sessionDetail.setLineSpacing(dp(2), 1f);
         statusCard.addView(sessionDetail);
-        overlayStatus = text("正在检查悬浮窗权限", 13, COLOR_TEXT_SECONDARY);
+        overlayStatus = text("正在检查悬浮窗权限", 13, ui.contentSecondary);
         overlayStatus.setId(R.id.value_overlay_status);
         overlayStatus.setPadding(0, dp(10), 0, 0);
         statusCard.addView(overlayStatus);
         content.addView(statusCard, margins(0, dp(18), 0, 0));
 
-        overlayPermissionButton = secondaryButton("授权悬浮窗");
+        overlayPermissionButton = tonalButton("授权悬浮窗");
         overlayPermissionButton.setId(R.id.action_overlay_permission);
         overlayPermissionButton.setOnClickListener(v -> requestOverlayPermission());
-        content.addView(overlayPermissionButton, margins(0, dp(12), 0, 0));
+        content.addView(overlayPermissionButton, margins(0, ui.spacingItem, 0, 0));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
 
-        Button showButton = secondaryButton("显示悬浮窗");
+        Button showButton = outlinedButton("显示悬浮窗");
         showButton.setId(R.id.action_show_overlay);
         showButton.setContentDescription("显示悬浮字幕");
         showButton.setOnClickListener(v -> showOverlay());
         actions.addView(showButton, weightedMargins(1f, 0, 0, dp(6), 0));
 
-        Button hideButton = secondaryButton("停止并隐藏");
+        Button hideButton = outlinedButton("停止并隐藏");
         hideButton.setId(R.id.action_hide_overlay);
         hideButton.setContentDescription("隐藏并停止悬浮字幕");
-        hideButton.setTextColor(COLOR_LIVE);
+        hideButton.setTextColor(ui.stateError);
         hideButton.setOnClickListener(v -> hideOverlay());
         actions.addView(hideButton, weightedMargins(1f, dp(6), 0, 0, 0));
-        content.addView(actions, margins(0, dp(8), 0, 0));
+        content.addView(actions, margins(0, ui.spacingCompact, 0, 0));
 
         autoShowSwitch = new Switch(this);
         autoShowSwitch.setText("开机后恢复字幕悬浮窗");
         autoShowSwitch.setId(R.id.switch_auto_show_overlay);
         configureSwitch(autoShowSwitch);
         autoShowSwitch.setChecked(preferences.getBoolean("auto_show_overlay", false));
+        setBooleanStateDescription(autoShowSwitch, autoShowSwitch.isChecked());
         autoShowSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            setBooleanStateDescription(button, enabled);
             preferences.edit().putBoolean("auto_show_overlay", enabled).apply();
             updateConfigurationSummary();
         });
-        content.addView(sectionTitle("会话"), margins(0, dp(24), 0, dp(8)));
-        modelsContent.addView(sectionTitle("语音识别"), margins(0, dp(18), 0, dp(8)));
+        content.addView(sectionTitle("会话"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        modelsContent.addView(fieldLabel("模型下载源"), margins(0, dp(18), 0, dp(4)));
+        modelDownloadSourceGroup = new RadioGroup(this);
+        modelDownloadSourceGroup.setOrientation(RadioGroup.HORIZONTAL);
+        modelDownloadSourceGroup.setPadding(dp(3), dp(3), dp(3), dp(3));
+        modelDownloadSourceGroup.setBackground(segmentedContainerBackground());
+        RadioButton automaticDownload = new RadioButton(this);
+        automaticDownloadRadioId = R.id.download_source_auto;
+        automaticDownload.setId(automaticDownloadRadioId);
+        automaticDownload.setText("自动");
+        automaticDownload.setContentDescription("自动选择模型下载源，魔搭优先");
+        configureSegmentButton(automaticDownload);
+        modelDownloadSourceGroup.addView(automaticDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        RadioButton modelScopeDownload = new RadioButton(this);
+        modelScopeDownloadRadioId = R.id.download_source_modelscope;
+        modelScopeDownload.setId(modelScopeDownloadRadioId);
+        modelScopeDownload.setText("魔搭社区");
+        configureSegmentButton(modelScopeDownload);
+        modelDownloadSourceGroup.addView(modelScopeDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        RadioButton huggingFaceDownload = new RadioButton(this);
+        huggingFaceDownloadRadioId = R.id.download_source_huggingface;
+        huggingFaceDownload.setId(huggingFaceDownloadRadioId);
+        huggingFaceDownload.setText("Hugging Face");
+        configureSegmentButton(huggingFaceDownload);
+        modelDownloadSourceGroup.addView(huggingFaceDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String savedDownloadSource = selectedModelDownloadSource();
+        modelDownloadSourceGroup.check(ModelDownloadSource.MODELSCOPE.equals(savedDownloadSource)
+                ? modelScopeDownloadRadioId
+                : ModelDownloadSource.HUGGING_FACE.equals(savedDownloadSource)
+                ? huggingFaceDownloadRadioId : automaticDownloadRadioId);
+        refreshSegmentedGroup(modelDownloadSourceGroup);
+        modelDownloadSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            String source = checkedId == modelScopeDownloadRadioId
+                    ? ModelDownloadSource.MODELSCOPE
+                    : checkedId == huggingFaceDownloadRadioId
+                    ? ModelDownloadSource.HUGGING_FACE : ModelDownloadSource.AUTO;
+            preferences.edit().putString(PREF_MODEL_DOWNLOAD_SOURCE, source).apply();
+            refreshSegmentedGroup(group);
+        });
+        modelsContent.addView(modelDownloadSourceGroup);
+        modelsContent.addView(sectionDescription(
+                "自动模式优先使用魔搭，失败后尝试该模型可用的 Hugging Face 镜像。"),
+                margins(0, dp(6), 0, 0));
+
+        modelsContent.addView(sectionTitle("语音识别"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
         modelsContent.addView(sectionDescription("将音频转换为原文字幕。"));
         modelsContent.addView(fieldLabel("识别模型"), margins(0, dp(10), 0, 0));
-        asrModelSpinner = createSpinner();
-        asrModelSpinner.setId(R.id.picker_asr_model);
-        asrModelSpinner.setContentDescription("选择语音识别模型");
-        modelsContent.addView(asrModelSpinner);
+        asrModelPicker = createModelPicker(R.id.picker_asr_model, "选择语音识别模型");
+        modelsContent.addView(asrModelPicker);
+        asrModelAdvancedButton = textButton("显示性能与高级设置");
+        asrModelAdvancedButton.setId(R.id.action_asr_model_advanced);
+        asrModelAdvancedButton.setOnClickListener(view -> toggleModelAdvancedSection(false));
+        modelsContent.addView(asrModelAdvancedButton, margins(0, ui.spacingCompact, 0, 0));
+        asrModelAdvancedSection = new LinearLayout(this);
+        asrModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
+        asrModelAdvancedSection.setVisibility(View.GONE);
+        asrModelProfileValue = sectionDescription("尚未选择模型");
+        asrModelProfileValue.setId(R.id.value_asr_model_profile);
+        asrModelAdvancedSection.addView(asrModelProfileValue, margins(0, dp(10), 0, 0));
         asrCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_ASR);
-        modelsContent.addView(asrCpuCoreSection, margins(0, dp(10), 0, 0));
-        recognitionProbeButton = compactButton("检查");
+        asrModelAdvancedSection.addView(asrCpuCoreSection, margins(0, dp(10), 0, 0));
+        recognitionProbeButton = compactOutlinedButton("检查");
         recognitionProbeButton.setId(R.id.action_probe_asr_model);
         recognitionProbeButton.setContentDescription("检查当前识别模型");
         recognitionProbeButton.setOnClickListener(view -> probeSelectedRecognitionModel());
-        downloadRecognitionButton = compactButton("下载");
+        downloadRecognitionButton = compactOutlinedButton("下载");
         downloadRecognitionButton.setId(R.id.action_download_asr_model);
-        downloadRecognitionButton.setContentDescription("从魔搭优先下载推荐识别模型");
+        downloadRecognitionButton.setContentDescription("从所选下载源获取推荐识别模型");
         downloadRecognitionButton.setOnClickListener(v -> confirmRecommendedDownload(false));
-        importRecognitionButton = compactButton("导入");
+        importRecognitionButton = compactOutlinedButton("导入");
         importRecognitionButton.setId(R.id.action_import_asr_model);
         importRecognitionButton.setContentDescription("导入识别模型目录");
         importRecognitionButton.setOnClickListener(v -> importModelDirectory(false));
-        modelsContent.addView(actionRow(recognitionProbeButton,
-                downloadRecognitionButton, importRecognitionButton), margins(0, dp(8), 0, 0));
+        asrModelAdvancedSection.addView(actionRow(recognitionProbeButton,
+                downloadRecognitionButton, importRecognitionButton), margins(0, ui.spacingCompact, 0, 0));
         asrRuntimeValue = modelStatusText(R.id.value_asr_runtime);
-        modelsContent.addView(asrRuntimeValue, margins(0, dp(8), 0, 0));
+        asrModelAdvancedSection.addView(asrRuntimeValue, margins(0, ui.spacingCompact, 0, 0));
         asrDownloadProgress = modelDownloadProgress();
-        modelsContent.addView(asrDownloadProgress, modelProgressMargins());
+        asrModelAdvancedSection.addView(asrDownloadProgress, modelProgressMargins());
+        modelsContent.addView(asrModelAdvancedSection);
 
-        content.addView(fieldLabel("输入语言"), margins(0, dp(12), 0, 0));
+        content.addView(fieldLabel("输入语言"), margins(0, ui.spacingItem, 0, 0));
         inputLanguageSpinner = createSpinner();
         inputLanguageSpinner.setId(R.id.picker_input_language);
         inputLanguageSpinner.setContentDescription("选择输入语言");
@@ -487,44 +527,61 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         translationSwitch.setId(R.id.switch_translation);
         configureSwitch(translationSwitch);
         translationSwitch.setChecked(preferences.getBoolean(PREF_TRANSLATION_ENABLED, false));
+        setBooleanStateDescription(translationSwitch, translationSwitch.isChecked());
         translationSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            setBooleanStateDescription(button, enabled);
             preferences.edit().putBoolean(PREF_TRANSLATION_ENABLED, enabled).apply();
             onConfigurationChanged();
         });
         content.addView(translationSwitch, margins(0, dp(14), 0, 0));
 
-        modelsContent.addView(sectionTitle("翻译"), margins(0, dp(24), 0, dp(8)));
+        modelsContent.addView(sectionTitle("翻译"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
         modelsContent.addView(sectionDescription("将识别结果持续翻译为目标语言。"));
         modelsContent.addView(fieldLabel("翻译模型"), margins(0, dp(10), 0, 0));
-        translationModelSpinner = createSpinner();
-        translationModelSpinner.setId(R.id.picker_translation_model);
-        translationModelSpinner.setContentDescription("选择翻译模型");
-        modelsContent.addView(translationModelSpinner);
+        translationModelPicker = createModelPicker(
+                R.id.picker_translation_model, "选择翻译模型");
+        modelsContent.addView(translationModelPicker);
+        translationModelAdvancedButton = textButton("显示性能与高级设置");
+        translationModelAdvancedButton.setId(R.id.action_translation_model_advanced);
+        translationModelAdvancedButton.setOnClickListener(
+                view -> toggleModelAdvancedSection(true));
+        modelsContent.addView(translationModelAdvancedButton, margins(0, ui.spacingCompact, 0, 0));
+        translationModelAdvancedSection = new LinearLayout(this);
+        translationModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
+        translationModelAdvancedSection.setVisibility(View.GONE);
+        translationModelProfileValue = sectionDescription("尚未选择模型");
+        translationModelProfileValue.setId(R.id.value_translation_model_profile);
+        translationModelAdvancedSection.addView(
+                translationModelProfileValue, margins(0, dp(10), 0, 0));
         translationCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_TRANSLATION);
-        modelsContent.addView(translationCpuCoreSection, margins(0, dp(10), 0, 0));
-        translationProbeButton = compactButton("检查");
+        translationModelAdvancedSection.addView(
+                translationCpuCoreSection, margins(0, dp(10), 0, 0));
+        translationProbeButton = compactOutlinedButton("检查");
         translationProbeButton.setId(R.id.action_probe_translation_model);
         translationProbeButton.setContentDescription("检查当前翻译模型");
         translationProbeButton.setOnClickListener(view -> probeSelectedTranslationModel());
-        downloadTranslationButton = compactButton("下载");
+        downloadTranslationButton = compactOutlinedButton("下载");
         downloadTranslationButton.setId(R.id.action_download_translation_model);
-        downloadTranslationButton.setContentDescription("从魔搭或 Hugging Face 下载英中翻译模型");
+        downloadTranslationButton.setContentDescription("从所选下载源获取推荐翻译模型");
         downloadTranslationButton.setOnClickListener(v -> confirmRecommendedDownload(true));
-        importTranslationButton = compactButton("导入");
+        importTranslationButton = compactOutlinedButton("导入");
         importTranslationButton.setId(R.id.action_import_translation_model);
         importTranslationButton.setContentDescription("导入翻译模型目录");
         importTranslationButton.setOnClickListener(v -> importModelDirectory(true));
-        modelsContent.addView(actionRow(translationProbeButton,
+        translationModelAdvancedSection.addView(actionRow(translationProbeButton,
                 downloadTranslationButton, importTranslationButton),
-                margins(0, dp(8), 0, 0));
+                margins(0, ui.spacingCompact, 0, 0));
         translationRuntimeValue = modelStatusText(R.id.value_translation_runtime);
-        modelsContent.addView(translationRuntimeValue, margins(0, dp(8), 0, 0));
+        translationModelAdvancedSection.addView(
+                translationRuntimeValue, margins(0, ui.spacingCompact, 0, 0));
         translationDownloadProgress = modelDownloadProgress();
-        modelsContent.addView(translationDownloadProgress, modelProgressMargins());
+        translationModelAdvancedSection.addView(
+                translationDownloadProgress, modelProgressMargins());
+        modelsContent.addView(translationModelAdvancedSection);
 
         translationControls = new LinearLayout(this);
         translationControls.setOrientation(LinearLayout.VERTICAL);
-        translationControls.addView(fieldLabel("翻译目标语言"), margins(0, dp(12), 0, 0));
+        translationControls.addView(fieldLabel("翻译目标语言"), margins(0, ui.spacingItem, 0, 0));
         targetLanguageSpinner = createSpinner();
         targetLanguageSpinner.setId(R.id.picker_target_language);
         targetLanguageSpinner.setContentDescription("选择翻译目标语言");
@@ -544,7 +601,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         translationControls.addView(targetLanguageSpinner);
         translationDirectionValue = sectionDescription("");
         translationDirectionValue.setVisibility(View.GONE);
-        translationControls.addView(translationDirectionValue, margins(0, dp(8), 0, 0));
+        translationControls.addView(translationDirectionValue, margins(0, ui.spacingCompact, 0, 0));
         content.addView(translationControls);
 
         content.addView(fieldLabel("音频来源"), margins(0, dp(14), 0, 0));
@@ -588,11 +645,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         content.addView(audioSourceGroup);
 
         audioSourceHint = text("内部音频启动时会请求录屏授权，音频始终在本机处理。",
-                13, COLOR_TEXT_SECONDARY);
+                13, ui.contentSecondary);
         audioSourceHint.setLineSpacing(dp(2), 1f);
         content.addView(audioSourceHint, margins(0, dp(6), 0, 0));
 
-        recognitionButton = button("开始实时字幕");
+        recognitionButton = filledButton("开始实时字幕");
         recognitionButton.setId(R.id.action_start_stop);
         recognitionButton.setContentDescription("开始或停止实时字幕");
         recognitionButton.setOnClickListener(view -> {
@@ -607,11 +664,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         updateRecognitionControlText();
 
         LinearLayout configurationCard = card();
-        configurationValue = text("正在读取本地模型…", 14, Color.rgb(23, 39, 31));
+        configurationValue = text("正在读取本地模型…", 14, ui.contentPrimary);
         configurationValue.setLineSpacing(dp(3), 1f);
         configurationCard.addView(configurationValue);
         configurationCard.setVisibility(View.GONE);
-        Button configurationButton = secondaryButton("查看当前配置");
+        Button configurationButton = tonalButton("查看当前配置");
         configurationButton.setId(R.id.action_configuration_details);
         configurationButton.setOnClickListener(view -> {
             boolean show = configurationCard.getVisibility() != View.VISIBLE;
@@ -619,10 +676,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             configurationButton.setText(show ? "收起当前配置" : "查看当前配置");
         });
         content.addView(configurationButton, margins(0, dp(10), 0, 0));
-        content.addView(configurationCard, margins(0, dp(8), 0, 0));
+        content.addView(configurationCard, margins(0, ui.spacingCompact, 0, 0));
 
         content = settingsContent;
-        content.addView(sectionTitle("悬浮窗"), margins(0, dp(18), 0, dp(8)));
+        content.addView(sectionTitle("悬浮窗"), margins(0, dp(18), 0, ui.spacingCompact));
         content.addView(autoShowSwitch);
         content.addView(settingDivider());
 
@@ -631,7 +688,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         lockedSwitch.setId(R.id.switch_overlay_locked);
         configureSwitch(lockedSwitch);
         lockedSwitch.setChecked(preferences.getBoolean("locked", false));
+        setBooleanStateDescription(lockedSwitch, lockedSwitch.isChecked());
         lockedSwitch.setOnCheckedChangeListener((button, locked) -> {
+            setBooleanStateDescription(button, locked);
             preferences.edit().putBoolean("locked", locked).apply();
             if (uiReady) {
                 sendOverlayLockCommand(locked);
@@ -639,14 +698,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         });
         content.addView(lockedSwitch);
 
-        Button resetOverlayBoundsButton = compactButton("重置位置与大小");
-        resetOverlayBoundsButton.setId(R.id.action_reset_overlay_bounds);
-        resetOverlayBoundsButton.setContentDescription("将悬浮字幕恢复到默认位置和大小");
-        resetOverlayBoundsButton.setOnClickListener(view -> resetOverlayBounds());
-        content.addView(trailingAction(resetOverlayBoundsButton),
-                margins(0, dp(4), 0, 0));
+        View resetOverlayBoundsRow = settingActionRow(
+                "位置与大小", "恢复悬浮字幕的默认位置和尺寸", "重置");
+        resetOverlayBoundsRow.setId(R.id.action_reset_overlay_bounds);
+        resetOverlayBoundsRow.setContentDescription("位置与大小，恢复默认值");
+        resetOverlayBoundsRow.setOnClickListener(view -> resetOverlayBounds());
+        content.addView(resetOverlayBoundsRow);
 
-        content.addView(sectionTitle("字幕外观"), margins(0, dp(24), 0, dp(8)));
+        content.addView(sectionTitle("字幕外观"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
 
         content.addView(fieldLabel("显示顺序"), margins(0, dp(14), 0, dp(4)));
         subtitleOrderGroup = new RadioGroup(this);
@@ -688,9 +747,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         LinearLayout fontRow = new LinearLayout(this);
         fontRow.setOrientation(LinearLayout.HORIZONTAL);
         fontRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView fontLabel = text("文字大小", 16, COLOR_TEXT);
-        fontRow.addView(fontLabel, weightedMargins(1f, 0, dp(8), 0, 0));
-        fontSizeValue = text("", 14, COLOR_TEXT_SECONDARY);
+        TextView fontLabel = text("文字大小", 16, ui.contentPrimary);
+        fontRow.addView(fontLabel, weightedMargins(1f, 0, ui.spacingCompact, 0, 0));
+        fontSizeValue = text("", 14, ui.contentSecondary);
         fontSizeValue.setId(R.id.value_subtitle_size);
         fontRow.addView(fontSizeValue);
         content.addView(fontRow, margins(0, dp(14), 0, 0));
@@ -698,18 +757,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         fontSizeSeekBar = new SeekBar(this);
         fontSizeSeekBar.setId(R.id.slider_subtitle_size);
         fontSizeSeekBar.setContentDescription("调整字幕文字大小");
-        fontSizeSeekBar.setMinHeight(dp(48));
+        fontSizeSeekBar.setMinHeight(ui.touchTargetMinimum);
         fontSizeSeekBar.setMax(MAX_FONT_SIZE_SP - MIN_FONT_SIZE_SP);
         fontSizeSeekBar.setProgress(currentFontSize() - MIN_FONT_SIZE_SP);
+        setStateDescription(fontSizeSeekBar, currentFontSize() + "sp");
         fontSizeSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int size = MIN_FONT_SIZE_SP + progress;
+                setStateDescription(seekBar, size + "sp");
                 preferences.edit().putInt("font_size", size).apply();
                 refreshStyleLabels();
-                if (fromUser && uiReady) {
-                    updateOverlayAppearance();
-                }
             }
 
             @Override
@@ -718,9 +776,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
-                if (uiReady) {
-                    updateOverlayAppearance();
-                }
             }
         });
         content.addView(fontSizeSeekBar);
@@ -730,70 +785,60 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         textShadowSwitch.setId(R.id.switch_text_shadow);
         configureSwitch(textShadowSwitch);
         textShadowSwitch.setChecked(isTextShadowEnabled());
+        setBooleanStateDescription(textShadowSwitch, textShadowSwitch.isChecked());
         textShadowSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            setBooleanStateDescription(button, enabled);
             preferences.edit().putBoolean(PREF_TEXT_SHADOW_ENABLED, enabled).apply();
             applyPreviewTextShadow();
-            if (uiReady) {
-                updateOverlayAppearance();
-            }
         });
         content.addView(textShadowSwitch, margins(0, dp(4), 0, 0));
-
-        LinearLayout colorSection = new LinearLayout(this);
-        colorSection.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout colorRow = new LinearLayout(this);
         colorRow.setOrientation(LinearLayout.HORIZONTAL);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView colorLabel = text("字幕颜色", 16, COLOR_TEXT);
-        colorRow.addView(colorLabel, weightedMargins(1f, 0, 0, dp(8), 0));
+        colorRow.setMinimumHeight(dp(64));
+        colorRow.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+        colorRow.setClickable(true);
+        colorRow.setFocusable(true);
+        colorRow.setId(R.id.action_subtitle_color);
+        colorRow.setContentDescription("选择字幕颜色");
+        colorRow.setBackground(rippleBackground(
+                roundedBackground(Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                8, ui.ripple));
+        colorRow.setOnClickListener(v -> showSubtitleColorPanel());
+        TextView colorLabel = text("字幕颜色", 16, ui.contentPrimary);
+        colorRow.addView(colorLabel, weightedMargins(1f, 0, 0, ui.spacingCompact, 0));
         colorPreview = new View(this);
         LinearLayout.LayoutParams colorPreviewParams = new LinearLayout.LayoutParams(dp(30), dp(30));
         colorPreviewParams.setMargins(0, 0, dp(10), 0);
         colorRow.addView(colorPreview, colorPreviewParams);
-        colorValue = text("", 14, COLOR_TEXT_SECONDARY);
+        colorValue = text("", 14, ui.contentSecondary);
         colorValue.setId(R.id.value_subtitle_color);
         LinearLayout.LayoutParams colorValueParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         colorValueParams.setMargins(0, 0, dp(10), 0);
         colorRow.addView(colorValue, colorValueParams);
-        colorOptionsButton = compactButton("更改");
-        colorOptionsButton.setId(R.id.action_subtitle_color);
-        colorOptionsButton.setContentDescription("展开字幕颜色选项");
-        colorOptionsButton.setOnClickListener(v -> toggleColorOptions());
-        colorRow.addView(colorOptionsButton);
-        colorSection.addView(colorRow);
+        TextView colorArrow = text("›", 28, ui.contentSecondary);
+        colorArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        colorRow.addView(colorArrow);
+        content.addView(colorRow, margins(0, dp(6), 0, 0));
 
-        colorOptions = new LinearLayout(this);
-        colorOptions.setOrientation(LinearLayout.VERTICAL);
-        colorOptions.setPadding(0, dp(10), 0, 0);
-        colorOptions.setVisibility(View.GONE);
-        colorOptions.addView(text("鲜艳预设", 14, COLOR_TEXT_SECONDARY));
-        colorPresetGrid = new LinearLayout(this);
-        colorPresetGrid.setOrientation(LinearLayout.VERTICAL);
-        colorOptions.addView(colorPresetGrid, margins(0, dp(6), 0, 0));
-        Button paletteButton = secondaryButton("打开调色板");
-        paletteButton.setId(R.id.action_open_color_palette);
-        paletteButton.setOnClickListener(v -> showColorPaletteDialog());
-        colorOptions.addView(paletteButton, margins(0, dp(10), 0, 0));
-        colorSection.addView(colorOptions);
-        content.addView(colorSection, margins(0, dp(10), 0, 0));
-
-        content.addView(sectionTitle("字幕预览"), margins(0, dp(28), 0, dp(8)));
+        content.addView(sectionTitle("字幕预览"), margins(0, dp(28), 0, ui.spacingCompact));
         stylePreviewStack = new LinearLayout(this);
         stylePreviewStack.setOrientation(LinearLayout.VERTICAL);
         stylePreviewStack.setGravity(Gravity.CENTER);
-        stylePreviewStack.setPadding(dp(16), dp(18), dp(16), dp(18));
+        stylePreviewStack.setPadding(ui.spacingPage, dp(18), ui.spacingPage, dp(18));
         stylePreviewStack.setMinimumHeight(dp(132));
         stylePreviewStack.setBackground(previewBackground());
         styleOriginalPreview = text("现在开始说话，识别结果会显示在这里。", currentFontSize(), subtitleColor);
         styleOriginalPreview.setId(R.id.value_preview_original);
         styleOriginalPreview.setGravity(Gravity.CENTER);
         styleOriginalPreview.setMaxLines(2);
-        styleTranslationPreview = text("Real-time translation appears here.", 15, Color.rgb(218, 226, 221));
+        styleTranslationPreview = text("Real-time translation appears here.", 15,
+                ui.contentSecondary);
         styleTranslationPreview.setId(R.id.value_preview_translation);
         styleTranslationPreview.setGravity(Gravity.CENTER);
-        styleTranslationPreview.setPadding(0, dp(8), 0, 0);
+        styleTranslationPreview.setPadding(0, ui.spacingCompact, 0, 0);
         styleTranslationPreview.setMaxLines(2);
         applyPreviewTextShadow();
         stylePreviewStack.addView(styleOriginalPreview, margins(0, 0, 0, 0));
@@ -807,7 +852,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         subtitleInput.setMinLines(2);
         subtitleInput.setGravity(Gravity.TOP | Gravity.START);
         subtitleInput.setBackground(cardBackground());
-        subtitleInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        subtitleInput.setPadding(dp(14), ui.spacingItem, dp(14), ui.spacingItem);
         subtitleInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {
@@ -826,32 +871,33 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             public void afterTextChanged(Editable value) {
             }
         });
-        content.addView(fieldLabel("预览文本"), margins(0, dp(12), 0, dp(4)));
+        content.addView(fieldLabel("预览文本"), margins(0, ui.spacingItem, 0, dp(4)));
         content.addView(subtitleInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button updateButton = button("应用到悬浮字幕");
+        Button updateButton = filledButton("应用到悬浮字幕");
         updateButton.setId(R.id.action_update_preview);
         updateButton.setOnClickListener(v -> {
             preferences.edit().putString("preview_text", subtitleInput.getText().toString()).apply();
             refreshStyleLabels();
             updateOverlay();
+            Toast.makeText(this, "字幕外观已应用", Toast.LENGTH_SHORT).show();
         });
-        content.addView(updateButton, margins(0, dp(12), 0, 0));
+        content.addView(updateButton, margins(0, ui.spacingItem, 0, 0));
 
         content = modelsContent;
-        content.addView(sectionTitle("本地模型库"), margins(0, dp(24), 0, dp(8)));
-        modelPathValue = text("", 14, COLOR_TEXT_SECONDARY);
+        content.addView(sectionTitle("本地模型库"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        modelPathValue = text("", 14, ui.contentSecondary);
         modelPathValue.setLineSpacing(dp(2), 1f);
         modelPathValue.setVisibility(View.GONE);
         content.addView(modelPathValue);
 
-        modelDiscoveryValue = text("", 14, COLOR_TEXT);
+        modelDiscoveryValue = text("", 14, ui.contentPrimary);
         modelDiscoveryValue.setLineSpacing(dp(3), 1f);
         modelDiscoveryValue.setVisibility(View.GONE);
         content.addView(modelDiscoveryValue, margins(0, dp(10), 0, 0));
 
-        Button modelDetailsButton = secondaryButton("显示存储详情");
+        Button modelDetailsButton = outlinedButton("显示存储详情");
         modelDetailsButton.setId(R.id.action_model_details);
         modelDetailsButton.setOnClickListener(view -> {
             boolean show = modelPathValue.getVisibility() != View.VISIBLE;
@@ -859,13 +905,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             modelDiscoveryValue.setVisibility(show ? View.VISIBLE : View.GONE);
             modelDetailsButton.setText(show ? "收起存储详情" : "显示存储详情");
         });
-        Button refreshModelsButton = secondaryButton("刷新本地模型");
+        Button refreshModelsButton = outlinedButton("刷新本地模型");
         refreshModelsButton.setId(R.id.action_refresh_models);
         refreshModelsButton.setOnClickListener(v -> refreshModels());
         content.addView(actionRow(modelDetailsButton, refreshModelsButton),
                 margins(0, dp(10), 0, 0));
 
-        settingsContent.addView(sectionTitle("权限"), margins(0, dp(24), 0, dp(8)));
+        settingsContent.addView(sectionTitle("权限与通知"), margins(0, ui.spacingSection, 0, ui.spacingCompact));
         settingsOverlayPermissionButton = permissionStatusButton("悬浮窗 · 正在检查");
         settingsOverlayPermissionButton.setId(R.id.action_manage_overlay_permission);
         settingsOverlayPermissionButton.setContentDescription("管理悬浮窗权限");
@@ -874,21 +920,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         recordingPermissionButton = permissionStatusButton("麦克风 · 正在检查");
         recordingPermissionButton.setId(R.id.action_recording_permission);
         recordingPermissionButton.setOnClickListener(v -> manageMicrophonePermission());
-        settingsContent.addView(recordingPermissionButton, margins(0, dp(8), 0, 0));
+        settingsContent.addView(recordingPermissionButton, margins(0, ui.spacingCompact, 0, 0));
         notificationPermissionButton = permissionStatusButton("通知 · 正在检查");
         notificationPermissionButton.setId(R.id.action_notification_permission);
         notificationPermissionButton.setOnClickListener(v -> requestNotificationPermission());
-        settingsContent.addView(notificationPermissionButton, margins(0, dp(8), 0, 0));
+        settingsContent.addView(notificationPermissionButton, margins(0, ui.spacingCompact, 0, 0));
         TextView permissionNote = text(
                 "录音权限只在识别时使用；通知用于在字幕固定并点击穿透后提供解锁和停止入口。",
-                13, COLOR_TEXT_SECONDARY);
+                13, ui.contentSecondary);
         permissionNote.setLineSpacing(dp(2), 1f);
-        settingsContent.addView(permissionNote, margins(0, dp(8), 0, 0));
+        settingsContent.addView(permissionNote, margins(0, ui.spacingCompact, 0, 0));
 
         TextView note = text("识别模型存放在 models/asr，翻译模型存放在 models/translation；每个模型使用独立目录和 manifest.json。",
-                13, COLOR_TEXT_SECONDARY);
+                13, ui.contentSecondary);
         note.setLineSpacing(dp(3), 1f);
-        content.addView(note, margins(0, dp(24), 0, 0));
+        content.addView(note, margins(0, ui.spacingSection, 0, 0));
 
         refreshStyleLabels();
         refreshPermissionState();
@@ -975,15 +1021,55 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private Spinner createSpinner() {
         Spinner spinner = new Spinner(this);
-        spinner.setPadding(dp(12), dp(4), dp(40), dp(4));
+        spinner.setPadding(ui.spacingItem, dp(4), dp(40), dp(4));
         spinner.setMinimumHeight(dp(52));
         Drawable pickerBackground = getResources().getDrawable(
                 R.drawable.bg_picker, getTheme());
         spinner.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(Color.argb(30, 0, 0, 0)),
+                ColorStateList.valueOf(ui.ripple),
                 pickerBackground,
-                roundedBackground(Color.WHITE, 8, 0, Color.TRANSPARENT)));
+                roundedBackground(ui.surface, 8, 0, Color.TRANSPARENT)));
         return spinner;
+    }
+
+    private TextView createModelPicker(int id, String description) {
+        TextView picker = new TextView(this);
+        picker.setId(id);
+        picker.setContentDescription(description);
+        picker.setClickable(true);
+        picker.setFocusable(true);
+        configureModelChoiceText(picker, false);
+        Drawable pickerBackground = getResources().getDrawable(
+                R.drawable.bg_picker, getTheme());
+        picker.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(ui.ripple),
+                pickerBackground,
+                roundedBackground(ui.surface, 8, 0, Color.TRANSPARENT)));
+        return picker;
+    }
+
+    private void toggleModelAdvancedSection(boolean translation) {
+        LinearLayout section = translation
+                ? translationModelAdvancedSection : asrModelAdvancedSection;
+        if (section == null) {
+            return;
+        }
+        setModelAdvancedVisible(translation, section.getVisibility() != View.VISIBLE);
+    }
+
+    private void setModelAdvancedVisible(boolean translation, boolean visible) {
+        LinearLayout section = translation
+                ? translationModelAdvancedSection : asrModelAdvancedSection;
+        Button button = translation
+                ? translationModelAdvancedButton : asrModelAdvancedButton;
+        if (section != null) {
+            section.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        if (button != null) {
+            button.setText(visible ? "收起性能与高级设置" : "显示性能与高级设置");
+            button.setContentDescription((visible ? "收起" : "展开")
+                    + (translation ? "翻译" : "识别") + "模型性能与高级设置");
+        }
     }
 
     private ScrollView pageScroll(int id) {
@@ -991,10 +1077,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         page.setId(id);
         page.setFillViewport(true);
         page.setClipToPadding(false);
-        page.setBackgroundColor(COLOR_BACKGROUND);
+        page.setBackgroundColor(ui.background);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(16), dp(20), dp(32));
+        content.setPadding(ui.spacingPage, ui.spacingPage, ui.spacingPage, dp(32));
         int availableWidth = getResources().getDisplayMetrics().widthPixels;
         int contentWidth = availableWidth > dp(MAX_PAGE_WIDTH_DP)
                 ? dp(MAX_PAGE_WIDTH_DP) : ViewGroup.LayoutParams.MATCH_PARENT;
@@ -1006,10 +1092,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void addPageHeader(LinearLayout content, String titleValue, String subtitleValue) {
-        TextView title = text(titleValue, 28, COLOR_TEXT);
+        TextView title = text(titleValue, ui.typePageTitle, ui.contentPrimary);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setAccessibilityHeading(true);
         content.addView(title);
-        TextView subtitle = text(subtitleValue, 14, COLOR_TEXT_SECONDARY);
+        TextView subtitle = text(subtitleValue, ui.typeLabel, ui.contentSecondary);
         subtitle.setPadding(0, dp(4), 0, 0);
         subtitle.setLineSpacing(dp(2), 1f);
         content.addView(subtitle);
@@ -1017,8 +1104,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private View createBottomNavigation() {
         FrameLayout navigation = new FrameLayout(this);
-        navigation.setPadding(dp(8), dp(4), dp(8), dp(4));
-        navigation.setBackgroundColor(COLOR_SURFACE);
+        navigation.setPadding(ui.spacingCompact, dp(4), ui.spacingCompact, dp(4));
+        navigation.setBackgroundColor(ui.surface);
         navigation.setElevation(dp(6));
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.HORIZONTAL);
@@ -1049,7 +1136,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private TextView navigationItem(String label, int icon, int id, String description) {
-        TextView item = text(label, 12, COLOR_TEXT_SECONDARY);
+        TextView item = text(label, 12, ui.contentSecondary);
         item.setId(id);
         item.setContentDescription(description);
         item.setGravity(Gravity.CENTER);
@@ -1072,9 +1159,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             mainPages[pageIndex].setVisibility(active ? View.VISIBLE : View.GONE);
             TextView item = navigationItems[pageIndex];
             item.setSelected(active);
-            item.setTextColor(active ? COLOR_ACCENT : COLOR_TEXT_SECONDARY);
+            setStateDescription(item, active ? "已选择" : "未选择");
+            item.setTextColor(active ? ui.actionPrimary : ui.contentSecondary);
             item.setCompoundDrawableTintList(ColorStateList.valueOf(
-                    active ? COLOR_ACCENT : COLOR_TEXT_SECONDARY));
+                    active ? ui.actionPrimary : ui.contentSecondary));
             item.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
             item.setBackground(navigationItemBackground(active));
         }
@@ -1086,23 +1174,36 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private void configureSegmentButton(RadioButton button) {
         button.setButtonDrawable(null);
         button.setGravity(Gravity.CENTER);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        button.setTextColor(COLOR_TEXT_SECONDARY);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.typeLabel);
+        button.setAutoSizeTextTypeUniformWithConfiguration(
+                12, Math.round(ui.typeLabel), 1, TypedValue.COMPLEX_UNIT_SP);
+        button.setSingleLine(true);
+        button.setTextColor(ui.contentSecondary);
         button.setAllCaps(false);
-        button.setPadding(dp(8), dp(8), dp(8), dp(8));
+        button.setPadding(dp(4), ui.spacingCompact, dp(4), ui.spacingCompact);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
+        button.setMinHeight(ui.touchTargetMinimum);
+        button.setMinimumHeight(ui.touchTargetMinimum);
     }
 
     private void configureSwitch(Switch control) {
-        control.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        control.setTextColor(COLOR_TEXT);
+        control.setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.typeBody);
+        control.setTextColor(ui.contentPrimary);
         control.setGravity(Gravity.CENTER_VERTICAL);
         control.setMinHeight(dp(52));
         control.setMinimumHeight(dp(52));
         control.setPadding(0, 0, 0, 0);
+    }
+
+    private void setBooleanStateDescription(View view, boolean enabled) {
+        setStateDescription(view, enabled ? "已开启" : "已关闭");
+    }
+
+    private void setStateDescription(View view, String description) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            view.setStateDescription(description);
+        }
     }
 
     private void refreshSegmentedGroup(RadioGroup group) {
@@ -1116,7 +1217,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             }
             RadioButton button = (RadioButton) child;
             boolean checked = button.isChecked();
-            button.setTextColor(checked ? COLOR_ACCENT : COLOR_TEXT_SECONDARY);
+            button.setTextColor(checked ? ui.actionPrimary : ui.contentSecondary);
             button.setTypeface(Typeface.DEFAULT, checked ? Typeface.BOLD : Typeface.NORMAL);
             button.setBackground(segmentBackground(checked));
         }
@@ -1124,36 +1225,36 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private GradientDrawable segmentedContainerBackground() {
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(232, 232, 237));
-        background.setCornerRadius(dp(8));
+        background.setColor(ui.surfaceContainerHigh);
+        background.setCornerRadius(ui.spacingCompact);
         return background;
     }
 
     private Drawable segmentBackground(boolean selected) {
         GradientDrawable background = new GradientDrawable();
-        background.setColor(selected ? COLOR_SURFACE : Color.TRANSPARENT);
+        background.setColor(selected ? ui.surface : Color.TRANSPARENT);
         background.setCornerRadius(dp(6));
         if (selected) {
-            background.setStroke(dp(1), COLOR_BORDER);
+            background.setStroke(dp(1), ui.outline);
         }
-        return rippleBackground(background, 6, Color.argb(32, 0, 0, 0));
+        return rippleBackground(background, 6, ui.ripple);
     }
 
     private Drawable navigationItemBackground(boolean selected) {
         GradientDrawable background = roundedBackground(
                 Color.TRANSPARENT, 6, 0, Color.TRANSPARENT);
-        return rippleBackground(background, 6, Color.argb(32, 0, 0, 0));
+        return rippleBackground(background, 6, ui.ripple);
     }
 
     private GradientDrawable previewBackground() {
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(34, 39, 37));
-        background.setCornerRadius(dp(8));
+        background.setColor(ui.previewSurface);
+        background.setCornerRadius(ui.spacingCompact);
         return background;
     }
 
     private TextView fieldLabel(String value) {
-        TextView label = text(value, 14, COLOR_TEXT_SECONDARY);
+        TextView label = text(value, ui.typeLabel, ui.contentSecondary);
         label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         label.setPadding(0, dp(4), 0, dp(2));
         return label;
@@ -1174,7 +1275,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void beginRecognitionFromPrimaryAction() {
-        ModelRepository.ModelInfo model = selectedModel(asrModels, asrModelSpinner);
+        ModelRepository.ModelInfo model = selectedModel(asrModels, PREF_ASR_MODEL);
         if (model == null) {
             Toast.makeText(this, "请先在模型页选择可用的识别模型", Toast.LENGTH_LONG).show();
             selectMainPage(1);
@@ -1183,7 +1284,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String translationError = translationConfigurationError();
         if (translationError != null) {
             Toast.makeText(this, translationError, Toast.LENGTH_LONG).show();
-            if (selectedModel(translationModels, translationModelSpinner) == null) {
+            if (selectedModel(translationModels, PREF_TRANSLATION_MODEL) == null) {
                 selectMainPage(1);
             }
             return;
@@ -1322,7 +1423,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     ? "停止实时字幕" : (internalAudio
                     ? "开始内部音频实时字幕" : "开始麦克风实时字幕"));
             recognitionButton.setBackground(filledButtonBackground(
-                    enabled ? COLOR_LIVE : COLOR_ACCENT));
+                    enabled ? ui.stateError : ui.actionPrimary));
         }
     }
 
@@ -1357,6 +1458,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (lockedSwitch.isChecked() != locked) {
             lockedSwitch.setChecked(locked);
         }
+        setBooleanStateDescription(lockedSwitch, locked);
     }
 
     private void synchronizeFontSizeState() {
@@ -1365,6 +1467,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             if (fontSizeSeekBar.getProgress() != progress) {
                 fontSizeSeekBar.setProgress(progress);
             }
+            setStateDescription(fontSizeSeekBar, currentFontSize() + "sp");
         }
         refreshStyleLabels();
     }
@@ -1373,6 +1476,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         boolean enabled = isTextShadowEnabled();
         if (textShadowSwitch != null && textShadowSwitch.isChecked() != enabled) {
             textShadowSwitch.setChecked(enabled);
+        }
+        if (textShadowSwitch != null) {
+            setBooleanStateDescription(textShadowSwitch, enabled);
         }
         applyPreviewTextShadow();
     }
@@ -1540,8 +1646,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (subtitleInput == null) {
             return;
         }
-        ModelRepository.ModelInfo asr = selectedModel(asrModels, asrModelSpinner);
-        ModelRepository.ModelInfo translation = selectedModel(translationModels, translationModelSpinner);
+        ModelRepository.ModelInfo asr = selectedModel(asrModels, PREF_ASR_MODEL);
+        ModelRepository.ModelInfo translation = selectedModel(
+                translationModels, PREF_TRANSLATION_MODEL);
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(action);
         intent.putExtra(SubtitleOverlayService.EXTRA_TEXT, subtitleInput.getText().toString());
@@ -1607,69 +1714,80 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void confirmRecommendedDownload(boolean translation) {
-        if (translation) {
-            showTranslationDownloadOptions();
+        List<ModelCatalog.Entry> recommendations = modelCatalog.recommended(
+                translation ? "translation" : "asr");
+        if (recommendations.isEmpty()) {
+            Toast.makeText(this, "模型目录中没有可下载的推荐模型", Toast.LENGTH_LONG).show();
             return;
         }
-        confirmRecommendedDownload(false, false);
+        if (recommendations.size() > 1) {
+            showRecommendedDownloadOptions(recommendations,
+                    translation ? "选择翻译模型" : "选择识别模型");
+        } else {
+            confirmRecommendedDownload(recommendations.get(0));
+        }
     }
 
-    private void showTranslationDownloadOptions() {
+    private void showRecommendedDownloadOptions(List<ModelCatalog.Entry> recommendations,
+                                                String title) {
         if (ModelOperationCoordinator.isBusy()) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
-        String[] choices = {
-                "HY-MT1.5 Q4_K_M · 多语言直译中文 · 1.06 GB（推荐）",
-                "OPUS-MT · 英语到中文 · 117 MB"
-        };
+        String[] choices = new String[recommendations.size()];
+        for (int index = 0; index < recommendations.size(); index++) {
+            ModelCatalog.Entry entry = recommendations.get(index);
+            choices[index] = entry.displayName + " · " + entry.summary
+                    + (index == 0 ? "（推荐）" : "");
+        }
         new AlertDialog.Builder(this)
-                .setTitle("选择翻译模型")
+                .setTitle(title)
                 .setItems(choices, (dialog, which) ->
-                        confirmRecommendedDownload(true, which == 0))
+                        confirmRecommendedDownload(recommendations.get(which)))
                 .setNegativeButton("取消", null)
                 .show();
     }
 
-    private void confirmRecommendedDownload(boolean translation, boolean hyMtQ4) {
+    private void confirmRecommendedDownload(ModelCatalog.Entry entry) {
         if (ModelOperationCoordinator.isBusy()) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
-        String name;
-        if (!translation) {
-            name = "SenseVoice Small INT8（约 242 MB）";
-        } else if (hyMtQ4) {
-            name = "HY-MT1.5 Q4_K_M 多语言直译中文（约 1.06 GB）";
-        } else {
-            name = "OPUS-MT 英语到中文 INT8（约 117 MB）";
+        String downloadSource = selectedModelDownloadSource();
+        if (ModelDownloadSource.HUGGING_FACE.equals(downloadSource)
+                && entry.huggingFaceRepository.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("当前下载源不可用")
+                    .setMessage(entry.displayName + " 暂无文件结构一致的 Hugging Face 镜像。"
+                            + "\n\n请将模型下载源切换为“自动”或“魔搭社区”。")
+                    .setPositiveButton("知道了", null)
+                    .show();
+            return;
         }
         new AlertDialog.Builder(this)
                 .setTitle("下载本地模型")
-                .setMessage(name + "\n\n文件会写入独立的" + (translation ? "翻译" : "识别")
-                        + "模型目录。支持断点续传；优先使用魔搭，配置了系统代理时可回退到 Hugging Face。")
+                .setMessage(entry.displayName + "（" + entry.size + "）"
+                        + "\n\n下载源：" + ModelDownloadSource.label(downloadSource)
+                        + "\n文件会写入独立的" + ("translation".equals(entry.role)
+                        ? "翻译" : "识别")
+                        + "模型目录，并支持断点续传。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("开始下载", (dialog, which) ->
-                        downloadRecommendedModel(translation, hyMtQ4))
+                        downloadRecommendedModel(entry))
                 .show();
     }
 
-    private void downloadRecommendedModel(boolean translation, boolean hyMtQ4) {
+    private void downloadRecommendedModel(ModelCatalog.Entry entry) {
+        boolean translation = "translation".equals(entry.role);
         ModelOperationCoordinator.Operation operation = translation
                 ? ModelOperationCoordinator.Operation.DOWNLOAD_TRANSLATION
                 : ModelOperationCoordinator.Operation.DOWNLOAD_ASR;
-        final String[] files = hyMtQ4 ? HY_MT_Q4_FILES
-                : translation ? OPUS_EN_ZH_FILES : SENSEVOICE_FILES;
-        final String[] hashes = hyMtQ4 ? HY_MT_Q4_SHA256
-                : translation ? OPUS_EN_ZH_SHA256 : SENSEVOICE_SHA256;
-        final String repository = hyMtQ4 ? "tencent/HY-MT1.5-1.8B-GGUF"
-                : translation ? "Xenova/opus-mt-en-zh" : "iic/SenseVoiceSmall-onnx";
-        final String directoryName = hyMtQ4 ? "HY-MT1.5-1.8B-Q4_K_M"
-                : translation ? "OPUS-MT-en-zh" : "SenseVoice-small";
+        final String downloadSource = selectedModelDownloadSource();
+        final String directoryName = entry.directoryName;
         final File destination = new File(translation
                 ? translationModelDirectory() : asrModelDirectory(), directoryName);
         ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "准备下载 " + directoryName + "…", COLOR_ACCENT, true);
+                operation, "准备下载 " + directoryName + "…", ui.actionPrimary, true);
         if (handle == null) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
@@ -1677,35 +1795,47 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         new Thread(() -> {
             boolean successful = false;
             String finalStatus = "模型下载已中断，再次点击下载可继续。";
-            int finalColor = COLOR_WARNING;
+            int finalColor = ui.stateWarning;
             try {
-                for (int index = 0; index < files.length; index++) {
+                for (int index = 0; index < entry.files.size(); index++) {
                     final int fileIndex = index;
-                    File target = new File(destination, files[index]);
+                    ModelCatalog.DownloadFile modelFile = entry.files.get(index);
+                    File target = new File(destination, modelFile.path);
                     if (target.isFile() && target.length() > 0) {
                         continue;
                     }
-                    String modelScopeUrl = String.format(java.util.Locale.ROOT,
-                            MODELSCOPE_RESOLVE, repository, files[index]);
-                    String huggingFaceUrl = translation
-                            ? String.format(java.util.Locale.ROOT, HUGGING_FACE_RESOLVE,
-                            repository, files[index]) : "";
-                    ModelDownloader.download(target, modelScopeUrl, huggingFaceUrl, hashes[index],
+                    String modelScopeUrl = entry.modelScopeRepository.isEmpty() ? ""
+                            : String.format(java.util.Locale.ROOT,
+                            MODELSCOPE_RESOLVE, entry.modelScopeRepository,
+                            entry.modelScopeRevision, modelFile.path);
+                    String huggingFaceUrl = entry.huggingFaceRepository.isEmpty() ? ""
+                            : String.format(java.util.Locale.ROOT, HUGGING_FACE_RESOLVE,
+                            entry.huggingFaceRepository, entry.huggingFaceRevision,
+                            modelFile.path);
+                    ModelDownloadSource.Selection selectedUrls = ModelDownloadSource.select(
+                            downloadSource, modelScopeUrl, huggingFaceUrl);
+                    if (!selectedUrls.isAvailable()) {
+                        throw new IllegalArgumentException(
+                                ModelDownloadSource.label(downloadSource)
+                                        + "没有该模型的可用下载地址");
+                    }
+                    ModelDownloader.download(target, selectedUrls.primaryUrl,
+                            selectedUrls.fallbackUrl, modelFile.sha256,
                             (downloaded, total) -> {
                                 String progress = total > 0
                                         ? Math.round(downloaded * 100f / total) + "%"
                                         : humanBytes(downloaded);
                                 ModelOperationCoordinator.publishProgress(handle,
                                         "正在下载 " + directoryName
-                                                + "\n" + (fileIndex + 1) + "/" + files.length
-                                                + " · " + files[fileIndex] + " · " + progress,
-                                        COLOR_BLUE, downloaded, total);
+                                                + "\n" + (fileIndex + 1) + "/" + entry.files.size()
+                                                + " · " + modelFile.path + " · " + progress,
+                                        ui.stateInfo, downloaded, total);
                             });
                 }
-                writeRecommendedManifest(destination, translation, hyMtQ4, files);
+                writeRecommendedManifest(destination, entry);
                 successful = true;
                 finalStatus = directoryName + " 下载完成，已加入本地模型。";
-                finalColor = COLOR_SUCCESS;
+                finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "模型下载暂停：" + conciseError(error)
                         + "\n再次点击下载可从 .part 文件继续。";
@@ -1713,41 +1843,43 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 ModelOperationCoordinator.complete(
                         handle, successful, finalStatus, finalColor);
             }
-        }, hyMtQ4 ? "hy-mt-download"
-                : translation ? "opus-download" : "sensevoice-download").start();
+        }, "model-download-" + entry.id).start();
     }
 
-    private static void writeRecommendedManifest(File directory, boolean translation,
-                                                  boolean hyMtQ4,
-                                                  String[] files) throws Exception {
+    private String selectedModelDownloadSource() {
+        return ModelDownloadSource.normalize(preferences.getString(
+                PREF_MODEL_DOWNLOAD_SOURCE, ModelDownloadSource.AUTO));
+    }
+
+
+    private static void writeRecommendedManifest(File directory, ModelCatalog.Entry entry)
+            throws Exception {
         if (!directory.exists() && !directory.mkdirs()) {
             throw new IllegalStateException("无法创建模型目录");
         }
         JSONObject manifest = new JSONObject();
-        manifest.put("id", hyMtQ4 ? "HY-MT1.5-1.8B-Q4_K_M"
-                : translation ? "OPUS-MT-en-zh" : "SenseVoice-small");
-        manifest.put("name", hyMtQ4 ? "HY-MT1.5 1.8B Q4_K_M Direct Multilingual to Chinese"
-                : translation ? "OPUS-MT English to Chinese (INT8)" : "SenseVoice Small");
-        manifest.put("role", translation ? "translation" : "asr");
-        manifest.put("size", hyMtQ4 ? "1.06 GiB" : translation ? "117 MB" : "242 MB");
-        manifest.put("version", hyMtQ4 ? "official-q4-k-m" : "1.0.0");
-        manifest.put("engine", hyMtQ4 ? "llama.cpp"
-                : translation ? "onnxruntime-marian" : "onnxruntime");
-        manifest.put("format", hyMtQ4 ? "gguf" : "onnx");
-        manifest.put("entry", hyMtQ4 ? HY_MT_Q4_FILES[0] : translation
-                ? "onnx/encoder_model_quantized.onnx" : "model_quant.onnx");
-        manifest.put("source", hyMtQ4 ? "tencent/HY-MT1.5-1.8B-GGUF"
-                : translation ? "Xenova/opus-mt-en-zh" : "iic/SenseVoiceSmall-onnx");
-        manifest.put("sourceLanguage", hyMtQ4 ? "auto" : translation ? "en" : "auto");
-        manifest.put("targetLanguage", translation ? "zh-CN" : "");
-        if (hyMtQ4) {
-            manifest.put("languages", new JSONArray(Arrays.asList(
-                    "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "th",
-                    "it", "vi", "ms", "id", "tl", "hi", "pl", "cs", "nl", "km",
-                    "my", "fa", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk",
-                    "bo", "kk", "mn", "ug", "yue")));
+        manifest.put("id", entry.id);
+        manifest.put("name", entry.displayName);
+        manifest.put("displayName", entry.displayName);
+        manifest.put("summary", entry.summary);
+        manifest.put("role", entry.role);
+        manifest.put("size", entry.size);
+        manifest.put("version", entry.version);
+        manifest.put("engine", entry.engine);
+        manifest.put("format", entry.format);
+        manifest.put("entry", entry.entry);
+        manifest.put("source", entry.source);
+        manifest.put("sourceLanguage", entry.sourceLanguage);
+        manifest.put("targetLanguage", entry.targetLanguage);
+        manifest.put("performance", entry.performance);
+        manifest.put("strengths", entry.strengths);
+        manifest.put("requirements", entry.requirements);
+        manifest.put("languages", new JSONArray(entry.languages));
+        JSONArray files = new JSONArray();
+        for (ModelCatalog.DownloadFile file : entry.files) {
+            files.put(file.path);
         }
-        manifest.put("files", new JSONArray(Arrays.asList(files)));
+        manifest.put("files", files);
         File manifestFile = new File(directory, "manifest.json");
         try (FileOutputStream output = new FileOutputStream(manifestFile)) {
             output.write(manifest.toString(2).getBytes(StandardCharsets.UTF_8));
@@ -1805,12 +1937,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         new Thread(() -> {
             boolean successful = false;
             String finalStatus = "导入失败：操作已中断";
-            int finalColor = COLOR_WARNING;
+            int finalColor = ui.stateWarning;
             try {
                 File destination = copyIntoModelDirectory(resolver, source, modelRoot);
                 successful = true;
                 finalStatus = "已导入 " + destination.getName();
-                finalColor = COLOR_SUCCESS;
+                finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "导入失败：" + conciseError(error);
             } finally {
@@ -1836,7 +1968,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         new Thread(() -> {
             boolean successful = false;
             String finalStatus = "导入目录失败：操作已中断";
-            int finalColor = COLOR_WARNING;
+            int finalColor = ui.stateWarning;
             try {
                 try {
                     int takeFlags = flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -1858,7 +1990,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 copyDocumentTree(resolver, treeUri, target);
                 successful = true;
                 finalStatus = "模型目录已导入：" + target.getName();
-                finalColor = COLOR_SUCCESS;
+                finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "导入目录失败：" + conciseError(error);
             } finally {
@@ -1871,7 +2003,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private ModelOperationCoordinator.Handle beginModelImport(
             ModelOperationCoordinator.Operation operation, String initialStatus) {
         ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, initialStatus, COLOR_ACCENT, true);
+                operation, initialStatus, ui.actionPrimary, true);
         if (handle == null) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return null;
@@ -2009,6 +2141,22 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         return directory;
     }
 
+    private File modelCatalogDirectory() {
+        File directory = new File(modelDirectory(), "catalog");
+        if (!directory.exists()) {
+            directory.mkdirs();
+        }
+        return directory;
+    }
+
+    private ModelCatalog loadModelCatalog() {
+        try (InputStream bundled = getAssets().open("model-catalog.json")) {
+            return ModelCatalog.load(bundled, modelCatalogDirectory());
+        } catch (Exception ignored) {
+            return ModelCatalog.load(null, modelCatalogDirectory());
+        }
+    }
+
     private File asrModelDirectory() {
         File directory = new File(modelDirectory(), "asr");
         if (!directory.exists()) {
@@ -2038,13 +2186,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         }
         if (Settings.canDrawOverlays(this)) {
             overlayStatus.setText("悬浮窗已授权 · 离开 App 后显示字幕");
-            overlayStatus.setTextColor(COLOR_ACCENT);
+            overlayStatus.setTextColor(ui.actionPrimary);
             if (overlayPermissionButton != null) {
                 overlayPermissionButton.setVisibility(View.GONE);
             }
         } else {
             overlayStatus.setText("需要悬浮窗权限才能在视频上显示字幕");
-            overlayStatus.setTextColor(COLOR_WARNING);
+            overlayStatus.setTextColor(ui.stateWarning);
             if (overlayPermissionButton != null) {
                 overlayPermissionButton.setText("授权悬浮窗");
                 overlayPermissionButton.setEnabled(true);
@@ -2054,7 +2202,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         boolean overlayGranted = Settings.canDrawOverlays(this);
         if (settingsOverlayPermissionButton != null) {
             settingsOverlayPermissionButton.setText(overlayGranted
-                    ? "悬浮窗 · 已允许" : "悬浮窗 · 未允许");
+                    ? "悬浮窗    已允许  ›" : "悬浮窗    需要授权  ›");
             settingsOverlayPermissionButton.setContentDescription(
                     "管理悬浮窗权限，当前" + (overlayGranted ? "已允许" : "未允许"));
             settingsOverlayPermissionButton.setEnabled(true);
@@ -2063,7 +2211,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (recordingPermissionButton != null) {
             boolean granted = hasMicrophonePermission();
             recordingPermissionButton.setText(granted
-                    ? "麦克风 · 已允许" : "麦克风 · 未允许");
+                    ? "麦克风    已允许  ›" : "麦克风    需要授权  ›");
             recordingPermissionButton.setContentDescription(
                     "管理麦克风权限，当前" + (granted ? "已允许" : "未允许"));
             recordingPermissionButton.setEnabled(true);
@@ -2076,7 +2224,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             boolean enabled = runtimeGranted && notificationsEnabled();
             String notificationState = !runtimeGranted ? "未授权"
                     : (enabled ? "已开启" : "已关闭");
-            notificationPermissionButton.setText("通知 · " + notificationState);
+            notificationPermissionButton.setText("通知    " + notificationState + "  ›");
             notificationPermissionButton.setContentDescription(
                     "管理通知权限，当前" + notificationState);
             notificationPermissionButton.setEnabled(true);
@@ -2091,12 +2239,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void refreshModels() {
+        modelCatalog = loadModelCatalog();
         allModels.clear();
-        allModels.addAll(ModelRepository.discover(asrModelDirectory(), "asr"));
-        allModels.addAll(ModelRepository.discover(translationModelDirectory(), "translation"));
+        allModels.addAll(ModelRepository.discover(asrModelDirectory(), "asr", modelCatalog));
+        allModels.addAll(ModelRepository.discover(
+                translationModelDirectory(), "translation", modelCatalog));
         asrModels.clear();
         translationModels.clear();
         for (ModelRepository.ModelInfo model : allModels) {
+            if (ModelProfile.isRetired(model)) {
+                continue;
+            }
             if (model.ready && "asr".equals(model.role) && isSupportedAsr(model)) {
                 asrModels.add(model);
             } else if (model.ready && "translation".equals(model.role)
@@ -2104,10 +2257,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 translationModels.add(model);
             }
         }
-        populatingModels = true;
-        bindModelSpinner(asrModelSpinner, asrModels, PREF_ASR_MODEL, "未发现可用识别模型");
-        bindModelSpinner(translationModelSpinner, translationModels, PREF_TRANSLATION_MODEL, "未发现可用翻译模型");
-        populatingModels = false;
+        bindModelPicker(asrModelPicker, asrModels, PREF_ASR_MODEL,
+                "未发现可用识别模型", "选择识别模型");
+        bindModelPicker(translationModelPicker, translationModels, PREF_TRANSLATION_MODEL,
+                "未发现可用翻译模型", "选择翻译模型");
+        updateModelProfileHints();
         refreshCpuCoreControls(CpuCoreSelection.ROLE_ASR);
         refreshCpuCoreControls(CpuCoreSelection.ROLE_TRANSLATION);
         refreshModelPath();
@@ -2119,26 +2273,26 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelOperationCoordinator.Operation operation =
                 ModelOperationCoordinator.Operation.PROBE_ASR;
         ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "正在准备识别模型健康检查…", COLOR_ACCENT, true);
+                operation, "正在准备识别模型健康检查…", ui.actionPrimary, true);
         if (handle == null) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
-        ModelRepository.ModelInfo model = selectedModel(asrModels, asrModelSpinner);
+        ModelRepository.ModelInfo model = selectedModel(asrModels, PREF_ASR_MODEL);
         if (model == null) {
             ModelOperationCoordinator.complete(handle, false,
-                    "请先下载或导入可用的本地识别模型。", COLOR_WARNING);
+                    "请先下载或导入可用的本地识别模型。", ui.stateWarning);
             Toast.makeText(this, "请先放入并选择可用的本地识别模型", Toast.LENGTH_LONG).show();
             return;
         }
         if (!SpeechRecognitionEngine.supports(model.engine, model.format)) {
             ModelOperationCoordinator.complete(handle, false,
-                    "当前识别模型引擎不受支持。", COLOR_WARNING);
+                    "当前识别模型引擎不受支持。", ui.stateWarning);
             Toast.makeText(this, "当前识别模型引擎不受支持", Toast.LENGTH_LONG).show();
             return;
         }
         ModelOperationCoordinator.publishStatus(handle,
-                "正在加载 " + model.name + " 并执行本地健康检查…", COLOR_ACCENT);
+                "正在加载 " + model.name + " 并执行本地健康检查…", ui.actionPrimary);
         String inputLanguage = selectedInputLanguage();
         String inputLanguageLabel = selectedInputLanguageLabel();
         long cpuMask = CpuCoreSelection.load(
@@ -2146,7 +2300,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         new Thread(() -> {
             boolean successful = false;
             String finalStatus = "识别引擎检查失败：操作已中断";
-            int finalColor = COLOR_WARNING;
+            int finalColor = ui.stateWarning;
             try (SpeechRecognitionEngine engine = SpeechRecognitionEngine.open(
                     model.engine, model.format, model.directory, model.entryFile,
                     inputLanguage, cpuMask)) {
@@ -2157,7 +2311,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                         + " · 输入语言 " + inputLanguageLabel
                         + " · CPU " + CpuCoreSelection.coreList(cpuMask)
                         + " · " + probe.details;
-                finalColor = COLOR_SUCCESS;
+                finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "识别引擎检查失败：" + conciseError(error);
             } finally {
@@ -2171,15 +2325,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelOperationCoordinator.Operation operation =
                 ModelOperationCoordinator.Operation.PROBE_TRANSLATION;
         ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "正在准备翻译模型健康检查…", COLOR_ACCENT, true);
+                operation, "正在准备翻译模型健康检查…", ui.actionPrimary, true);
         if (handle == null) {
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
-        ModelRepository.ModelInfo model = selectedModel(translationModels, translationModelSpinner);
+        ModelRepository.ModelInfo model = selectedModel(
+                translationModels, PREF_TRANSLATION_MODEL);
         if (model == null) {
             ModelOperationCoordinator.complete(handle, false,
-                    "请先下载或导入可用的翻译模型。", COLOR_WARNING);
+                    "请先下载或导入可用的翻译模型。", ui.stateWarning);
             Toast.makeText(this, "请先放入并选择可用的翻译模型", Toast.LENGTH_LONG).show();
             return;
         }
@@ -2191,13 +2346,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 && "bergamot".equalsIgnoreCase(model.format);
         if (!qwen && !marian && !bergamot) {
             ModelOperationCoordinator.complete(handle, false,
-                    "当前翻译引擎尚未实现：" + model.engine, COLOR_WARNING);
+                    "当前翻译引擎尚未实现：" + model.engine, ui.stateWarning);
             Toast.makeText(this, "当前翻译引擎尚未实现：" + model.engine,
                     Toast.LENGTH_LONG).show();
             return;
         }
         ModelOperationCoordinator.publishStatus(handle,
-                "正在加载 " + model.name + " 并执行一条本地翻译…", COLOR_ACCENT);
+                "正在加载 " + model.name + " 并执行一条本地翻译…", ui.actionPrimary);
         final String targetLanguage = selectedTargetLanguage();
         final String inputLanguage = selectedInputLanguage();
         final long cpuMask = CpuCoreSelection.load(
@@ -2206,7 +2361,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             long startedAt = SystemClock.elapsedRealtime();
             boolean successful = false;
             String finalStatus = "翻译引擎检查失败：操作已中断";
-            int finalColor = COLOR_WARNING;
+            int finalColor = ui.stateWarning;
             try {
                 if (bergamot) {
                     try (BergamotTranslationEngine engine =
@@ -2285,7 +2440,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     }
                 }
                 successful = true;
-                finalColor = COLOR_SUCCESS;
+                finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "翻译引擎检查失败：" + conciseError(error);
             } finally {
@@ -2299,7 +2454,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
 
-        TextView summary = text("", 13, COLOR_TEXT_SECONDARY);
+        TextView summary = text("", 13, ui.contentSecondary);
         summary.setLineSpacing(dp(2), 1f);
         section.addView(summary);
 
@@ -2310,7 +2465,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         options.setOrientation(LinearLayout.HORIZONTAL);
         options.setGravity(Gravity.CENTER_VERTICAL);
         scroll.addView(options, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+                ViewGroup.LayoutParams.WRAP_CONTENT, ui.touchTargetMinimum));
         section.addView(scroll, margins(0, dp(4), 0, 0));
 
         if (CpuCoreSelection.ROLE_ASR.equals(role)) {
@@ -2347,19 +2502,19 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             checkBox.setTag(core);
             checkBox.setText(String.valueOf(core));
             checkBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            checkBox.setTextColor(COLOR_TEXT);
+            checkBox.setTextColor(ui.contentPrimary);
             checkBox.setGravity(Gravity.CENTER_VERTICAL);
             checkBox.setPadding(0, 0, 0, 0);
             checkBox.setMinWidth(0);
             checkBox.setMinimumWidth(0);
-            checkBox.setMinHeight(dp(48));
-            checkBox.setMinimumHeight(dp(48));
+            checkBox.setMinHeight(ui.touchTargetMinimum);
+            checkBox.setMinimumHeight(ui.touchTargetMinimum);
             checkBox.setButtonTintList(new ColorStateList(
                     new int[][]{
                             new int[]{android.R.attr.state_checked},
                             new int[]{}
                     },
-                    new int[]{COLOR_ACCENT, COLOR_TEXT_SECONDARY}));
+                    new int[]{ui.actionPrimary, ui.contentSecondary}));
             checkBox.setChecked((mask & (1L << core)) != 0L);
             checkBox.setContentDescription((CpuCoreSelection.ROLE_ASR.equals(role)
                     ? "识别模型核心 " : "翻译模型核心 ") + core);
@@ -2368,7 +2523,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     onCpuCoreChanged(role, (CheckBox) button);
                 }
             });
-            options.addView(checkBox, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            options.addView(checkBox, new LinearLayout.LayoutParams(ui.touchTargetMinimum, ui.touchTargetMinimum));
         }
         populatingCpuCores = false;
         updateCpuCoreSummary(role, mask);
@@ -2426,81 +2581,201 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private ModelRepository.ModelInfo selectedModelForRole(String role) {
         return CpuCoreSelection.ROLE_ASR.equals(role)
-                ? selectedModel(asrModels, asrModelSpinner)
-                : selectedModel(translationModels, translationModelSpinner);
+                ? selectedModel(asrModels, PREF_ASR_MODEL)
+                : selectedModel(translationModels, PREF_TRANSLATION_MODEL);
     }
 
-    private void bindModelSpinner(Spinner spinner, List<ModelRepository.ModelInfo> models,
-                                   String preferenceKey, String emptyLabel) {
-        if (spinner == null) {
+    private void bindModelPicker(TextView picker, List<ModelRepository.ModelInfo> models,
+                                 String preferenceKey, String emptyLabel, String dialogTitle) {
+        if (picker == null) {
             return;
         }
-        List<String> labels = new ArrayList<>();
         if (models.isEmpty()) {
-            labels.add(emptyLabel);
-        } else {
-            for (ModelRepository.ModelInfo model : models) {
-                labels.add(model.selectionLabel());
-            }
-        }
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
-                android.R.layout.simple_spinner_item, labels) {
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                View view = super.getView(position, convertView, parent);
-                configureModelChoiceText(view, false);
-                return view;
-            }
-
-            @Override
-            public View getDropDownView(int position, View convertView, ViewGroup parent) {
-                View view = super.getDropDownView(position, convertView, parent);
-                configureModelChoiceText(view, true);
-                return view;
-            }
-        };
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter);
-        spinner.setEnabled(!models.isEmpty());
-        if (models.isEmpty()) {
+            picker.setText(emptyLabel);
+            picker.setContentDescription(emptyLabel);
+            picker.setEnabled(false);
+            picker.setOnClickListener(null);
             return;
         }
         String wanted = preferences.getString(preferenceKey, "");
-        int selection = defaultModelSelection(models, preferenceKey);
+        int selection = defaultModelSelection(models);
         for (int index = 0; index < models.size(); index++) {
             if (wanted.equals(models.get(index).id)) {
                 selection = index;
                 break;
             }
         }
-        spinner.setSelection(selection);
         preferences.edit().putString(preferenceKey, models.get(selection).id).apply();
-        spinner.setOnItemSelectedListener(new SimpleItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (populatingModels || position < 0 || position >= models.size()) {
-                    return;
-                }
-                preferences.edit().putString(preferenceKey, models.get(position).id).apply();
-                refreshCpuCoreControls(PREF_ASR_MODEL.equals(preferenceKey)
-                        ? CpuCoreSelection.ROLE_ASR : CpuCoreSelection.ROLE_TRANSLATION);
-                onConfigurationChanged();
-            }
-        });
+        renderModelPicker(picker, models.get(selection));
+        picker.setEnabled(true);
+        picker.setOnClickListener(view -> showModelPickerDialog(
+                models, preferenceKey, dialogTitle));
     }
 
-    private static int defaultModelSelection(List<ModelRepository.ModelInfo> models,
-                                             String preferenceKey) {
-        if (PREF_ASR_MODEL.equals(preferenceKey)) {
-            for (int index = 0; index < models.size(); index++) {
-                ModelRepository.ModelInfo model = models.get(index);
-                if ("onnxruntime".equalsIgnoreCase(model.engine)
-                        && "onnx".equalsIgnoreCase(model.format)) {
-                    return index;
+    private void renderModelPicker(TextView picker, ModelRepository.ModelInfo model) {
+        if (picker == null || model == null) {
+            return;
+        }
+        picker.setText(styledModelChoice(ModelProfile.optionLabel(model)));
+        picker.setContentDescription("当前模型：" + model.displayName + "，已就绪。点击更换模型");
+        setStateDescription(picker, "已就绪，当前已选择");
+    }
+
+    private void showModelPickerDialog(List<ModelRepository.ModelInfo> models,
+                                       String preferenceKey, String titleValue) {
+        if (models.isEmpty()) {
+            Toast.makeText(this, "未发现可用模型", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(20), dp(18), dp(20), dp(20));
+        sheet.setBackground(roundedBackground(ui.surface, 16, 0, Color.TRANSPARENT));
+
+        TextView title = text(titleValue, ui.typeSheetTitle, ui.contentPrimary);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sheet.addView(title);
+
+        EditText search = null;
+        if (models.size() > 5) {
+            search = new EditText(this);
+            search.setSingleLine(true);
+            search.setHint("搜索模型");
+            search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            search.setMinHeight(ui.touchTargetMinimum);
+            search.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+            search.setBackground(cardBackground());
+            sheet.addView(search, margins(0, dp(14), 0, 0));
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(choices, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sheet.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        Button cancel = textButton("取消");
+        sheet.addView(cancel, margins(0, ui.spacingItem, 0, 0));
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(sheet).create();
+        cancel.setOnClickListener(view -> dialog.dismiss());
+        renderModelPickerChoices(choices, models, preferenceKey, "", dialog);
+        if (search != null) {
+            search.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence value, int start, int count, int after) {
                 }
+
+                @Override
+                public void onTextChanged(CharSequence value, int start, int before, int count) {
+                    renderModelPickerChoices(choices, models, preferenceKey,
+                            value == null ? "" : value.toString(), dialog);
+                }
+
+                @Override
+                public void afterTextChanged(Editable value) {
+                }
+            });
+        }
+        dialog.setOnShowListener(ignored -> {
+            Window window = dialog.getWindow();
+            if (window == null) {
+                return;
+            }
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setGravity(Gravity.BOTTOM);
+            int height = models.size() > 5
+                    ? (int) (getResources().getDisplayMetrics().heightPixels * 0.78f)
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height);
+        });
+        dialog.show();
+    }
+
+    private void renderModelPickerChoices(LinearLayout choices,
+                                          List<ModelRepository.ModelInfo> models,
+                                          String preferenceKey, String query,
+                                          AlertDialog dialog) {
+        choices.removeAllViews();
+        String selectedId = preferences.getString(preferenceKey, "");
+        int matchCount = 0;
+        for (ModelRepository.ModelInfo model : models) {
+            if (!ModelProfile.matchesSearch(model, query)) {
+                continue;
+            }
+            matchCount++;
+            RadioButton choice = new RadioButton(this);
+            choice.setText(styledModelChoice(ModelProfile.optionLabel(model)));
+            choice.setChecked(selectedId.equals(model.id));
+            choice.setButtonTintList(new ColorStateList(
+                    new int[][]{
+                            new int[]{android.R.attr.state_checked},
+                            new int[]{}
+                    },
+                    new int[]{ui.actionPrimary, ui.contentSecondary}));
+            configureModelChoiceText(choice, true);
+            choice.setBackground(rippleBackground(
+                    roundedBackground(choice.isChecked() ? ui.actionPrimaryContainer
+                            : Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                    8, ui.ripple));
+            choice.setContentDescription(model.name + "，已就绪"
+                    + (choice.isChecked() ? "，当前已选择" : ""));
+            setStateDescription(choice, choice.isChecked() ? "已选择" : "未选择");
+            choice.setOnClickListener(view -> {
+                selectModel(models, preferenceKey, model);
+                dialog.dismiss();
+            });
+            choices.addView(choice, margins(0, dp(6), 0, 0));
+        }
+        if (matchCount == 0) {
+            TextView empty = sectionDescription("没有匹配的模型");
+            empty.setGravity(Gravity.CENTER);
+            empty.setMinHeight(dp(96));
+            choices.addView(empty);
+        }
+    }
+
+    private void selectModel(List<ModelRepository.ModelInfo> models, String preferenceKey,
+                             ModelRepository.ModelInfo model) {
+        if (model == null || !models.contains(model)) {
+            return;
+        }
+        preferences.edit().putString(preferenceKey, model.id).apply();
+        renderModelPicker(PREF_ASR_MODEL.equals(preferenceKey)
+                ? asrModelPicker : translationModelPicker, model);
+        updateModelProfileHints();
+        refreshCpuCoreControls(PREF_ASR_MODEL.equals(preferenceKey)
+                ? CpuCoreSelection.ROLE_ASR : CpuCoreSelection.ROLE_TRANSLATION);
+        onConfigurationChanged();
+    }
+
+    private static int defaultModelSelection(List<ModelRepository.ModelInfo> models) {
+        int selected = 0;
+        for (int index = 1; index < models.size(); index++) {
+            if (models.get(index).priority > models.get(selected).priority) {
+                selected = index;
             }
         }
-        return 0;
+        return selected;
+    }
+
+    private void updateModelProfileHints() {
+        updateModelProfileHint(asrModelProfileValue,
+                selectedModel(asrModels, PREF_ASR_MODEL));
+        updateModelProfileHint(translationModelProfileValue,
+                selectedModel(translationModels, PREF_TRANSLATION_MODEL));
+    }
+
+    private static void updateModelProfileHint(TextView view,
+                                               ModelRepository.ModelInfo model) {
+        if (view == null) {
+            return;
+        }
+        view.setText(ModelProfile.detail(model));
+        view.setVisibility(View.VISIBLE);
     }
 
     private void configureModelChoiceText(View view, boolean dropdown) {
@@ -2509,11 +2784,28 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         }
         TextView textView = (TextView) view;
         textView.setSingleLine(false);
-        textView.setMaxLines(dropdown ? 3 : 2);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, dropdown ? 15 : 16);
-        textView.setTextColor(COLOR_TEXT);
-        textView.setPadding(dp(12), dp(dropdown ? 12 : 8), dp(12), dp(dropdown ? 12 : 8));
+        textView.setMaxLines(Integer.MAX_VALUE);
+        textView.setEllipsize(null);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, dropdown ? 14 : 15);
+        textView.setTextColor(ui.contentPrimary);
+        textView.setGravity(Gravity.CENTER_VERTICAL);
+        textView.setLineSpacing(dp(2), 1f);
+        textView.setMinHeight(dp(dropdown ? 72 : 64));
+        int verticalPadding = dp(dropdown ? 12 : 8);
+        textView.setPadding(ui.spacingItem, verticalPadding,
+                dropdown ? ui.spacingItem : ui.touchTargetMinimum, verticalPadding);
+    }
+
+    private CharSequence styledModelChoice(String label) {
+        SpannableString styled = new SpannableString(label);
+        int summaryStart = label.indexOf('\n') + 1;
+        if (summaryStart > 0 && summaryStart < label.length()) {
+            styled.setSpan(new RelativeSizeSpan(0.86f), summaryStart, label.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(new ForegroundColorSpan(ui.contentSecondary), summaryStart,
+                    label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
     }
 
     private void refreshModelPath() {
@@ -2526,6 +2818,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 + ModelRepository.countFiles(translationDirectory);
         modelPathValue.setText("识别模型：\n" + asrDirectory.getAbsolutePath()
                 + "\n\n翻译模型：\n" + translationDirectory.getAbsolutePath()
+                + "\n\n模型目录覆盖：\n" + modelCatalogDirectory().getAbsolutePath()
                 + "\n\n已发现文件：" + fileCount + " 个；模型清单：" + allModels.size() + " 个");
 
         if (allModels.isEmpty()) {
@@ -2552,8 +2845,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private void updateTranslationControlState() {
         boolean enabled = translationSwitch != null && translationSwitch.isChecked();
-        ModelRepository.ModelInfo selected = selectedModel(translationModels,
-                translationModelSpinner);
+        ModelRepository.ModelInfo selected = selectedModel(
+                translationModels, PREF_TRANSLATION_MODEL);
         String fixedSource = selected == null ? ""
                 : TranslationModelCompatibility.fixedLanguage(selected.sourceLanguage);
         String fixedTarget = selected == null ? ""
@@ -2572,8 +2865,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             preferences.edit().putString(PREF_TARGET_LANGUAGE,
                     TARGET_LANGUAGE_CODES[fixedTargetIndex]).apply();
         }
-        if (translationModelSpinner != null) {
-            translationModelSpinner.setEnabled(!translationModels.isEmpty());
+        if (translationModelPicker != null) {
+            translationModelPicker.setEnabled(!translationModels.isEmpty());
         }
         if (inputLanguageSpinner != null) {
             inputLanguageSpinner.setEnabled(!enabled || fixedSource.isEmpty()
@@ -2608,8 +2901,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private void updateConfigurationSummary() {
         updateRecognitionControlText();
-        ModelRepository.ModelInfo asr = selectedModel(asrModels, asrModelSpinner);
-        ModelRepository.ModelInfo translation = selectedModel(translationModels, translationModelSpinner);
+        ModelRepository.ModelInfo asr = selectedModel(asrModels, PREF_ASR_MODEL);
+        ModelRepository.ModelInfo translation = selectedModel(
+                translationModels, PREF_TRANSLATION_MODEL);
         long asrCpuMask = CpuCoreSelection.load(
                 preferences, CpuCoreSelection.ROLE_ASR, asr);
         long translationCpuMask = CpuCoreSelection.load(
@@ -2662,25 +2956,25 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (sessionStatus != null) {
             if (RUNTIME_ERROR.equals(recognitionRuntimeState)) {
                 sessionStatus.setText("识别启动失败");
-                sessionStatus.setTextColor(COLOR_LIVE);
+                sessionStatus.setTextColor(ui.stateError);
             } else if (recognitionEnabled && RUNTIME_STARTING.equals(recognitionRuntimeState)) {
                 sessionStatus.setText("正在启动识别");
-                sessionStatus.setTextColor(COLOR_BLUE);
+                sessionStatus.setTextColor(ui.stateInfo);
             } else if (recognitionEnabled) {
                 sessionStatus.setText("实时字幕运行中");
-                sessionStatus.setTextColor(COLOR_LIVE);
+                sessionStatus.setTextColor(ui.stateError);
             } else if (asr == null) {
                 sessionStatus.setText("需要识别模型");
-                sessionStatus.setTextColor(COLOR_WARNING);
+                sessionStatus.setTextColor(ui.stateWarning);
             } else if (translationError != null) {
                 sessionStatus.setText("翻译配置未就绪");
-                sessionStatus.setTextColor(COLOR_WARNING);
+                sessionStatus.setTextColor(ui.stateWarning);
             } else if (!Settings.canDrawOverlays(this)) {
                 sessionStatus.setText("需要悬浮窗权限");
-                sessionStatus.setTextColor(COLOR_WARNING);
+                sessionStatus.setTextColor(ui.stateWarning);
             } else {
                 sessionStatus.setText("已准备就绪");
-                sessionStatus.setTextColor(COLOR_ACCENT);
+                sessionStatus.setTextColor(ui.actionPrimary);
             }
         }
         if (sessionDetail != null) {
@@ -2713,12 +3007,18 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         }
     }
 
-    private ModelRepository.ModelInfo selectedModel(List<ModelRepository.ModelInfo> models, Spinner spinner) {
-        if (models.isEmpty() || spinner == null) {
+    private ModelRepository.ModelInfo selectedModel(List<ModelRepository.ModelInfo> models,
+                                                    String preferenceKey) {
+        if (models.isEmpty()) {
             return null;
         }
-        int position = spinner.getSelectedItemPosition();
-        return position >= 0 && position < models.size() ? models.get(position) : null;
+        String selectedId = preferences.getString(preferenceKey, "");
+        for (ModelRepository.ModelInfo model : models) {
+            if (selectedId.equals(model.id)) {
+                return model;
+            }
+        }
+        return null;
     }
 
     private String selectedTargetLanguage() {
@@ -2769,8 +3069,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (!enabled) {
             return null;
         }
-        ModelRepository.ModelInfo model = selectedModel(translationModels,
-                translationModelSpinner);
+        ModelRepository.ModelInfo model = selectedModel(
+                translationModels, PREF_TRANSLATION_MODEL);
         if (model == null) {
             return "翻译已开启，请先选择可用的翻译模型";
         }
@@ -2861,14 +3161,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 : SubtitleColorPalette.colorForIndex(colorIndex);
     }
 
-    private void toggleColorOptions() {
-        colorOptionsExpanded = !colorOptionsExpanded;
-        if (colorOptions != null) {
-            colorOptions.setVisibility(colorOptionsExpanded ? View.VISIBLE : View.GONE);
-        }
-        refreshStyleLabels();
-    }
-
     private void selectPresetColor(int index) {
         colorIndex = SubtitleColorPalette.clampIndex(index);
         subtitleColor = SubtitleColorPalette.colorForIndex(colorIndex);
@@ -2879,9 +3171,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .putBoolean(SubtitleColorPalette.PREF_IS_CUSTOM, false)
                 .apply();
         refreshStyleLabels();
-        if (uiReady) {
-            updateOverlayAppearance();
-        }
     }
 
     private void selectCustomColor(int color) {
@@ -2892,16 +3181,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .putBoolean(SubtitleColorPalette.PREF_IS_CUSTOM, true)
                 .apply();
         refreshStyleLabels();
-        if (uiReady) {
-            updateOverlayAppearance();
-        }
     }
 
-    private void rebuildPresetGrid() {
-        if (colorPresetGrid == null) {
-            return;
-        }
-        colorPresetGrid.removeAllViews();
+    private void rebuildPresetGrid(LinearLayout presetGrid, Runnable afterSelection) {
+        presetGrid.removeAllViews();
         for (int start = 0; start < SubtitleColorPalette.PRESET_COLORS.length; start += 4) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2920,23 +3203,220 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 swatch.setBackground(colorSwatchBackground(
                         SubtitleColorPalette.colorForIndex(index),
                         selected));
-                swatch.setOnClickListener(view -> selectPresetColor(selectedIndex));
+                swatch.setOnClickListener(view -> {
+                    selectPresetColor(selectedIndex);
+                    afterSelection.run();
+                });
                 LinearLayout.LayoutParams swatchParams = new LinearLayout.LayoutParams(
-                        0, dp(48), 1f);
+                        0, ui.touchTargetMinimum, 1f);
                 swatchParams.setMargins(index == start ? 0 : dp(6), 0, 0, 0);
                 row.addView(swatch, swatchParams);
             }
-            colorPresetGrid.addView(row, margins(0, start == 0 ? 0 : dp(6), 0, 0));
+            presetGrid.addView(row, margins(0, start == 0 ? 0 : dp(6), 0, 0));
         }
+    }
+
+    private void showSubtitleColorPanel() {
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(20), dp(18), dp(20), dp(20));
+        sheet.setBackground(roundedBackground(ui.surface, 16, 0, Color.TRANSPARENT));
+
+        TextView title = text("字幕颜色", ui.typeSheetTitle, ui.contentPrimary);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sheet.addView(title);
+        sheet.addView(sectionDescription("先在预览中确认可读性，再应用到悬浮字幕。"),
+                margins(0, dp(4), 0, 0));
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(0, 0, 0, ui.spacingCompact);
+        scroll.addView(panel, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sheet.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout previewRow = new LinearLayout(this);
+        previewRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView lightPreview = colorContrastPreview("浅色画面", Color.WHITE);
+        TextView darkPreview = colorContrastPreview("深色画面", Color.BLACK);
+        previewRow.addView(lightPreview, weightedMargins(1f, 0, 0, dp(4), 0));
+        previewRow.addView(darkPreview, weightedMargins(1f, dp(4), 0, 0, 0));
+        panel.addView(previewRow, margins(0, ui.spacingPage, 0, 0));
+        TextView contrastValue = text("", 13, ui.contentSecondary);
+        contrastValue.setLineSpacing(dp(2), 1f);
+        panel.addView(contrastValue, margins(0, ui.spacingCompact, 0, 0));
+
+        panel.addView(fieldLabel("鲜艳预设"), margins(0, dp(18), 0, dp(6)));
+        LinearLayout presetGrid = new LinearLayout(this);
+        presetGrid.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(presetGrid);
+
+        panel.addView(fieldLabel("HEX"), margins(0, dp(18), 0, dp(4)));
+        LinearLayout hexRow = new LinearLayout(this);
+        hexRow.setOrientation(LinearLayout.HORIZONTAL);
+        hexRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText hexInput = colorInput("#RRGGBB", false);
+        hexRow.addView(hexInput, weightedMargins(1f, 0, 0, ui.spacingCompact, 0));
+        Button applyHex = compactOutlinedButton("使用");
+        hexRow.addView(applyHex, new LinearLayout.LayoutParams(dp(92), ui.touchTargetMinimum));
+        panel.addView(hexRow);
+
+        panel.addView(fieldLabel("RGB"), margins(0, dp(14), 0, dp(4)));
+        LinearLayout rgbRow = new LinearLayout(this);
+        rgbRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText redInput = colorInput("R", true);
+        EditText greenInput = colorInput("G", true);
+        EditText blueInput = colorInput("B", true);
+        rgbRow.addView(redInput, weightedMargins(1f, 0, 0, dp(4), 0));
+        rgbRow.addView(greenInput, weightedMargins(1f, dp(4), 0, dp(4), 0));
+        rgbRow.addView(blueInput, weightedMargins(1f, dp(4), 0, 0, 0));
+        panel.addView(rgbRow);
+        Button applyRgb = outlinedButton("使用 RGB");
+        panel.addView(applyRgb, margins(0, ui.spacingCompact, 0, 0));
+
+        TextView inputError = text("", 13, ui.stateWarning);
+        inputError.setVisibility(View.GONE);
+        panel.addView(inputError, margins(0, dp(6), 0, 0));
+
+        Button paletteButton = outlinedButton("打开调色板");
+        paletteButton.setId(R.id.action_open_color_palette);
+        panel.addView(paletteButton, margins(0, ui.spacingItem, 0, 0));
+        Button resetColor = textButton("恢复默认白色");
+        panel.addView(resetColor, margins(0, ui.spacingCompact, 0, 0));
+
+        Button close = filledButton("选用并返回预览");
+        sheet.addView(close, margins(0, ui.spacingItem, 0, 0));
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(sheet).create();
+
+        Runnable[] refreshPanel = new Runnable[1];
+        refreshPanel[0] = () -> {
+            updateColorContrastPreview(lightPreview, darkPreview, contrastValue);
+            hexInput.setText(colorHex(subtitleColor));
+            redInput.setText(String.valueOf(Color.red(subtitleColor)));
+            greenInput.setText(String.valueOf(Color.green(subtitleColor)));
+            blueInput.setText(String.valueOf(Color.blue(subtitleColor)));
+            rebuildPresetGrid(presetGrid, refreshPanel[0]);
+        };
+        applyHex.setOnClickListener(view -> {
+            try {
+                String value = hexInput.getText().toString().trim();
+                if (value.startsWith("#")) {
+                    value = value.substring(1);
+                }
+                if (value.length() != 6) {
+                    throw new IllegalArgumentException();
+                }
+                selectCustomColor((int) (0xff000000L | Long.parseLong(value, 16)));
+                inputError.setVisibility(View.GONE);
+                refreshPanel[0].run();
+            } catch (RuntimeException invalid) {
+                inputError.setText("请输入 6 位 HEX，例如 #FF5454。");
+                inputError.setVisibility(View.VISIBLE);
+            }
+        });
+        applyRgb.setOnClickListener(view -> {
+            try {
+                int red = parseColorChannel(redInput);
+                int green = parseColorChannel(greenInput);
+                int blue = parseColorChannel(blueInput);
+                selectCustomColor(Color.rgb(red, green, blue));
+                inputError.setVisibility(View.GONE);
+                refreshPanel[0].run();
+            } catch (RuntimeException invalid) {
+                inputError.setText("RGB 每项请输入 0–255 的整数。");
+                inputError.setVisibility(View.VISIBLE);
+            }
+        });
+        paletteButton.setOnClickListener(view -> {
+            dialog.dismiss();
+            showColorPaletteDialog();
+        });
+        resetColor.setOnClickListener(view -> {
+            selectPresetColor(0);
+            inputError.setVisibility(View.GONE);
+            refreshPanel[0].run();
+        });
+        close.setOnClickListener(view -> {
+            dialog.dismiss();
+            Toast.makeText(this, "颜色已更新到预览", Toast.LENGTH_SHORT).show();
+        });
+        dialog.setOnShowListener(ignored -> {
+            Window window = dialog.getWindow();
+            if (window == null) {
+                return;
+            }
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getResources().getDisplayMetrics().heightPixels * 0.9f));
+        });
+        refreshPanel[0].run();
+        dialog.show();
+    }
+
+    private TextView colorContrastPreview(String label, int background) {
+        TextView preview = text(label, 18, subtitleColor);
+        preview.setGravity(Gravity.CENTER);
+        preview.setMinHeight(dp(72));
+        preview.setBackground(roundedBackground(background, 8, 1, ui.outline));
+        return preview;
+    }
+
+    private void updateColorContrastPreview(TextView lightPreview, TextView darkPreview,
+                                            TextView contrastValue) {
+        lightPreview.setTextColor(subtitleColor);
+        darkPreview.setTextColor(subtitleColor);
+        boolean shadow = isTextShadowEnabled();
+        lightPreview.setShadowLayer(shadow ? dp(2) : 0f, 0f, shadow ? dp(1) : 0f,
+                shadow ? Color.BLACK : Color.TRANSPARENT);
+        darkPreview.setShadowLayer(shadow ? dp(2) : 0f, 0f, shadow ? dp(1) : 0f,
+                shadow ? Color.BLACK : Color.TRANSPARENT);
+        double lightRatio = SubtitleContrast.ratio(subtitleColor, Color.WHITE);
+        double darkRatio = SubtitleContrast.ratio(subtitleColor, Color.BLACK);
+        boolean passesLight = SubtitleContrast.passesBodyText(subtitleColor, Color.WHITE);
+        boolean passesDark = SubtitleContrast.passesBodyText(subtitleColor, Color.BLACK);
+        String result = "浅色画面对比度 " + SubtitleContrast.formatRatio(lightRatio)
+                + " · 深色画面 " + SubtitleContrast.formatRatio(darkRatio);
+        if (!passesLight || !passesDark) {
+            result += shadow ? "\n部分画面对比度较低，当前阴影可改善可读性。"
+                    : "\n部分画面对比度较低，建议开启文字阴影。";
+        } else {
+            result += "\n两种背景均达到正文可读性要求。";
+        }
+        contrastValue.setText(result);
+        contrastValue.setTextColor(passesLight && passesDark ? ui.stateSuccess : ui.stateWarning);
+    }
+
+    private EditText colorInput(String hint, boolean numeric) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(hint);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        input.setMinHeight(ui.touchTargetMinimum);
+        input.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+        input.setBackground(cardBackground());
+        input.setInputType(numeric
+                ? android.text.InputType.TYPE_CLASS_NUMBER
+                : android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        return input;
+    }
+
+    private static int parseColorChannel(EditText input) {
+        int value = Integer.parseInt(input.getText().toString().trim());
+        if (value < 0 || value > 255) {
+            throw new IllegalArgumentException("channel out of range");
+        }
+        return value;
     }
 
     private GradientDrawable colorSwatchBackground(int color, boolean selected) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(dp(7));
-        int border = selected ? Color.rgb(23, 39, 31)
-                : (SubtitleColorPalette.isLight(color)
-                ? Color.rgb(142, 159, 148) : Color.argb(190, 255, 255, 255));
+        int border = selected ? ui.contentPrimary : ui.outline;
         background.setStroke(dp(selected ? 3 : 1), border);
         return background;
     }
@@ -2952,15 +3432,18 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
         LinearLayout palette = new LinearLayout(this);
         palette.setOrientation(LinearLayout.VERTICAL);
-        palette.setPadding(dp(8), dp(4), dp(8), 0);
+        palette.setPadding(ui.spacingCompact, dp(4), ui.spacingCompact, 0);
         View preview = new View(this);
         palette.addView(preview, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
-        TextView hexValue = text("", 15, Color.rgb(23, 39, 31));
+        TextView hexValue = text("", 15, ui.contentPrimary);
         hexValue.setGravity(Gravity.CENTER_HORIZONTAL);
         palette.addView(hexValue, margins(0, dp(10), 0, 0));
+        TextView contrastHint = text("", 13, ui.contentSecondary);
+        contrastHint.setGravity(Gravity.CENTER_HORIZONTAL);
+        palette.addView(contrastHint, margins(0, dp(4), 0, 0));
 
-        TextView hueValue = text("", 14, Color.rgb(85, 103, 92));
+        TextView hueValue = text("", 14, ui.contentSecondary);
         palette.addView(hueValue, margins(0, dp(14), 0, 0));
         View huePalette = new View(this);
         GradientDrawable hueGradient = new GradientDrawable(
@@ -2976,15 +3459,15 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         hue.setProgress(hsv[0]);
         palette.addView(hue);
 
-        TextView saturationValue = text("", 14, Color.rgb(85, 103, 92));
-        palette.addView(saturationValue, margins(0, dp(8), 0, 0));
+        TextView saturationValue = text("", 14, ui.contentSecondary);
+        palette.addView(saturationValue, margins(0, ui.spacingCompact, 0, 0));
         SeekBar saturation = new SeekBar(this);
         saturation.setMax(100);
         saturation.setProgress(hsv[1]);
         palette.addView(saturation);
 
-        TextView brightnessValue = text("", 14, Color.rgb(85, 103, 92));
-        palette.addView(brightnessValue, margins(0, dp(8), 0, 0));
+        TextView brightnessValue = text("", 14, ui.contentSecondary);
+        palette.addView(brightnessValue, margins(0, ui.spacingCompact, 0, 0));
         SeekBar brightness = new SeekBar(this);
         brightness.setMax(100);
         brightness.setProgress(hsv[2]);
@@ -2996,6 +3479,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     hsv[0], hsv[1] / 100f, hsv[2] / 100f});
             preview.setBackground(colorSwatchBackground(selectedColor[0], false));
             hexValue.setText(colorHex(selectedColor[0]));
+            double lightRatio = SubtitleContrast.ratio(selectedColor[0], Color.WHITE);
+            double darkRatio = SubtitleContrast.ratio(selectedColor[0], Color.BLACK);
+            contrastHint.setText("浅色 " + SubtitleContrast.formatRatio(lightRatio)
+                    + " · 深色 " + SubtitleContrast.formatRatio(darkRatio));
+            boolean readable = SubtitleContrast.passesBodyText(selectedColor[0], Color.WHITE)
+                    && SubtitleContrast.passesBodyText(selectedColor[0], Color.BLACK);
+            contrastHint.setTextColor(readable ? ui.stateSuccess : ui.stateWarning);
             hueValue.setText("色相 " + hsv[0] + "°");
             saturationValue.setText("饱和度 " + hsv[1] + "%");
             brightnessValue.setText("明度 " + hsv[2] + "%");
@@ -3076,16 +3566,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             colorValue.setText(customSubtitleColor
                     ? "自定义 " + colorHex(subtitleColor)
                     : SubtitleColorPalette.nameForIndex(colorIndex));
-            colorValue.setTextColor(COLOR_TEXT_SECONDARY);
+            colorValue.setTextColor(ui.contentSecondary);
         }
         if (colorPreview != null) {
             colorPreview.setContentDescription("当前字幕颜色：" + colorHex(subtitleColor));
             colorPreview.setBackground(colorSwatchBackground(subtitleColor, false));
-        }
-        if (colorOptionsButton != null) {
-            colorOptionsButton.setText(colorOptionsExpanded ? "收起" : "更改");
-            colorOptionsButton.setContentDescription(colorOptionsExpanded
-                    ? "收起字幕颜色选项" : "展开字幕颜色选项");
         }
         if (styleOriginalPreview != null) {
             styleOriginalPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, currentFontSize());
@@ -3103,7 +3588,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         }
         applyPreviewTextShadow();
         refreshStylePreviewOrder(preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false));
-        rebuildPresetGrid();
     }
 
     private int currentFontSize() {
@@ -3129,29 +3613,30 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setPadding(ui.spacingPage, ui.spacingPage, ui.spacingPage, ui.spacingPage);
         card.setBackground(cardBackground());
         return card;
     }
 
     private GradientDrawable cardBackground() {
-        return roundedBackground(COLOR_SURFACE, 8, 1, COLOR_BORDER);
+        return roundedBackground(ui.surface, 8, 1, ui.outline);
     }
 
     private TextView sectionTitle(String value) {
-        TextView title = text(value, 17, COLOR_TEXT);
+        TextView title = text(value, ui.typeBody, ui.contentPrimary);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setAccessibilityHeading(true);
         return title;
     }
 
     private TextView sectionDescription(String value) {
-        TextView description = text(value, 13, COLOR_TEXT_SECONDARY);
+        TextView description = text(value, ui.typeSupporting, ui.contentSecondary);
         description.setLineSpacing(dp(2), 1f);
         return description;
     }
 
     private TextView modelStatusText(int id) {
-        TextView status = text("", 13, COLOR_TEXT_SECONDARY);
+        TextView status = text("", ui.typeSupporting, ui.contentSecondary);
         status.setId(id);
         status.setLineSpacing(dp(2), 1f);
         status.setVisibility(View.GONE);
@@ -3163,8 +3648,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setIndeterminate(true);
-        progress.setProgressTintList(ColorStateList.valueOf(COLOR_ACCENT));
-        progress.setIndeterminateTintList(ColorStateList.valueOf(COLOR_ACCENT));
+        progress.setProgressTintList(ColorStateList.valueOf(ui.actionPrimary));
+        progress.setIndeterminateTintList(ColorStateList.valueOf(ui.actionPrimary));
         progress.setVisibility(View.GONE);
         return progress;
     }
@@ -3206,6 +3691,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         boolean asrImporting = active == ModelOperationCoordinator.Operation.IMPORT_ASR;
         boolean translationImporting = active
                 == ModelOperationCoordinator.Operation.IMPORT_TRANSLATION;
+        if (recognitionProbing || asrActive || asrImporting) {
+            setModelAdvancedVisible(false, true);
+        }
+        if (translationProbing || translationActive || translationImporting) {
+            setModelAdvancedVisible(true, true);
+        }
         if (recognitionProbeButton != null) {
             recognitionProbeButton.setText(recognitionProbing ? "检查中…" : "检查");
             recognitionProbeButton.setEnabled(!busy);
@@ -3268,11 +3759,40 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private View settingDivider() {
         View divider = new View(this);
-        divider.setBackgroundColor(COLOR_BORDER);
+        divider.setBackgroundColor(ui.outline);
         divider.setAlpha(0.65f);
         divider.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
         return divider;
+    }
+
+    private LinearLayout settingActionRow(String titleValue, String summaryValue,
+                                          String actionValue) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(72));
+        row.setPadding(ui.spacingItem, ui.spacingCompact, ui.spacingItem, ui.spacingCompact);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setBackground(rippleBackground(
+                roundedBackground(Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                8, ui.ripple));
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(titleValue, ui.typeBody, ui.contentPrimary);
+        labels.addView(title);
+        TextView summary = text(summaryValue, ui.typeSupporting, ui.contentSecondary);
+        summary.setMaxLines(2);
+        labels.addView(summary, margins(0, dp(2), 0, 0));
+        row.addView(labels, weightedMargins(1f, 0, 0, ui.spacingItem, 0));
+
+        TextView action = text(actionValue + "  ›", ui.typeLabel, ui.actionPrimary);
+        action.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(action);
+        return row;
     }
 
     private LinearLayout actionRow(Button... buttons) {
@@ -3283,7 +3803,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (index > 0) {
-                params.setMarginStart(dp(8));
+                params.setMarginStart(ui.spacingCompact);
             }
             row.addView(buttons[index], params);
         }
@@ -3306,42 +3826,75 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         return view;
     }
 
-    private Button button(String value) {
+    private Button baseButton(String value) {
         Button button = new Button(this);
         button.setText(value);
-        button.setTextColor(buttonTextColors(Color.WHITE, Color.argb(150, 255, 255, 255)));
-        button.setTextSize(15);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.typeLabel);
         button.setAllCaps(false);
-        button.setBackground(filledButtonBackground(COLOR_ACCENT));
-        button.setPadding(dp(8), 0, dp(8), 0);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
+        button.setPadding(ui.spacingCompact, 0, ui.spacingCompact, 0);
+        button.setMinHeight(ui.touchTargetMinimum);
+        button.setMinimumHeight(ui.touchTargetMinimum);
         button.setStateListAnimator(null);
         return button;
     }
 
-    private Drawable filledButtonBackground(int color) {
-        return buttonBackground(color, Color.rgb(190, 190, 195), 0, Color.TRANSPARENT);
-    }
-
-    private Button secondaryButton(String value) {
-        Button button = button(value);
-        button.setTextColor(buttonTextColors(COLOR_TEXT, COLOR_TEXT_SECONDARY));
-        button.setBackground(buttonBackground(COLOR_CONTROL,
-                Color.rgb(235, 235, 239), 1, COLOR_BORDER));
+    private Button filledButton(String value) {
+        Button button = baseButton(value);
+        button.setTextColor(buttonTextColors(ui.onActionPrimary, ui.disabledContent));
+        button.setBackground(filledButtonBackground(ui.actionPrimary));
         return button;
     }
 
-    private Button compactButton(String value) {
-        Button button = secondaryButton(value);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    private Drawable filledButtonBackground(int color) {
+        return buttonBackground(color, ui.disabledSurface, 0, Color.TRANSPARENT);
+    }
+
+    private Button outlinedButton(String value) {
+        Button button = baseButton(value);
+        button.setTextColor(buttonTextColors(ui.contentPrimary, ui.disabledContent));
+        button.setBackground(buttonBackground(Color.TRANSPARENT,
+                Color.TRANSPARENT, 1, ui.outline));
+        return button;
+    }
+
+    private Button tonalButton(String value) {
+        Button button = baseButton(value);
+        button.setTextColor(buttonTextColors(
+                ui.onActionPrimaryContainer, ui.disabledContent));
+        button.setBackground(buttonBackground(ui.actionPrimaryContainer,
+                ui.disabledSurface, 0, Color.TRANSPARENT));
+        return button;
+    }
+
+    private Button textButton(String value) {
+        Button button = baseButton(value);
+        button.setTextColor(buttonTextColors(ui.actionPrimary, ui.disabledContent));
+        button.setBackground(rippleBackground(
+                roundedBackground(Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                8, ui.ripple));
+        return button;
+    }
+
+    private Button compactOutlinedButton(String value) {
+        Button button = outlinedButton(value);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.typeLabel);
         return button;
     }
 
     private Button permissionStatusButton(String value) {
-        Button button = secondaryButton(value);
+        Button button = new Button(this);
+        button.setText(value);
+        button.setTextColor(buttonTextColors(ui.contentPrimary, ui.disabledContent));
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.typeBody);
+        button.setAllCaps(false);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        button.setPadding(dp(16), 0, dp(16), 0);
+        button.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+        button.setMinHeight(dp(64));
+        button.setMinimumHeight(dp(64));
+        button.setStateListAnimator(null);
+        button.setBackground(rippleBackground(
+                roundedBackground(Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                8, ui.ripple));
         return button;
     }
 
@@ -3351,13 +3904,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         states.addState(new int[]{-android.R.attr.state_enabled},
                 roundedBackground(disabledColor, 8, strokeWidth, strokeColor));
         states.addState(new int[]{}, roundedBackground(color, 8, strokeWidth, strokeColor));
-        GradientDrawable mask = roundedBackground(Color.WHITE, 8, 0, Color.TRANSPARENT);
-        return new RippleDrawable(ColorStateList.valueOf(Color.argb(38, 0, 0, 0)),
+        GradientDrawable mask = roundedBackground(ui.surface, 8, 0, Color.TRANSPARENT);
+        return new RippleDrawable(ColorStateList.valueOf(ui.ripple),
                 states, mask);
     }
 
     private Drawable rippleBackground(GradientDrawable content, int radiusDp, int rippleColor) {
-        GradientDrawable mask = roundedBackground(Color.WHITE, radiusDp, 0, Color.TRANSPARENT);
+        GradientDrawable mask = roundedBackground(ui.surface, radiusDp, 0, Color.TRANSPARENT);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
     }
 

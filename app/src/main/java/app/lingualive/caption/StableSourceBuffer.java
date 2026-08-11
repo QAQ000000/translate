@@ -1,0 +1,73 @@
+package app.lingualive.caption;
+
+/** Accumulates newly confirmed ASR prefixes without duplicating them in live drafts. */
+final class StableSourceBuffer {
+    private String stableText = "";
+
+    void append(String value) {
+        String text = normalize(value);
+        if (text.isEmpty()) {
+            return;
+        }
+        int overlap = longestOverlap(stableText, text);
+        stableText = overlap > 0 ? stableText + text.substring(overlap)
+                : join(stableText, text);
+    }
+
+    String composeDraft(String hypothesis) {
+        String draft = normalize(hypothesis);
+        if (stableText.isEmpty()) {
+            return draft;
+        }
+        if (draft.isEmpty() || stableText.startsWith(draft)) {
+            return stableText;
+        }
+        if (draft.startsWith(stableText)) {
+            return draft;
+        }
+        int overlap = longestOverlap(stableText, draft);
+        return overlap > 0 ? stableText + draft.substring(overlap)
+                : join(stableText, draft);
+    }
+
+    String finish(String remaining) {
+        append(remaining);
+        String result = stableText;
+        stableText = "";
+        return result;
+    }
+
+    void clear() {
+        stableText = "";
+    }
+
+    String stableText() {
+        return stableText;
+    }
+
+    private static int longestOverlap(String previous, String current) {
+        int maximum = Math.min(previous.length(), current.length());
+        for (int length = maximum; length >= 2; length--) {
+            if (previous.regionMatches(previous.length() - length, current, 0, length)) {
+                return length;
+            }
+        }
+        return 0;
+    }
+
+    private static String join(String left, String right) {
+        if (left.isEmpty()) {
+            return right;
+        }
+        if (right.isEmpty()) {
+            return left;
+        }
+        char before = left.charAt(left.length() - 1);
+        char after = right.charAt(0);
+        return left + (before < 128 && after < 128 ? " " : "") + right;
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim().replaceAll("\\s+", " ");
+    }
+}

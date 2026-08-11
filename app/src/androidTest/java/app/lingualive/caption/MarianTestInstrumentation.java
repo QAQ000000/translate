@@ -6,7 +6,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -73,6 +79,12 @@ public final class MarianTestInstrumentation extends Instrumentation {
             if (arguments != null
                     && "hy_mt_benchmark".equals(arguments.getString("mode"))) {
                 HyMtBenchmarkProbe.run(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null
+                    && "online_asr_benchmark".equals(arguments.getString("mode"))) {
+                OnlineAsrBenchmarkProbe.run(target, arguments, resultBundle);
                 finish(Activity.RESULT_OK, resultBundle);
                 return;
             }
@@ -217,7 +229,10 @@ public final class MarianTestInstrumentation extends Instrumentation {
                 "models/translation/" + modelId);
         String language = arguments.getString("source_language", "en").trim();
         String[] samples;
-        if ("ja".equals(language)) {
+        String corpusName = arguments.getString("corpus", "").trim();
+        if (!corpusName.isEmpty()) {
+            samples = readTranslationCorpus(target, corpusName);
+        } else if ("ja".equals(language)) {
             samples = new String[]{
                     "もうすぐ列車が出る。急いで！",
                     "大丈夫、私がそばにいる。",
@@ -293,6 +308,39 @@ public final class MarianTestInstrumentation extends Instrumentation {
             resultBundle.putString("translations", translations.toString());
             resultBundle.putString("last_translation", lastTranslation);
         }
+    }
+
+    private static String[] readTranslationCorpus(Context target, String corpusName)
+            throws Exception {
+        if (!corpusName.matches("[A-Za-z0-9._-]+")) {
+            throw new IllegalArgumentException("Invalid translation corpus name");
+        }
+        File root = new File(target.getExternalFilesDir(null), "benchmarks/input")
+                .getCanonicalFile();
+        File corpus = new File(root, corpusName).getCanonicalFile();
+        if (!corpus.getPath().startsWith(root.getPath() + File.separator)
+                || !corpus.isFile() || corpus.length() <= 0L) {
+            throw new IllegalArgumentException("Translation corpus is missing: " + corpusName);
+        }
+        List<String> values = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(corpus), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty() || line.startsWith("#") || line.startsWith("id\t")) {
+                    continue;
+                }
+                String[] columns = line.split("\t", -1);
+                if (columns.length < 2 || columns[1].trim().isEmpty()) {
+                    throw new IllegalArgumentException("Invalid translation corpus row");
+                }
+                values.add(columns[1].trim());
+            }
+        }
+        if (values.isEmpty()) {
+            throw new IllegalArgumentException("Translation corpus contains no samples");
+        }
+        return values.toArray(new String[0]);
     }
 
     private static void runBergamotControllerProbe(Context target,

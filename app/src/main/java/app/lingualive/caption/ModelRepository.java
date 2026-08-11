@@ -22,10 +22,14 @@ public final class ModelRepository {
     }
 
     public static List<ModelInfo> discover(File root) {
-        return discover(root, null);
+        return discover(root, null, ModelCatalog.empty());
     }
 
     public static List<ModelInfo> discover(File root, String expectedRole) {
+        return discover(root, expectedRole, ModelCatalog.empty());
+    }
+
+    static List<ModelInfo> discover(File root, String expectedRole, ModelCatalog catalog) {
         if (root == null || !root.isDirectory()) {
             return Collections.emptyList();
         }
@@ -33,7 +37,7 @@ public final class ModelRepository {
         collectManifests(root, 0, manifestFiles);
         List<ModelInfo> result = new ArrayList<>();
         for (File manifest : manifestFiles) {
-            ModelInfo info = parseManifest(manifest);
+            ModelInfo info = parseManifest(manifest, catalog);
             if (info != null && (expectedRole == null || expectedRole.equals(info.role))) {
                 result.add(info);
             }
@@ -87,19 +91,33 @@ public final class ModelRepository {
         }
     }
 
-    private static ModelInfo parseManifest(File manifest) {
+    private static ModelInfo parseManifest(File manifest, ModelCatalog catalog) {
         try {
             JSONObject json = new JSONObject(readUtf8(manifest));
             File directory = manifest.getParentFile();
             String id = nonEmpty(json.optString("id"), directory.getName());
-            String name = nonEmpty(json.optString("name"), id);
             String role = nonEmpty(json.optString("role"), "other").toLowerCase(Locale.ROOT);
+            ModelCatalog.Entry catalogEntry = catalog == null ? null : catalog.find(id);
+            if (catalogEntry != null && !catalogEntry.role.equals(role)) {
+                catalogEntry = null;
+            }
+            String name = nonEmpty(json.optString("name"), id);
+            String displayName = nonEmpty(json.optString("displayName"),
+                    catalogEntry == null ? name : nonEmpty(catalogEntry.displayName, name));
+            String summary = nonEmpty(json.optString("summary"),
+                    catalogEntry == null ? "" : catalogEntry.summary);
             String format = nonEmpty(json.optString("format"), "unknown");
             String engine = nonEmpty(json.optString("engine"), "unknown");
             String entry = json.optString("entry", "").trim();
             String source = json.optString("source", "").trim();
             String version = json.optString("version", "").trim();
             String size = json.optString("size", "").trim();
+            String performance = nonEmpty(json.optString("performance", ""),
+                    catalogEntry == null ? "" : catalogEntry.performance);
+            String strengths = nonEmpty(json.optString("strengths", ""),
+                    catalogEntry == null ? "" : catalogEntry.strengths);
+            String requirements = nonEmpty(json.optString("requirements", ""),
+                    catalogEntry == null ? "" : catalogEntry.requirements);
             String sourceLanguage = json.optString("sourceLanguage", "").trim();
             String targetLanguage = json.optString("targetLanguage", "").trim();
             List<String> languages = readStringArray(json.optJSONArray("languages"));
@@ -128,8 +146,12 @@ public final class ModelRepository {
             declaredFilesReady = declaredFilesReady && entryDeclared;
             boolean ready = safeEntry && entryFile != null && entryFile.isFile()
                     && entryFile.length() > 0 && declaredFilesReady;
-            return new ModelInfo(id, name, role, format, engine, entry, source, version, size,
-                    sourceLanguage, targetLanguage, languages, directory, entryFile, ready);
+            return new ModelInfo(id, name, displayName, summary, role, format, engine,
+                    entry, source, version, size,
+                    performance, strengths, requirements, sourceLanguage, targetLanguage,
+                    languages, directory, entryFile, ready,
+                    catalogEntry != null && catalogEntry.retired,
+                    catalogEntry == null ? 0 : catalogEntry.priority);
         } catch (Exception ignored) {
             return null;
         }
@@ -169,6 +191,8 @@ public final class ModelRepository {
     public static final class ModelInfo {
         public final String id;
         public final String name;
+        public final String displayName;
+        public final String summary;
         public final String role;
         public final String format;
         public final String engine;
@@ -176,19 +200,29 @@ public final class ModelRepository {
         public final String source;
         public final String version;
         public final String declaredSize;
+        public final String performance;
+        public final String strengths;
+        public final String requirements;
         public final String sourceLanguage;
         public final String targetLanguage;
         public final List<String> languages;
         public final File directory;
         public final File entryFile;
         public final boolean ready;
+        public final boolean retired;
+        public final int priority;
 
-        private ModelInfo(String id, String name, String role, String format, String engine,
+        private ModelInfo(String id, String name, String displayName, String summary,
+                          String role, String format, String engine,
                           String entry, String source, String version, String declaredSize,
-                          String sourceLanguage, String targetLanguage, List<String> languages,
-                          File directory, File entryFile, boolean ready) {
+                          String performance, String strengths, String requirements,
+                          String sourceLanguage, String targetLanguage,
+                          List<String> languages, File directory, File entryFile,
+                          boolean ready, boolean retired, int priority) {
             this.id = id;
             this.name = name;
+            this.displayName = displayName;
+            this.summary = summary;
             this.role = role;
             this.format = format;
             this.engine = engine;
@@ -196,16 +230,21 @@ public final class ModelRepository {
             this.source = source;
             this.version = version;
             this.declaredSize = declaredSize;
+            this.performance = performance;
+            this.strengths = strengths;
+            this.requirements = requirements;
             this.sourceLanguage = sourceLanguage;
             this.targetLanguage = targetLanguage;
             this.languages = languages;
             this.directory = directory;
             this.entryFile = entryFile;
             this.ready = ready;
+            this.retired = retired;
+            this.priority = priority;
         }
 
         public String selectionLabel() {
-            return name + (ready ? " · 已就绪" : " · 模型文件不完整");
+            return displayName + (ready ? " · 已就绪" : " · 模型文件不完整");
         }
     }
 }

@@ -1,6 +1,23 @@
 <resources>
     <color name="launcher_background">#147A4B</color>
-    <color name="app_background">#F2F2F7</color>
+    <color name="app_background">#F7F8FA</color>
     <color name="app_surface">#FFFFFF</color>
-    <color name="app_accent">#007A66</color>
+    <color name="app_surface_container">#F1F3F5</color>
+    <color name="app_surface_container_high">#E7E9EC</color>
+    <color name="app_content_primary">#1B1C1E</color>
+    <color name="app_content_secondary">#5F6368</color>
+    <color name="app_action_primary">#007A66</color>
+    <color name="app_on_action_primary">#FFFFFF</color>
+    <color name="app_action_primary_container">#D4F5EA</color>
+    <color name="app_on_action_primary_container">#005144</color>
+    <color name="app_outline">#C5C8CC</color>
+    <color name="app_state_info">#006BD6</color>
+    <color name="app_state_warning">#8A4B00</color>
+    <color name="app_state_error">#B00020</color>
+    <color name="app_state_success">#0B704A</color>
+    <color name="app_disabled_surface">#E2E4E7</color>
+    <color name="app_disabled_content">#8B8F94</color>
+    <color name="app_ripple">#24000000</color>
+    <color name="app_preview_surface">#222725</color>
+    <color name="app_accent">@color/app_action_primary</color>
 </resources>

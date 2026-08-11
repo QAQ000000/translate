@@ -6,6 +6,9 @@ final class StreamingTranscriptAssembler {
     private static final int REVISION_PREFIX_SEARCH_CHARACTERS = 8;
     private static final int MINIMUM_CJK_REVISION_CHARACTERS = 4;
     private static final int MINIMUM_LATIN_REVISION_CHARACTERS = 8;
+    private static final int CJK_MUTABLE_TAIL_CHARACTERS = 4;
+    private static final int LATIN_MUTABLE_TAIL_CHARACTERS = 12;
+    private static final int MINIMUM_STABLE_ADVANCE_CHARACTERS = 4;
 
     static final class Update {
         final String displayText;
@@ -21,6 +24,8 @@ final class StreamingTranscriptAssembler {
 
     private String lastWindowText = "";
     private String rollingText = "";
+    private String previousHypothesis = "";
+    private String stablePrefix = "";
     private boolean hasFinalCorrection;
 
     Update accept(String recognizedWindow, boolean endpoint) {
@@ -30,6 +35,7 @@ final class StreamingTranscriptAssembler {
     Update accept(String recognizedWindow, boolean finalCorrection, boolean endpoint) {
         String current = normalize(recognizedWindow);
         boolean changed = false;
+        boolean alignedObservation = false;
         if (!current.isEmpty() && !current.equals(lastWindowText)) {
             lastWindowText = current;
             if (finalCorrection) {
@@ -37,43 +43,62 @@ final class StreamingTranscriptAssembler {
                         ? reviseFinal(rollingText, current) : current;
                 hasFinalCorrection = true;
             } else {
-                merge(current);
+                alignedObservation = merge(current);
             }
+            rollingText = preserveStablePrefix(rollingText);
             changed = true;
+        } else if (!current.isEmpty()) {
+            alignedObservation = true;
         }
-        String stable = takeStablePrefix(endpoint);
-        return new Update(rollingText, stable, changed);
+        String display = rollingText;
+        String stable = endpoint ? commitRemainingText()
+                : promoteStablePrefix(alignedObservation);
+        if (!display.isEmpty()) {
+            previousHypothesis = display;
+        }
+        if (endpoint) {
+            clearSegmentState();
+        }
+        return new Update(display, stable, changed);
     }
 
     void reset() {
+        clearSegmentState();
+    }
+
+    private void clearSegmentState() {
         lastWindowText = "";
         rollingText = "";
+        previousHypothesis = "";
+        stablePrefix = "";
         hasFinalCorrection = false;
     }
 
-    private void merge(String current) {
+    private boolean merge(String current) {
         if (current.isEmpty()) {
-            return;
+            return false;
         }
         if (rollingText.isEmpty()) {
             rollingText = current;
-            return;
+            return false;
         }
         if (current.contains(rollingText)) {
             rollingText = current;
-            return;
+            return true;
         }
         if (rollingText.contains(current)) {
-            return;
+            return true;
         }
         int overlap = longestOverlap(rollingText, current);
         if (overlap > 0) {
             rollingText += current.substring(overlap);
+            return true;
         } else if (endsClause(rollingText)) {
             rollingText = current;
         } else {
             rollingText += needsSpace(rollingText, current) ? " " + current : current;
         }
+        return false;
     }
 
     private static String reviseFinal(String previous, String current) {
@@ -126,13 +151,81 @@ final class StreamingTranscriptAssembler {
                 && isTextBoundary(current, start + length));
     }
 
-    private String takeStablePrefix(boolean endpoint) {
-        if (rollingText.isEmpty() || !endpoint) {
+    private String promoteStablePrefix(boolean alignedObservation) {
+        if (!alignedObservation || rollingText.isEmpty() || previousHypothesis.isEmpty()) {
             return "";
         }
-        String candidate = rollingText.trim();
-        rollingText = "";
-        return candidate;
+        int commonEnd = commonPrefixLength(previousHypothesis, rollingText);
+        int stableEnd = safeStableEnd(rollingText, commonEnd, stablePrefix.length());
+        if (stableEnd <= stablePrefix.length()) {
+            return "";
+        }
+        String promoted = rollingText.substring(0, stableEnd).trim();
+        if (promoted.length() <= stablePrefix.length()) {
+            return "";
+        }
+        String delta = promoted.substring(stablePrefix.length()).trim();
+        stablePrefix = promoted;
+        return delta;
+    }
+
+    private String commitRemainingText() {
+        if (rollingText.isEmpty()) {
+            return "";
+        }
+        rollingText = preserveStablePrefix(rollingText);
+        int start = Math.min(stablePrefix.length(), rollingText.length());
+        String remaining = rollingText.substring(start).trim();
+        stablePrefix = rollingText.trim();
+        return remaining;
+    }
+
+    private String preserveStablePrefix(String hypothesis) {
+        if (stablePrefix.isEmpty() || hypothesis.startsWith(stablePrefix)) {
+            return hypothesis;
+        }
+        if (stablePrefix.startsWith(hypothesis)) {
+            return stablePrefix;
+        }
+        int overlap = longestOverlap(stablePrefix, hypothesis);
+        if (overlap > 0) {
+            return stablePrefix + hypothesis.substring(overlap);
+        }
+        return stablePrefix + (needsSpace(stablePrefix, hypothesis) ? " " : "") + hypothesis;
+    }
+
+    private static int safeStableEnd(String text, int commonEnd, int committedEnd) {
+        if (commonEnd <= committedEnd) {
+            return committedEnd;
+        }
+        int punctuationEnd = committedEnd;
+        for (int index = committedEnd; index < commonEnd; index++) {
+            if (isClauseBoundary(text.charAt(index))) {
+                punctuationEnd = index + 1;
+            }
+        }
+        if (punctuationEnd > committedEnd) {
+            return punctuationEnd;
+        }
+        boolean cjk = countCjk(text.substring(committedEnd, commonEnd)) > 0;
+        int candidate = commonEnd - (cjk
+                ? CJK_MUTABLE_TAIL_CHARACTERS : LATIN_MUTABLE_TAIL_CHARACTERS);
+        if (!cjk) {
+            while (candidate > committedEnd && candidate < text.length()
+                    && !isTextBoundary(text, candidate)) {
+                candidate--;
+            }
+        }
+        while (candidate > committedEnd
+                && Character.isWhitespace(text.charAt(candidate - 1))) {
+            candidate--;
+        }
+        if (candidate < text.length() && candidate > 0
+                && Character.isLowSurrogate(text.charAt(candidate))) {
+            candidate--;
+        }
+        return candidate - committedEnd >= MINIMUM_STABLE_ADVANCE_CHARACTERS
+                ? candidate : committedEnd;
     }
 
     private static int commonPrefixLength(String first, String second) {

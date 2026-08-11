@@ -30,13 +30,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private static final int SAMPLE_RATE = FbankExtractor.SAMPLE_RATE;
     private static final int READ_SAMPLES = 1600;
     private static final int FINAL_WINDOW_SAMPLES = SAMPLE_RATE * 5;
-    private static final int PARTIAL_WINDOW_SAMPLES = SAMPLE_RATE * 6 / 5;
-    private static final int PARTIAL_INTERVAL_SAMPLES = SAMPLE_RATE * 4 / 5;
+    private static final int PARTIAL_WINDOW_SAMPLES = SAMPLE_RATE;
+    private static final int PARTIAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3 / 5;
     private static final int FINAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3;
     private static final int MINIMUM_ENDPOINT_SAMPLES = SAMPLE_RATE * 4 / 5;
     private static final int SPEECH_START_READS = 2;
     private static final int SILENCE_ENDPOINT_READS = 6;
     private static final int MAXIMUM_PENDING_WINDOWS = 3;
+    private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
+    private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
     private static final Semaphore ENGINE_LEASE = new Semaphore(1, true);
 
     public interface Listener {
@@ -64,6 +66,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
     private final ArrayBlockingQueue<RecognitionWindow> inferenceQueue =
             new ArrayBlockingQueue<>(MAXIMUM_PENDING_WINDOWS);
+    private final ArrayBlockingQueue<OnlineAudioChunk> onlineInferenceQueue =
+            new ArrayBlockingQueue<>(MAXIMUM_PENDING_ONLINE_CHUNKS);
 
     private final AtomicReference<AudioRecord> recorder = new AtomicReference<>();
     private volatile SpeechRecognitionEngine engine;
@@ -152,6 +156,14 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             Log.d(TAG, "engine=" + engineName + " format=" + format
                     + " cpu_cores=" + CpuCoreSelection.coreList(effectiveMask)
                     + " threads=" + CpuCoreSelection.threadCount(effectiveMask));
+            Log.d(TAG, "timing partial_window_ms="
+                    + PARTIAL_WINDOW_SAMPLES * 1000L / SAMPLE_RATE
+                    + " partial_interval_ms="
+                    + PARTIAL_INTERVAL_SAMPLES * 1000L / SAMPLE_RATE
+                    + " final_window_ms="
+                    + FINAL_WINDOW_SAMPLES * 1000L / SAMPLE_RATE
+                    + " silence_endpoint_ms="
+                    + SILENCE_ENDPOINT_READS * READ_SAMPLES * 1000L / SAMPLE_RATE);
             SpeechRecognitionEngine openedEngine = SpeechRecognitionEngine.open(
                     engineName, format, modelDirectory, modelFile, inputLanguage, cpuMask);
             if (!running.get()) {
@@ -159,15 +171,19 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 return;
             }
             engine = openedEngine;
-            try {
-                vad = new SileroVadEngine(context);
-                Log.d(TAG, "vad=silero status=ready");
-            } catch (Exception vadError) {
-                Log.w(TAG, "vad=adaptive-energy status=fallback reason="
-                        + conciseError(vadError));
+            boolean onlineRecognition = openedEngine instanceof StreamingSpeechRecognitionEngine;
+            if (!onlineRecognition) {
+                try {
+                    vad = new SileroVadEngine(context);
+                    Log.d(TAG, "vad=silero status=ready");
+                } catch (Exception vadError) {
+                    Log.w(TAG, "vad=adaptive-energy status=fallback reason="
+                            + conciseError(vadError));
+                }
             }
             AdaptiveEnergyVad fallbackVad = new AdaptiveEnergyVad();
-            inferenceExecutor.execute(this::inferenceLoop);
+            inferenceExecutor.execute(onlineRecognition
+                    ? this::onlineInferenceLoop : this::inferenceLoop);
             int minimumBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minimumBuffer <= 0) {
@@ -190,6 +206,13 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             }
             openedRecorder.startRecording();
             listener.onStatus("正在监听" + sourceLabel() + "…");
+            if (onlineRecognition) {
+                Log.d(TAG, "online chunk_ms=" + READ_SAMPLES * 1000L / SAMPLE_RATE
+                        + " queue_capacity_ms="
+                        + MAXIMUM_PENDING_ONLINE_CHUNKS * READ_SAMPLES * 1000L / SAMPLE_RATE);
+                captureOnlineAudio(openedRecorder);
+                return;
+            }
             short[] readBuffer = new short[READ_SAMPLES];
             PcmRingBuffer rollingAudio = new PcmRingBuffer(FINAL_WINDOW_SAMPLES);
             boolean speechActive = false;
@@ -296,6 +319,42 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
     }
 
+    private void captureOnlineAudio(AudioRecord openedRecorder) throws Exception {
+        short[] readBuffer = new short[READ_SAMPLES];
+        while (running.get()) {
+            int read = openedRecorder.read(readBuffer, 0, readBuffer.length);
+            if (read < 0) {
+                if (!running.get()) {
+                    return;
+                }
+                throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
+            }
+            if (read == 0) {
+                continue;
+            }
+            short[] samples = new short[read];
+            System.arraycopy(readBuffer, 0, samples, 0, read);
+            submitOnlineChunk(new OnlineAudioChunk(samples));
+        }
+    }
+
+    private void submitOnlineChunk(OnlineAudioChunk chunk) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + ONLINE_BACKPRESSURE_TIMEOUT_MS;
+        boolean reportedBackpressure = false;
+        while (running.get()) {
+            if (onlineInferenceQueue.offer(chunk, 100, TimeUnit.MILLISECONDS)) {
+                return;
+            }
+            if (!reportedBackpressure) {
+                reportedBackpressure = true;
+                listener.onStatus("在线识别低于实时速度，正在等待解码…");
+            }
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw new IllegalStateException("在线模型低于实时速度，音频队列已积压超过 6 秒");
+            }
+        }
+    }
+
     private void submitWindow(short[] samples, int segmentId, long segmentStartedAt,
                               boolean finalCorrection, boolean endpoint) {
         RecognitionWindow window = new RecognitionWindow(samples, segmentId, segmentStartedAt,
@@ -371,6 +430,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         listener.onPartialText(update.displayText);
                     }
                     if (running.get() && (!update.stableText.isEmpty() || window.endpoint)) {
+                        Log.d(TAG, "segment=" + window.segmentId
+                                + " commit=" + (window.endpoint ? "endpoint" : "prefix")
+                                + " chars=" + update.stableText.length()
+                                + " commit_latency_ms="
+                                + (inferenceFinishedAt - window.segmentStartedAt));
                         listener.onStableText(update.stableText, window.endpoint);
                     }
                     if (running.get()) {
@@ -393,6 +457,129 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
     }
 
+    private void onlineInferenceLoop() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
+        int segmentId = 1;
+        long streamStartedAt = 0L;
+        long streamAudioMs = 0L;
+        long streamDecodeMs = 0L;
+        long streamDecodeSteps = 0L;
+        boolean hasSegmentText = false;
+        boolean firstPartialLogged = false;
+        String lastStatus = "";
+        long lastStatusAt = 0L;
+        while (running.get() || !onlineInferenceQueue.isEmpty()) {
+            try {
+                OnlineAudioChunk chunk = onlineInferenceQueue.poll(200, TimeUnit.MILLISECONDS);
+                if (chunk == null) {
+                    continue;
+                }
+                SpeechRecognitionEngine activeEngine = engine;
+                if (!(activeEngine instanceof StreamingSpeechRecognitionEngine)) {
+                    throw new IllegalStateException("在线识别引擎状态无效");
+                }
+                StreamingSpeechRecognitionEngine streamingEngine =
+                        (StreamingSpeechRecognitionEngine) activeEngine;
+                if (streamStartedAt == 0L) {
+                    streamStartedAt = chunk.capturedAt
+                            - chunk.samples.length * 1000L / SAMPLE_RATE;
+                }
+                long inferenceStartedAt = SystemClock.elapsedRealtime();
+                StreamingSpeechRecognitionEngine.Update recognitionUpdate;
+                inferenceInFlight.set(true);
+                try {
+                    recognitionUpdate = streamingEngine.acceptAudio(
+                            chunk.samples, chunk.samples.length);
+                } finally {
+                    inferenceInFlight.set(false);
+                }
+                long inferenceFinishedAt = SystemClock.elapsedRealtime();
+                streamAudioMs += chunk.samples.length * 1000L / SAMPLE_RATE;
+                streamDecodeMs += recognitionUpdate.decodeMs;
+                streamDecodeSteps += recognitionUpdate.decodeSteps;
+
+                if (!recognitionUpdate.text.isEmpty()) {
+                    hasSegmentText = true;
+                    if (!firstPartialLogged) {
+                        firstPartialLogged = true;
+                        Log.d(TAG, "online segment=" + segmentId
+                                + " first_partial_audio_ms=" + streamAudioMs
+                                + " first_partial_wall_ms="
+                                + (inferenceFinishedAt - streamStartedAt));
+                    }
+                }
+                StreamingTranscriptAssembler.Update transcriptUpdate = assembler.accept(
+                        recognitionUpdate.text, recognitionUpdate.endpoint,
+                        recognitionUpdate.endpoint);
+                if (running.get() && transcriptUpdate.changed
+                        && !transcriptUpdate.displayText.isEmpty()) {
+                    listener.onPartialText(transcriptUpdate.displayText);
+                }
+                if (running.get() && (!transcriptUpdate.stableText.isEmpty()
+                        || (recognitionUpdate.endpoint && hasSegmentText))) {
+                    listener.onStableText(transcriptUpdate.stableText,
+                            recognitionUpdate.endpoint);
+                }
+
+                long wallMs = Math.max(1L, inferenceFinishedAt - streamStartedAt);
+                long stepsPerSecond = streamDecodeMs <= 0L ? 0L
+                        : streamDecodeSteps * 1000L / streamDecodeMs;
+                if (recognitionUpdate.decodeSteps > 0 || recognitionUpdate.endpoint
+                        || !onlineInferenceQueue.isEmpty()) {
+                    Log.d(TAG, "online segment=" + segmentId
+                            + " endpoint=" + recognitionUpdate.endpoint
+                            + " chars=" + recognitionUpdate.text.length()
+                            + " audio_ms=" + streamAudioMs
+                            + " wall_ms=" + wallMs
+                            + " queue_ms=" + (inferenceStartedAt - chunk.capturedAt)
+                            + " backlog_ms="
+                            + onlineInferenceQueue.size() * READ_SAMPLES * 1000L / SAMPLE_RATE
+                            + " decode_ms=" + recognitionUpdate.decodeMs
+                            + " decode_steps=" + recognitionUpdate.decodeSteps
+                            + " decode_steps_per_s=" + stepsPerSecond);
+                }
+
+                if (recognitionUpdate.endpoint) {
+                    Log.d(TAG, "online segment=" + segmentId
+                            + " endpoint_latency_ms=" + wallMs
+                            + " realtime_factor=" + String.format(java.util.Locale.ROOT,
+                            "%.3f", streamAudioMs <= 0L
+                                    ? 0.0 : (double) streamDecodeMs / streamAudioMs));
+                    streamingEngine.resetStream();
+                    assembler.reset();
+                    segmentId++;
+                    streamStartedAt = 0L;
+                    streamAudioMs = 0L;
+                    streamDecodeMs = 0L;
+                    streamDecodeSteps = 0L;
+                    hasSegmentText = false;
+                    firstPartialLogged = false;
+                }
+                if (running.get()) {
+                    String status = onlineInferenceQueue.isEmpty()
+                            ? "正在监听" + sourceLabel() + "…" : "正在流式识别…";
+                    long now = SystemClock.elapsedRealtime();
+                    if (!status.equals(lastStatus)
+                            && (lastStatusAt == 0L || now - lastStatusAt >= 500L)) {
+                        lastStatus = status;
+                        lastStatusAt = now;
+                        listener.onStatus(status);
+                    }
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception error) {
+                if (running.getAndSet(false)) {
+                    Log.e(TAG, "online recognition pipeline stopped", error);
+                    listener.onError(conciseError(error));
+                    releaseRecorder();
+                }
+                return;
+            }
+        }
+    }
+
     private static final class RecognitionWindow {
         final short[] samples;
         final int segmentId;
@@ -409,6 +596,16 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             this.submittedAt = SystemClock.elapsedRealtime();
             this.finalCorrection = finalCorrection;
             this.endpoint = endpoint;
+        }
+    }
+
+    private static final class OnlineAudioChunk {
+        final short[] samples;
+        final long capturedAt;
+
+        OnlineAudioChunk(short[] samples) {
+            this.samples = samples;
+            this.capturedAt = SystemClock.elapsedRealtime();
         }
     }
 

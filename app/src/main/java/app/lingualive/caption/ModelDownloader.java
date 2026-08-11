@@ -21,18 +21,18 @@ public final class ModelDownloader {
     private ModelDownloader() {
     }
 
-    public static File download(File destination, String modelScopeUrl, String huggingFaceUrl,
+    public static File download(File destination, String primaryUrl, String fallbackUrl,
                                 String sha256, Progress progress) throws Exception {
         Exception primaryError = null;
-        if (modelScopeUrl != null && !modelScopeUrl.trim().isEmpty()) {
+        if (primaryUrl != null && !primaryUrl.trim().isEmpty()) {
             try {
-                return downloadOne(destination, modelScopeUrl, sha256, progress);
+                return downloadOne(destination, primaryUrl, sha256, progress);
             } catch (Exception error) {
                 primaryError = error;
             }
         }
-        if (huggingFaceUrl != null && !huggingFaceUrl.trim().isEmpty()) {
-            return downloadOne(destination, huggingFaceUrl, sha256, progress);
+        if (fallbackUrl != null && !fallbackUrl.trim().isEmpty()) {
+            return downloadOne(destination, fallbackUrl, sha256, progress);
         }
         throw primaryError == null ? new IllegalArgumentException("没有可用的模型下载地址") : primaryError;
     }

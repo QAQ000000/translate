@@ -24,15 +24,20 @@
     <item name="cpu_translation_cores" type="id" />
     <item name="order_original_top" type="id" />
     <item name="order_translation_top" type="id" />
+    <item name="download_source_auto" type="id" />
+    <item name="download_source_modelscope" type="id" />
+    <item name="download_source_huggingface" type="id" />
     <item name="slider_subtitle_size" type="id" />
     <item name="action_subtitle_color" type="id" />
     <item name="action_configuration_details" type="id" />
     <item name="action_probe_asr_model" type="id" />
     <item name="action_download_asr_model" type="id" />
     <item name="action_import_asr_model" type="id" />
+    <item name="action_asr_model_advanced" type="id" />
     <item name="action_probe_translation_model" type="id" />
     <item name="action_download_translation_model" type="id" />
     <item name="action_import_translation_model" type="id" />
+    <item name="action_translation_model_advanced" type="id" />
     <item name="action_model_details" type="id" />
     <item name="action_refresh_models" type="id" />
     <item name="action_open_color_palette" type="id" />
@@ -45,6 +50,8 @@
     <item name="value_session_status" type="id" />
     <item name="value_session_detail" type="id" />
     <item name="value_overlay_status" type="id" />
+    <item name="value_asr_model_profile" type="id" />
+    <item name="value_translation_model_profile" type="id" />
     <item name="value_asr_runtime" type="id" />
     <item name="value_translation_runtime" type="id" />
     <item name="value_subtitle_size" type="id" />

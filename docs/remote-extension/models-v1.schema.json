@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lingualive.app/schemas/models-v1.schema.json",
+  "title": "LinguaLive model discovery and server capabilities v1",
+  "description": "Schema for GET /v1/models and GET /v1/capabilities.",
+  "oneOf": [
+    { "$ref": "#/$defs/ModelsResponse" },
+    { "$ref": "#/$defs/CapabilitiesResponse" }
+  ],
+  "$defs": {
+    "UInt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ModelId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+    },
+    "LanguageTag": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    },
+    "Backend": {
+      "enum": ["cpu", "cuda", "rocm", "vulkan"]
+    },
+    "BackendStatus": {
+      "enum": ["ready", "degraded", "not_detected", "unsupported", "driver_incompatible", "runtime_missing"]
+    },
+    "Languages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "target", "auto_detect"],
+      "properties": {
+        "source": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/LanguageTag" }
+        },
+        "target": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/LanguageTag" }
+        },
+        "auto_detect": { "type": "boolean" }
+      }
+    },
+    "BackendAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backend", "runtime", "status", "devices", "recommended"],
+      "properties": {
+        "backend": { "$ref": "#/$defs/Backend" },
+        "runtime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": { "$ref": "#/$defs/BackendStatus" },
+        "devices": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "recommended": { "type": "boolean" },
+        "estimated_ram_bytes": { "$ref": "#/$defs/UInt" },
+        "estimated_vram_bytes": { "$ref": "#/$defs/UInt" },
+        "message": { "type": "string", "maxLength": 512 }
+      }
+    },
+    "ModelState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact", "load", "availability", "last_error"],
+      "properties": {
+        "artifact": { "enum": ["missing", "downloading", "ready", "corrupt"] },
+        "load": { "enum": ["unloaded", "loading", "loaded", "unloading", "failed"] },
+        "availability": { "enum": ["available", "degraded", "unavailable"] },
+        "last_error": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "message"],
+              "properties": {
+                "code": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "message": { "type": "string", "minLength": 1, "maxLength": 512 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ModelExtension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["display_name", "role", "revision", "format", "architecture", "engine", "size_bytes", "languages", "streaming", "execution", "state"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "role": { "enum": ["asr", "translation"] },
+        "revision": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^(sha256:[A-Fa-f0-9]{64}|[A-Za-z0-9_.:-]{8,128})$"
+        },
+        "format": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "architecture": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "engine": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "size_bytes": { "$ref": "#/$defs/UInt" },
+        "languages": { "$ref": "#/$defs/Languages" },
+        "streaming": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["input", "output"],
+          "properties": {
+            "input": { "type": "boolean" },
+            "output": { "enum": ["none", "snapshot"] }
+          }
+        },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["supported_backends", "available_backends"],
+          "properties": {
+            "supported_backends": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/Backend" }
+            },
+            "available_backends": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/BackendAvailability" }
+            }
+          }
+        },
+        "state": { "$ref": "#/$defs/ModelState" }
+      }
+    },
+    "Model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "object", "created", "owned_by", "x_lingualive"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ModelId" },
+        "object": { "const": "model" },
+        "created": { "$ref": "#/$defs/UInt" },
+        "owned_by": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "x_lingualive": { "$ref": "#/$defs/ModelExtension" }
+      }
+    },
+    "ModelsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["object", "data"],
+      "properties": {
+        "object": { "const": "list" },
+        "data": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Model" }
+        }
+      }
+    },
+    "Device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "backend", "status", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "backend": { "$ref": "#/$defs/Backend" },
+        "status": { "$ref": "#/$defs/BackendStatus" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "driver_version": { "type": ["string", "null"], "maxLength": 128 },
+        "runtime_version": { "type": ["string", "null"], "maxLength": 128 },
+        "memory_total_bytes": { "$ref": "#/$defs/UInt" },
+        "memory_free_bytes": { "$ref": "#/$defs/UInt" },
+        "observed_at": { "$ref": "#/$defs/UInt" },
+        "message": { "type": "string", "maxLength": 512 }
+      }
+    },
+    "CapabilitiesResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["server_version", "protocol_versions", "audio_formats", "devices", "limits"],
+      "properties": {
+        "server_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "protocol_versions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "const": "lingualive.realtime.v1" }
+        },
+        "audio_formats": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["framing", "encoding", "sample_rate_hz", "channels", "chunk_duration_ms"],
+            "properties": {
+              "framing": { "const": "json_base64" },
+              "encoding": { "const": "pcm_s16le" },
+              "sample_rate_hz": { "const": 16000 },
+              "channels": { "const": 1 },
+              "chunk_duration_ms": { "const": 100 }
+            }
+          }
+        },
+        "devices": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Device" }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_realtime_sessions", "max_audio_chunk_bytes", "max_event_bytes", "max_session_seconds", "max_audio_rate_ratio"],
+          "properties": {
+            "max_realtime_sessions": { "type": "integer", "minimum": 1, "maximum": 1024 },
+            "max_audio_chunk_bytes": { "const": 3200 },
+            "max_event_bytes": { "const": 65536 },
+            "max_session_seconds": { "type": "integer", "minimum": 60, "maximum": 86400 },
+            "max_audio_rate_ratio": { "type": "number", "minimum": 1, "maximum": 4 }
+          }
+        }
+      }
+    }
+  }
+}

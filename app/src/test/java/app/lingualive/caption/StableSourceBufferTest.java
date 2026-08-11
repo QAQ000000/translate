@@ -1,0 +1,41 @@
+package app.lingualive.caption;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+
+public final class StableSourceBufferTest {
+    @Test
+    public void fullHypothesisDoesNotDuplicateStablePrefix() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("I think we should");
+
+        assertEquals("I think we should go tomorrow",
+                buffer.composeDraft("I think we should go tomorrow"));
+    }
+
+    @Test
+    public void endpointCombinesStablePrefixAndRemainingTailOnce() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("I think we should");
+
+        assertEquals("I think we should go tomorrow", buffer.finish("go tomorrow"));
+        assertEquals("", buffer.stableText());
+    }
+
+    @Test
+    public void japaneseChunksJoinWithoutSpaces() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("明日は東京へ");
+
+        assertEquals("明日は東京へ行きます", buffer.finish("行きます"));
+    }
+
+    @Test
+    public void overlappingChunksDoNotRepeatTheirBoundary() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("what happened that");
+
+        assertEquals("what happened that night", buffer.finish("that night"));
+    }
+}

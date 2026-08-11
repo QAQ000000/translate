@@ -1,0 +1,7 @@
+<resources>
+    <color name="app_action_primary">@android:color/system_accent1_200</color>
+    <color name="app_on_action_primary">@android:color/system_accent1_800</color>
+    <color name="app_action_primary_container">@android:color/system_accent1_700</color>
+    <color name="app_on_action_primary_container">@android:color/system_accent1_100</color>
+    <color name="app_accent">@color/app_action_primary</color>
+</resources>
