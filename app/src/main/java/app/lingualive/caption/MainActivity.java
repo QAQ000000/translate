@@ -1324,6 +1324,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .putString(PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STOPPED)
                 .putString(PREF_RECOGNITION_RUNTIME_MESSAGE, "")
                 .apply();
+        Intent stop = new Intent(this, SubtitleOverlayService.class)
+                .setAction(SubtitleOverlayService.ACTION_STOP_CAPTURE);
+        startService(stop);
         onConfigurationChanged();
     }
 
@@ -1411,6 +1414,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .putString(PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STARTING)
                 .putString(PREF_RECOGNITION_RUNTIME_MESSAGE, "正在启动本地识别")
                 .apply();
+        sendOverlayCommand(SubtitleOverlayService.ACTION_START_CAPTURE);
         onConfigurationChanged();
     }
 
@@ -1558,7 +1562,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (!recognitionRequested && !Boolean.TRUE.equals(captionProcessRunningState())) {
             return;
         }
-        sendOverlayCommand(SubtitleOverlayService.ACTION_UPDATE);
+        sendOverlayCommand(SubtitleOverlayService.ACTION_UPDATE_CONFIG);
     }
 
     private void updateOverlayAppearance() {

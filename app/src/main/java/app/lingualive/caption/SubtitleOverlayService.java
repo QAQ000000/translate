@@ -60,6 +60,10 @@ import java.util.Collections;
 public final class SubtitleOverlayService extends Service {
     public static final String ACTION_SHOW = "app.lingualive.caption.action.SHOW";
     public static final String ACTION_UPDATE = "app.lingualive.caption.action.UPDATE";
+    public static final String ACTION_START_CAPTURE =
+            "app.lingualive.caption.action.START_CAPTURE";
+    public static final String ACTION_UPDATE_CONFIG =
+            "app.lingualive.caption.action.UPDATE_CONFIG";
     public static final String ACTION_HIDE = "app.lingualive.caption.action.HIDE";
     public static final String ACTION_STOP_CAPTURE = "app.lingualive.caption.action.STOP_CAPTURE";
     public static final String ACTION_UPDATE_SUBTITLE_ORDER =
@@ -161,6 +165,7 @@ public final class SubtitleOverlayService extends Service {
     private boolean translationResultReady;
     private boolean activeTranslationStable;
     private boolean semanticStableBatching;
+    private boolean captureStartAllowed = true;
     private final TranslationRequestQueue translationRequests =
             new TranslationRequestQueue();
     private final SemanticTranslationBuffer semanticTranslationBuffer =
@@ -302,6 +307,8 @@ public final class SubtitleOverlayService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        captureStartAllowed = !ACTION_UPDATE_CONFIG.equals(action)
+                || (recognitionController != null && recognitionController.isRunning());
         applyIntent(intent);
         configureTranslation(intent);
         configureRecognition(intent);
@@ -1516,7 +1523,7 @@ public final class SubtitleOverlayService extends Service {
         // supplies this explicit extra.
         boolean explicitCaptureState = intent != null
                 && intent.hasExtra(EXTRA_RECOGNITION_ENABLED);
-        boolean requested = explicitCaptureState
+        boolean requested = explicitCaptureState && captureStartAllowed
                 && intent.getBooleanExtra(EXTRA_RECOGNITION_ENABLED, false);
         if (!requested) {
             stopRecognition();
