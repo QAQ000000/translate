@@ -9,7 +9,7 @@ final class TranslationRequestQueue {
     private static final int MAXIMUM_REQUEST_CHARACTERS = 20;
     private static final int MAXIMUM_STABLE_REQUESTS = 24;
     private static final int MAXIMUM_PENDING_CHARACTERS = 2400;
-    static final long MAXIMUM_QUEUE_AGE_MS = 15_000L;
+    static final long MAXIMUM_QUEUE_AGE_MS = 2_000L;
 
     static final class Request {
         final String text;

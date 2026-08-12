@@ -38,4 +38,23 @@ public final class StableSourceBufferTest {
 
         assertEquals("what happened that night", buffer.finish("that night"));
     }
+
+    @Test
+    public void mutableTailExcludesAlreadyConfirmedPrefix() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("I think we should");
+
+        assertEquals("go tomorrow",
+                buffer.mutableTail("I think we should go tomorrow"));
+        assertEquals("", buffer.mutableTail("I think we should"));
+    }
+
+    @Test
+    public void newSegmentRemainsAvailableAfterTechnicalRollover() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("技术切段前");
+        assertEquals("技术切段前", buffer.finish(""));
+
+        assertEquals("继续说完", buffer.mutableTail("继续说完"));
+    }
 }

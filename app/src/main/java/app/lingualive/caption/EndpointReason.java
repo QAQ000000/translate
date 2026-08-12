@@ -6,5 +6,9 @@ enum EndpointReason {
     SILENCE,
     MAX_DURATION,
     MODEL,
-    STOP
+    STOP;
+
+    boolean isSemanticBoundary() {
+        return this == SILENCE || this == MODEL;
+    }
 }

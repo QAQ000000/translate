@@ -26,4 +26,13 @@ public final class VoiceActivityPolicyTest {
         assertEquals("MODEL", EndpointReason.MODEL.name());
         assertEquals("STOP", EndpointReason.STOP.name());
     }
+
+    @Test
+    public void onlyNaturalEndpointsCloseASemanticSentence() {
+        assertTrue(EndpointReason.SILENCE.isSemanticBoundary());
+        assertTrue(EndpointReason.MODEL.isSemanticBoundary());
+        assertFalse(EndpointReason.MAX_DURATION.isSemanticBoundary());
+        assertFalse(EndpointReason.STOP.isSemanticBoundary());
+        assertFalse(EndpointReason.NONE.isSemanticBoundary());
+    }
 }

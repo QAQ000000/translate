@@ -62,6 +62,25 @@ public final class SemanticTranslationBufferTest {
     }
 
     @Test
+    public void technicalRolloverKeepsPendingTextUntilNaturalEndpoint() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+
+        assertTrue(buffer.offerStable("技术切段前", false).isEmpty());
+        assertEquals("技术切段前", buffer.pendingText());
+        assertEquals(List.of("技术切段前继续说完"),
+                buffer.offerStable("继续说完", true));
+        assertEquals("", buffer.pendingText());
+    }
+
+    @Test
+    public void rolloverDraftCombinesPendingTextWithOnlyTheNewMutableTail() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        buffer.offerStable("技术切段前", false);
+
+        assertEquals("技术切段前继续说完", buffer.composeDraft("继续说完"));
+    }
+
+    @Test
     public void normalEndpointClauseStaysInOneTranslationRequest() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
         String clause = "台風の中心付近では最大瞬間風速が二十五メートルに達する見込みです。";

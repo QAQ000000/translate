@@ -30,6 +30,21 @@ final class StableSourceBuffer {
                 : join(stableText, draft);
     }
 
+    String mutableTail(String hypothesis) {
+        String draft = normalize(hypothesis);
+        if (stableText.isEmpty()) {
+            return draft;
+        }
+        if (draft.isEmpty() || stableText.startsWith(draft)) {
+            return "";
+        }
+        if (draft.startsWith(stableText)) {
+            return draft.substring(stableText.length()).trim();
+        }
+        int overlap = longestOverlap(stableText, draft);
+        return overlap > 0 ? draft.substring(overlap).trim() : draft;
+    }
+
     String finish(String remaining) {
         append(remaining);
         String result = stableText;

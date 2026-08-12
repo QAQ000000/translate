@@ -77,6 +77,19 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
+    public void staleDraftExpiresButStableRequestDoesNot() {
+        TranslationRequestQueue draftQueue = new TranslationRequestQueue();
+        draftQueue.offerDraft("过期草稿", 10L);
+        assertNull(draftQueue.poll(10L + TranslationRequestQueue.MAXIMUM_QUEUE_AGE_MS + 1L));
+        assertTrue(draftQueue.consumeOverload());
+
+        TranslationRequestQueue stableQueue = new TranslationRequestQueue();
+        stableQueue.offerStable("稳定字幕", 10L);
+        assertEquals("稳定字幕",
+                stableQueue.poll(10L + TranslationRequestQueue.MAXIMUM_QUEUE_AGE_MS + 1L).text);
+    }
+
+    @Test
     public void semanticModeKeepsACompleteFortyCharacterRequest() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         String source = "1234567890123456789012345678901234567890";

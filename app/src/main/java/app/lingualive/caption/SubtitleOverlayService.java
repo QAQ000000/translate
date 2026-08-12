@@ -1786,7 +1786,8 @@ public final class SubtitleOverlayService extends Service {
                                 }
                             } else if (!translationController.supportsContext()) {
                                 String requestText = semanticStableBatching
-                                        ? stableSourceBuffer.composeDraft(text) : text;
+                                        ? semanticTranslationBuffer.composeDraft(
+                                        stableSourceBuffer.mutableTail(text)) : text;
                                 queueRecognizedTranslation(requestText, false, eventKey);
                             }
                             updateLayout();
@@ -1837,18 +1838,20 @@ public final class SubtitleOverlayService extends Service {
                                 queueRecognizedTranslation(completeSource, true, eventKey);
                                 return;
                             }
+                            boolean semanticEndpoint = endpoint
+                                    && endpointReason.isSemanticBoundary();
                             List<String> ready = semanticTranslationBuffer.offerStable(
-                                    stableDelta, endpoint);
+                                    stableDelta, semanticEndpoint);
                             for (int index = 0; index < ready.size(); index++) {
                                 queueRecognizedTranslation(ready.get(index), true,
                                         eventKey.isEmpty() ? "" : eventKey + ":" + index,
-                                        endpoint && index == ready.size() - 1);
+                                        semanticEndpoint && index == ready.size() - 1);
                             }
                         });
                     }
 
                     private boolean shouldPunctuate(EndpointReason reason) {
-                        return reason == EndpointReason.SILENCE || reason == EndpointReason.MODEL;
+                        return reason.isSemanticBoundary();
                     }
 
                     @Override
@@ -2110,7 +2113,8 @@ public final class SubtitleOverlayService extends Service {
             translationRequests.clear();
             return;
         }
-        TranslationRequestQueue.Request next = translationRequests.poll();
+        TranslationRequestQueue.Request next = translationRequests.poll(
+                SystemClock.elapsedRealtime());
         translationInFlight = false;
         translationResultReady = false;
         activeTranslationStable = false;
