@@ -6,9 +6,11 @@ import java.util.List;
 
 /** Builds sentence-sized NMT inputs from confirmed streaming-ASR fragments. */
 final class SemanticTranslationBuffer {
-    static final int MAXIMUM_CHUNK_CHARACTERS = 30;
-    static final int MAXIMUM_DRAFT_CHARACTERS = 36;
-    private static final int MINIMUM_SPLIT_CHARACTERS = 15;
+    // Keep normal film/dialogue clauses in one request. Long monologues still split
+    // at punctuation or whitespace so the translation model context stays bounded.
+    static final int MAXIMUM_CHUNK_CHARACTERS = 72;
+    static final int MAXIMUM_DRAFT_CHARACTERS = 48;
+    private static final int MINIMUM_SPLIT_CHARACTERS = 36;
 
     private String pending = "";
 

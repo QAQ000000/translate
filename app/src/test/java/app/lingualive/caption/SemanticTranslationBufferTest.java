@@ -33,14 +33,24 @@ public final class SemanticTranslationBufferTest {
     @Test
     public void continuousSpeechIsBoundedWithoutLosingText() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
-        String source = "123456789012345678901234567890tail";
+        String source = "123456789012345678901234567890123456789012345678901234567890123456789012tail";
 
         List<String> first = buffer.offerStable(source, false);
         List<String> last = buffer.offerStable("", true);
 
-        assertEquals("123456789012345678901234567890", first.get(0));
+        assertEquals("123456789012345678901234567890123456789012345678901234567890123456789012",
+                first.get(0));
         assertEquals(List.of("tail"), last);
         assertEquals(source, first.get(0) + last.get(0));
+    }
+
+    @Test
+    public void normalEndpointClauseStaysInOneTranslationRequest() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        String clause = "台風の中心付近では最大瞬間風速が二十五メートルに達する見込みです。";
+
+        assertEquals(List.of(clause), buffer.offerStable(clause, true));
+        assertEquals("", buffer.pendingText());
     }
 
     @Test
@@ -48,7 +58,7 @@ public final class SemanticTranslationBufferTest {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
         buffer.offerStable("12345678901234567890", false);
 
-        assertEquals("12345678901234567890 abcdefghijklmno",
+        assertEquals("12345678901234567890 abcdefghijklmnopqrstuvwxyz",
                 buffer.composeDraft("abcdefghijklmnopqrstuvwxyz"));
     }
 
