@@ -101,6 +101,31 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
+    public void stableRequestsRemainAvailableAfterCapacityIsReached() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        for (int index = 0; index < 30; index++) {
+            queue.offerStable("稳定" + index, index, 3, "s:" + index);
+        }
+
+        int count = 0;
+        TranslationRequestQueue.Request request;
+        while ((request = queue.poll()) != null) {
+            assertTrue(request.stable);
+            count++;
+        }
+        assertTrue(count >= 30);
+    }
+
+    @Test
+    public void stableRequestCanBeRequeuedAtTheFront() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("first", 1L, 20, "s:1");
+        TranslationRequestQueue.Request request = queue.poll();
+        queue.requeueFirst(request);
+        assertEquals("first", queue.poll().text);
+    }
+
+    @Test
     public void semanticModeKeepsTheFullDraftContext() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         String source = "1234567890123456789012345678901234567890tail";

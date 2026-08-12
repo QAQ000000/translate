@@ -179,6 +179,7 @@ public final class SubtitleOverlayService extends Service {
     private boolean translationResultReady;
     private boolean activeTranslationStable;
     private boolean activeTranslationEndpoint;
+    private TranslationRequestQueue.Request activeTranslationRequest;
     private boolean semanticStableBatching;
     private boolean captureStartAllowed = true;
     private final TranslationRequestQueue translationRequests =
@@ -1609,12 +1610,18 @@ public final class SubtitleOverlayService extends Service {
                                 return;
                             }
                             translationStatus = "不可用：" + conciseTranslationError(message);
+                            if (activeTranslationRequest != null
+                                    && activeTranslationRequest.stable) {
+                                translationRequests.requeueFirst(activeTranslationRequest);
+                            }
                             translationInFlight = false;
                             translationResultReady = false;
-                            translationRequests.clear();
+                            translationRequests.clearDraft();
                             draftTranslationGate.reset();
                             activeTranslationSource = "";
                             activeTranslationStable = false;
+                            activeTranslationEndpoint = false;
+                            activeTranslationRequest = null;
                             updateTranslationView();
                             updateLayout();
                         });
@@ -1887,6 +1894,7 @@ public final class SubtitleOverlayService extends Service {
         translationResultReady = false;
         activeTranslationStable = false;
         activeTranslationEndpoint = false;
+        activeTranslationRequest = null;
         activeTranslationSource = "";
         previousFinalClause = "";
         translationRequests.clear();
@@ -1999,6 +2007,7 @@ public final class SubtitleOverlayService extends Service {
         translationResultReady = false;
         activeTranslationStable = false;
         activeTranslationEndpoint = false;
+        activeTranslationRequest = null;
         semanticStableBatching = false;
         translationRequests.clear();
         semanticTranslationBuffer.clear();
@@ -2048,9 +2057,8 @@ public final class SubtitleOverlayService extends Service {
                     eventKey);
         }
         if (translationRequests.consumeOverload()) {
-            translationStatus = "翻译积压，已跳过未开始草稿";
-            previousFinalClause = "";
-            semanticTranslationBuffer.clear();
+            translationStatus = "翻译积压，正在追赶；已暂停草稿";
+            translationRequests.clearDraft();
             updateTranslationView();
         }
         if (translationInFlight) {
@@ -2062,6 +2070,7 @@ public final class SubtitleOverlayService extends Service {
         }
         TranslationRequestQueue.Request next = translationRequests.poll(nowMs);
         if (next != null) {
+            activeTranslationRequest = next;
             beginTranslation(next.text, false, next.stable, next.endpoint, next.queuedAtMs);
         }
     }
@@ -2107,7 +2116,9 @@ public final class SubtitleOverlayService extends Service {
         activeTranslationStable = false;
         activeTranslationEndpoint = false;
         activeTranslationSource = "";
+        activeTranslationRequest = null;
         if (next != null) {
+            activeTranslationRequest = next;
             beginTranslation(next.text, false, next.stable, next.endpoint, next.queuedAtMs);
         }
     }

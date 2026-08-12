@@ -119,8 +119,8 @@ final class TranslationRequestQueue {
         }
         if (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
                 || pendingCharacters() + text.length() > MAXIMUM_PENDING_CHARACTERS) {
+            // Stable source is lossless: enter catch-up mode, but retain the request.
             overloaded = true;
-            return false;
         }
         stableRequests.offerLast(new Request(text, true, endpoint, nowMs, key));
         return true;
@@ -169,6 +169,17 @@ final class TranslationRequestQueue {
             overloaded = true;
         }
         return poll();
+    }
+
+    void requeueFirst(Request request) {
+        if (request == null || !request.stable || request.text.trim().isEmpty()) {
+            return;
+        }
+        stableRequests.offerFirst(request);
+    }
+
+    void clearDraft() {
+        latestDraft = null;
     }
 
     boolean hasStable() {
