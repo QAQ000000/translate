@@ -23,6 +23,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Captures PCM, prioritizes speech, and keeps one local ASR inference active at a time. */
 public final class RealtimeRecognitionController implements AutoCloseable {
@@ -30,6 +31,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private static final int SAMPLE_RATE = FbankExtractor.SAMPLE_RATE;
     private static final int READ_SAMPLES = 1600;
     private static final int FINAL_WINDOW_SAMPLES = SAMPLE_RATE * 5;
+    // Includes the 500 ms pre-roll so a forced 12 s endpoint keeps the full segment.
+    private static final int MAXIMUM_SEGMENT_SAMPLES = SAMPLE_RATE * 13;
+    private static final int PRE_ROLL_SAMPLES = SAMPLE_RATE / 2;
     private static final int PARTIAL_WINDOW_SAMPLES = SAMPLE_RATE;
     private static final int PARTIAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3 / 5;
     private static final int FINAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3;
@@ -40,6 +44,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
     private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
     private static final Semaphore ENGINE_LEASE = new Semaphore(1, true);
+    private static final AtomicLong NEXT_SESSION_ID = new AtomicLong();
 
     public interface Listener {
         void onStatus(String status);
@@ -49,6 +54,14 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         void onStableText(String text, boolean endpoint);
 
         void onError(String message);
+
+        default void onTranscriptEvent(RecognitionEvent event) {
+            if (event.stable) {
+                onStableText(event.text, event.endpoint);
+            } else {
+                onPartialText(event.text);
+            }
+        }
     }
 
     private final Context context;
@@ -73,6 +86,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private volatile SpeechRecognitionEngine engine;
     private volatile Thread captureThread;
     private boolean ownsEngineLease;
+    private long sessionId;
+    private long eventSequence;
 
     public RealtimeRecognitionController(Context context, File modelDirectory, File modelFile,
                                          String audioSource, String inputLanguage,
@@ -119,6 +134,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             return;
         }
         running.set(true);
+        sessionId = NEXT_SESSION_ID.incrementAndGet();
+        eventSequence = 0L;
         captureThread = new Thread(this::captureLoop, "asr-capture");
         captureThread.start();
     }
@@ -214,7 +231,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 return;
             }
             short[] readBuffer = new short[READ_SAMPLES];
-            PcmRingBuffer rollingAudio = new PcmRingBuffer(FINAL_WINDOW_SAMPLES);
+            PcmRingBuffer idlePreRoll = new PcmRingBuffer(PRE_ROLL_SAMPLES);
+            PcmRingBuffer activeSegmentAudio = null;
             boolean speechActive = false;
             int pendingSpeechReads = 0;
             int silenceReads = 0;
@@ -235,7 +253,6 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 if (read == 0) {
                     continue;
                 }
-                rollingAudio.append(readBuffer, read);
                 boolean hasVoice;
                 if (vad != null) {
                     try {
@@ -252,6 +269,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     hasVoice = fallbackVad.hasVoice(readBuffer, read, speechActive);
                 }
                 if (!speechActive) {
+                    idlePreRoll.append(readBuffer, read);
                     pendingSpeechReads = hasVoice ? pendingSpeechReads + 1 : 0;
                     if (pendingSpeechReads < SPEECH_START_READS) {
                         if (inferenceQueue.isEmpty()) {
@@ -261,7 +279,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     }
                     speechActive = true;
                     activeSegmentId = nextSegmentId++;
-                    segmentSamples = Math.min(rollingAudio.size(), pendingSpeechReads * READ_SAMPLES);
+                    activeSegmentAudio = new PcmRingBuffer(MAXIMUM_SEGMENT_SAMPLES);
+                    short[] preRoll = idlePreRoll.snapshotAll();
+                    activeSegmentAudio.append(preRoll, preRoll.length);
+                    segmentSamples = activeSegmentAudio.size();
                     segmentStartedAt = SystemClock.elapsedRealtime()
                             - segmentSamples * 1000L / SAMPLE_RATE;
                     nextPartialAt = PARTIAL_WINDOW_SAMPLES;
@@ -271,15 +292,16 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     continue;
                 }
 
+                activeSegmentAudio.append(readBuffer, read);
                 segmentSamples += read;
                 silenceReads = hasVoice ? 0 : silenceReads + 1;
                 while (segmentSamples >= nextPartialAt && nextPartialAt < nextFinalAt) {
-                    submitWindow(rollingAudio.snapshotLast(PARTIAL_WINDOW_SAMPLES), activeSegmentId,
+                    submitWindow(activeSegmentAudio.snapshotLast(PARTIAL_WINDOW_SAMPLES), activeSegmentId,
                             segmentStartedAt, false, false);
                     nextPartialAt += PARTIAL_INTERVAL_SAMPLES;
                 }
                 while (segmentSamples >= nextFinalAt) {
-                    submitWindow(rollingAudio.snapshotLast(FINAL_WINDOW_SAMPLES), activeSegmentId,
+                    submitWindow(activeSegmentAudio.snapshotLast(FINAL_WINDOW_SAMPLES), activeSegmentId,
                             segmentStartedAt, true, false);
                     nextFinalAt += FINAL_INTERVAL_SAMPLES;
                     nextPartialAt = Math.max(nextPartialAt,
@@ -288,7 +310,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 boolean forcedEndpoint = VoiceActivityPolicy.shouldForceEndpoint(segmentSamples);
                 if (silenceReads >= SILENCE_ENDPOINT_READS || forcedEndpoint) {
                     if (segmentSamples >= MINIMUM_ENDPOINT_SAMPLES) {
-                        submitWindow(rollingAudio.snapshotLast(FINAL_WINDOW_SAMPLES), activeSegmentId,
+                        submitWindow(activeSegmentAudio.snapshotAll(), activeSegmentId,
                                 segmentStartedAt, true, true);
                     }
                     if (forcedEndpoint) {
@@ -299,6 +321,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     pendingSpeechReads = 0;
                     silenceReads = 0;
                     segmentSamples = 0;
+                    activeSegmentAudio = null;
+                    idlePreRoll.clear();
                 }
             }
         } catch (Exception error) {
@@ -396,7 +420,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private void inferenceLoop() {
         StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
         int activeSegmentId = -1;
-        while (running.get() || !inferenceQueue.isEmpty()) {
+        while (running.get()) {
             try {
                 RecognitionWindow window = inferenceQueue.poll(200, TimeUnit.MILLISECONDS);
                 if (window == null) {
@@ -416,6 +440,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     } finally {
                         inferenceInFlight.set(false);
                     }
+                    if (!running.get()) {
+                        continue;
+                    }
                     long inferenceFinishedAt = SystemClock.elapsedRealtime();
                     Log.d(TAG, "segment=" + window.segmentId
                             + " kind=" + (window.finalCorrection ? "final" : "partial")
@@ -427,7 +454,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     StreamingTranscriptAssembler.Update update = assembler.accept(
                             text, window.finalCorrection, window.endpoint);
                     if (running.get() && update.changed && !update.displayText.isEmpty()) {
-                        listener.onPartialText(update.displayText);
+                        listener.onTranscriptEvent(new RecognitionEvent(sessionId,
+                                window.segmentId, ++eventSequence, update.displayText,
+                                false, false));
                     }
                     if (running.get() && (!update.stableText.isEmpty() || window.endpoint)) {
                         Log.d(TAG, "segment=" + window.segmentId
@@ -435,7 +464,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                                 + " chars=" + update.stableText.length()
                                 + " commit_latency_ms="
                                 + (inferenceFinishedAt - window.segmentStartedAt));
-                        listener.onStableText(update.stableText, window.endpoint);
+                        listener.onTranscriptEvent(new RecognitionEvent(sessionId,
+                                window.segmentId, ++eventSequence, update.stableText,
+                                true, window.endpoint));
                     }
                     if (running.get()) {
                         listener.onStatus(inferenceQueue.isEmpty()
@@ -468,7 +499,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         boolean firstPartialLogged = false;
         String lastStatus = "";
         long lastStatusAt = 0L;
-        while (running.get() || !onlineInferenceQueue.isEmpty()) {
+        while (running.get()) {
             try {
                 OnlineAudioChunk chunk = onlineInferenceQueue.poll(200, TimeUnit.MILLISECONDS);
                 if (chunk == null) {
@@ -493,6 +524,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 } finally {
                     inferenceInFlight.set(false);
                 }
+                if (!running.get()) {
+                    continue;
+                }
                 long inferenceFinishedAt = SystemClock.elapsedRealtime();
                 streamAudioMs += chunk.samples.length * 1000L / SAMPLE_RATE;
                 streamDecodeMs += recognitionUpdate.decodeMs;
@@ -513,12 +547,14 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         recognitionUpdate.endpoint);
                 if (running.get() && transcriptUpdate.changed
                         && !transcriptUpdate.displayText.isEmpty()) {
-                    listener.onPartialText(transcriptUpdate.displayText);
+                    listener.onTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
+                            ++eventSequence, transcriptUpdate.displayText, false, false));
                 }
                 if (running.get() && (!transcriptUpdate.stableText.isEmpty()
                         || (recognitionUpdate.endpoint && hasSegmentText))) {
-                    listener.onStableText(transcriptUpdate.stableText,
-                            recognitionUpdate.endpoint);
+                    listener.onTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
+                            ++eventSequence, transcriptUpdate.stableText, true,
+                            recognitionUpdate.endpoint));
                 }
 
                 long wallMs = Math.max(1L, inferenceFinishedAt - streamStartedAt);
@@ -639,6 +675,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             }
             return snapshot;
         }
+
+        short[] snapshotAll() {
+            return snapshotLast(size);
+        }
+
+        void clear() {
+            writeIndex = 0;
+            size = 0;
+        }
     }
 
     private AudioRecord createRecorder(int bufferSizeBytes) {
@@ -685,6 +730,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         if (!running.getAndSet(false)) {
             return;
         }
+        inferenceQueue.clear();
+        onlineInferenceQueue.clear();
         SpeechRecognitionEngine activeEngine = engine;
         if (activeEngine != null) {
             activeEngine.cancel();

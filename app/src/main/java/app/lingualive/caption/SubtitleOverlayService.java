@@ -53,6 +53,9 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Collections;
 
 public final class SubtitleOverlayService extends Service {
     public static final String ACTION_SHOW = "app.lingualive.caption.action.SHOW";
@@ -167,6 +170,10 @@ public final class SubtitleOverlayService extends Service {
             new StreamingTranslationPolicy.DraftGate();
     private long recognitionGeneration;
     private long translationGeneration;
+    private long translationRequestGeneration;
+    private long activeTranslationRequestGeneration;
+    private final Set<String> consumedRecognitionEvents =
+            Collections.synchronizedSet(new HashSet<>());
     private int activeFontSize = 26;
     private int activeColorIndex;
     private int activeSubtitleColor = Color.WHITE;
@@ -1441,6 +1448,9 @@ public final class SubtitleOverlayService extends Service {
                                     translationGeneration, activeTranslationSource, source)) {
                                 return;
                             }
+                            if (activeTranslationRequestGeneration != translationRequestGeneration) {
+                                return;
+                            }
                             boolean stable = activeTranslationStable;
                             boolean supersededDraft = !stable && translationRequests.hasStable();
                             String displayedTranslation = stable
@@ -1452,6 +1462,7 @@ public final class SubtitleOverlayService extends Service {
                             if (supersededDraft) {
                                 Log.d(SCHEDULE_TAG, "discard kind=draft reason=stable_pending");
                             } else if (stable) {
+                                previousFinalClause = compactClause(source);
                                 latestCommittedTranslationText = displayedTranslation;
                                 committedTranslationText =
                                         StreamingTranslationHistory.appendCommitted(
@@ -1606,6 +1617,18 @@ public final class SubtitleOverlayService extends Service {
                 internalAudio ? mediaProjection : null,
                 new RealtimeRecognitionController.Listener() {
                     @Override
+                    public void onTranscriptEvent(RecognitionEvent event) {
+                        if (event == null || !consumedRecognitionEvents.add(event.key())) {
+                            return;
+                        }
+                        if (event.stable) {
+                            handleRecognitionStable(event.text, event.endpoint, event.key());
+                        } else {
+                            handleRecognitionPartial(event.text, event.key());
+                        }
+                    }
+
+                    @Override
                     public void onStatus(String status) {
                         mainHandler.post(() -> {
                             if (controllerGeneration != recognitionGeneration) {
@@ -1624,6 +1647,10 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onPartialText(String text) {
+                        handleRecognitionPartial(text, "");
+                    }
+
+                    private void handleRecognitionPartial(String text, String eventKey) {
                         mainHandler.post(() -> {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
@@ -1638,7 +1665,7 @@ public final class SubtitleOverlayService extends Service {
                             } else if (!translationController.supportsContext()) {
                                 String requestText = semanticStableBatching
                                         ? stableSourceBuffer.composeDraft(text) : text;
-                                queueRecognizedTranslation(requestText, false);
+                                queueRecognizedTranslation(requestText, false, eventKey);
                             }
                             updateLayout();
                         });
@@ -1646,6 +1673,11 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onStableText(String text, boolean endpoint) {
+                        handleRecognitionStable(text, endpoint, "");
+                    }
+
+                    private void handleRecognitionStable(String text, boolean endpoint,
+                                                         String eventKey) {
                         mainHandler.post(() -> {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
@@ -1672,13 +1704,14 @@ public final class SubtitleOverlayService extends Service {
                                 return;
                             }
                             if (!semanticStableBatching) {
-                                queueRecognizedTranslation(completeSource, true);
+                                queueRecognizedTranslation(completeSource, true, eventKey);
                                 return;
                             }
                             List<String> ready = semanticTranslationBuffer.offerStable(
                                     completeSource, true);
-                            for (String chunk : ready) {
-                                queueRecognizedTranslation(chunk, true);
+                            for (int index = 0; index < ready.size(); index++) {
+                                queueRecognizedTranslation(ready.get(index), true,
+                                        eventKey + ":" + index);
                             }
                         });
                     }
@@ -1719,6 +1752,18 @@ public final class SubtitleOverlayService extends Service {
 
     private void stopRecognition() {
         recognitionGeneration++;
+        consumedRecognitionEvents.clear();
+        translationRequestGeneration++;
+        mainHandler.removeCallbacks(advanceTranslationRunnable);
+        translationInFlight = false;
+        translationResultReady = false;
+        activeTranslationStable = false;
+        activeTranslationSource = "";
+        previousFinalClause = "";
+        translationRequests.clear();
+        semanticTranslationBuffer.clear();
+        stableSourceBuffer.clear();
+        draftTranslationGate.reset();
         RealtimeRecognitionController controller = recognitionController;
         recognitionController = null;
         if (controller != null) {
@@ -1833,6 +1878,10 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void queueRecognizedTranslation(String text, boolean stable) {
+        queueRecognizedTranslation(text, stable, "");
+    }
+
+    private void queueRecognizedTranslation(String text, boolean stable, String eventKey) {
         if (text == null || text.trim().isEmpty()) {
             return;
         }
@@ -1850,11 +1899,19 @@ public final class SubtitleOverlayService extends Service {
             }
             translationRequests.offerStable(normalized, nowMs,
                     semanticStableBatching
-                            ? SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS : 20);
+                            ? SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS : 20,
+                    eventKey);
         } else {
             translationRequests.offerDraft(normalized, nowMs,
                     semanticStableBatching
-                            ? SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS : 20);
+                            ? SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS : 20,
+                    eventKey);
+        }
+        if (translationRequests.consumeOverload()) {
+            translationStatus = "翻译积压，已跳过未开始草稿";
+            previousFinalClause = "";
+            semanticTranslationBuffer.clear();
+            updateTranslationView();
         }
         if (translationInFlight) {
             if (translationResultReady) {
@@ -1863,7 +1920,7 @@ public final class SubtitleOverlayService extends Service {
             }
             return;
         }
-        TranslationRequestQueue.Request next = translationRequests.poll();
+        TranslationRequestQueue.Request next = translationRequests.poll(nowMs);
         if (next != null) {
             beginTranslation(next.text, false, next.stable, next.queuedAtMs);
         }
@@ -1886,15 +1943,13 @@ public final class SubtitleOverlayService extends Service {
         updateLayout();
         String current = text.trim();
         activeTranslationSource = current;
+        activeTranslationRequestGeneration = translationRequestGeneration;
         Log.d(SCHEDULE_TAG, "dispatch kind=" + (stable ? "stable" : "draft")
                 + " queue_ms=" + Math.max(0L, SystemClock.elapsedRealtime() - queuedAtMs)
                 + " chars=" + current.length());
         String request = !stable || !controller.supportsContext() || previousFinalClause.isEmpty()
                 ? current : "Previous context: " + previousFinalClause + "\nCurrent subtitle: " + current;
         controller.submit(current, request);
-        if (stable) {
-            previousFinalClause = compactClause(current);
-        }
     }
 
     private void advancePendingTranslation() {

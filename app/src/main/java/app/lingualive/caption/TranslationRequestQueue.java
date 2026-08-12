@@ -1,31 +1,55 @@
 package app.lingualive.caption;
 
 import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Keeps confirmed clauses lossless while coalescing replaceable live drafts. */
 final class TranslationRequestQueue {
     private static final int MAXIMUM_REQUEST_CHARACTERS = 20;
+    private static final int MAXIMUM_STABLE_REQUESTS = 24;
+    private static final int MAXIMUM_PENDING_CHARACTERS = 2400;
+    static final long MAXIMUM_QUEUE_AGE_MS = 15_000L;
 
     static final class Request {
         final String text;
         final boolean stable;
         final long queuedAtMs;
+        final String key;
 
         Request(String text, boolean stable, long queuedAtMs) {
+            this(text, stable, queuedAtMs, "");
+        }
+
+        Request(String text, boolean stable, long queuedAtMs, String key) {
             this.text = text;
             this.stable = stable;
             this.queuedAtMs = queuedAtMs;
+            this.key = key == null ? "" : key;
         }
     }
 
     private final ArrayDeque<Request> stableRequests = new ArrayDeque<>();
     private Request latestDraft;
+    private boolean overloaded;
+    private final Set<String> acceptedKeys = new HashSet<>();
 
     void offerStable(String value, long nowMs) {
         offerStable(value, nowMs, MAXIMUM_REQUEST_CHARACTERS);
     }
 
+    void offerStable(String value, long nowMs, int maximumCharacters, String key) {
+        if (key != null && !key.isEmpty() && !acceptedKeys.add(key)) {
+            return;
+        }
+        offerStableInternal(value, nowMs, maximumCharacters, key);
+    }
+
     void offerStable(String value, long nowMs, int maximumCharacters) {
+        offerStableInternal(value, nowMs, maximumCharacters, "");
+    }
+
+    private void offerStableInternal(String value, long nowMs, int maximumCharacters, String key) {
         String text = normalize(value);
         if (text.isEmpty()) {
             return;
@@ -35,7 +59,7 @@ final class TranslationRequestQueue {
         int start = 0;
         while (start < text.length()) {
             int end = stableChunkEnd(text, start, limit);
-            offerStableChunk(text.substring(start, end).trim(), nowMs, limit);
+            offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key);
             start = end;
             while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
                 start++;
@@ -43,7 +67,7 @@ final class TranslationRequestQueue {
         }
     }
 
-    private void offerStableChunk(String text, long nowMs, int maximumCharacters) {
+    private void offerStableChunk(String text, long nowMs, int maximumCharacters, String key) {
         if (text.isEmpty()) {
             return;
         }
@@ -55,15 +79,28 @@ final class TranslationRequestQueue {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {
                 stableRequests.removeLast();
-                stableRequests.offerLast(new Request(combined, true, last.queuedAtMs));
+                stableRequests.offerLast(new Request(combined, true, last.queuedAtMs,
+                        last.key.isEmpty() ? key : last.key + "," + key));
                 return;
             }
         }
-        stableRequests.offerLast(new Request(text, true, nowMs));
+        if (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
+                || pendingCharacters() + text.length() > MAXIMUM_PENDING_CHARACTERS) {
+            overloaded = true;
+            return;
+        }
+        stableRequests.offerLast(new Request(text, true, nowMs, key));
     }
 
     void offerDraft(String value, long nowMs) {
         offerDraft(value, nowMs, MAXIMUM_REQUEST_CHARACTERS);
+    }
+
+    void offerDraft(String value, long nowMs, int maximumCharacters, String key) {
+        if (key != null && !key.isEmpty() && !acceptedKeys.add(key)) {
+            return;
+        }
+        offerDraft(value, nowMs, maximumCharacters);
     }
 
     void offerDraft(String value, long nowMs, int maximumCharacters) {
@@ -92,6 +129,14 @@ final class TranslationRequestQueue {
         return draft;
     }
 
+    Request poll(long nowMs) {
+        if (latestDraft != null && nowMs - latestDraft.queuedAtMs > MAXIMUM_QUEUE_AGE_MS) {
+            latestDraft = null;
+            overloaded = true;
+        }
+        return poll();
+    }
+
     boolean hasStable() {
         return !stableRequests.isEmpty();
     }
@@ -100,9 +145,29 @@ final class TranslationRequestQueue {
         return hasStable() || latestDraft != null;
     }
 
+    boolean isOverloaded() {
+        return overloaded;
+    }
+
+    boolean consumeOverload() {
+        boolean result = overloaded;
+        overloaded = false;
+        return result;
+    }
+
     void clear() {
         stableRequests.clear();
         latestDraft = null;
+        overloaded = false;
+        acceptedKeys.clear();
+    }
+
+    private int pendingCharacters() {
+        int total = 0;
+        for (Request request : stableRequests) {
+            total += request.text.length();
+        }
+        return total;
     }
 
     private static String normalize(String value) {
