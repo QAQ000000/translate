@@ -16,6 +16,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -75,6 +76,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private final Listener listener;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean inferenceInFlight = new AtomicBoolean(false);
+    private final AtomicBoolean inferenceWorkerStarted = new AtomicBoolean(false);
+    private final CountDownLatch inferenceWorkerStopped = new CountDownLatch(1);
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
     private final PendingRecognitionWindows inferenceQueue =
             new PendingRecognitionWindows(MAXIMUM_PENDING_WINDOWS);
@@ -198,8 +201,23 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 }
             }
             AdaptiveEnergyVad fallbackVad = new AdaptiveEnergyVad();
-            inferenceExecutor.execute(onlineRecognition
-                    ? this::onlineInferenceLoop : this::inferenceLoop);
+            Runnable inferenceWorker = () -> {
+                try {
+                    if (onlineRecognition) {
+                        onlineInferenceLoop();
+                    } else {
+                        inferenceLoop();
+                    }
+                } finally {
+                    inferenceWorkerStopped.countDown();
+                    // The inference worker owns native cleanup. A slow sherpa decode must not
+                    // race release() from the capture or service thread.
+                    closeEngine();
+                    releaseEngineLease();
+                }
+            };
+            inferenceExecutor.execute(inferenceWorker);
+            inferenceWorkerStarted.set(true);
             int minimumBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minimumBuffer <= 0) {
@@ -336,11 +354,13 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             releaseRecorder();
             inferenceExecutor.shutdown();
             awaitInferenceShutdown();
-            closeEngine();
+            if (!inferenceWorkerStarted.get()) {
+                closeEngine();
+                releaseEngineLease();
+            }
             if (vad != null) {
                 vad.close();
             }
-            releaseEngineLease();
         }
     }
 
@@ -810,7 +830,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         onlineInferenceQueue.clear();
         SpeechRecognitionEngine activeEngine = engine;
         if (activeEngine != null) {
-            activeEngine.cancel();
+            try {
+                activeEngine.cancel();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "ASR native cancel unavailable; waiting for worker completion", error);
+            }
         }
         releaseRecorder();
     }
@@ -818,12 +842,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private void awaitInferenceShutdown() {
         try {
             if (!inferenceExecutor.awaitTermination(30, TimeUnit.SECONDS)) {
-                inferenceExecutor.shutdownNow();
-                inferenceExecutor.awaitTermination(5, TimeUnit.SECONDS);
+                Log.w(TAG, "ASR inference worker did not stop within 30s; native release deferred");
             }
         } catch (InterruptedException ignored) {
-            inferenceExecutor.shutdownNow();
             Thread.currentThread().interrupt();
+            Log.w(TAG, "Interrupted while waiting for ASR inference worker; native release deferred");
         }
     }
 

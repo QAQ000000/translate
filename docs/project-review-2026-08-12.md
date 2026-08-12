@@ -217,7 +217,10 @@
 实施状态（2026-08-13）：翻译请求队列已增加事件 key 幂等回归测试；相同文本但不同
 事件不会被文本去重，同一事件重放仍只提交一次，容量过载后未接受的 key 可以在释放
 容量后重试。ASR 识别事件现在携带 endpoint reason（`SILENCE | MAX_DURATION | MODEL | STOP`），
-强制 12 秒切段不再被当作自然句尾。下一步优先处理 ASR native hard-stop 的 worker 生命周期。
+强制 12 秒切段不再被当作自然句尾。ASR native hard-stop 的 worker 生命周期已完成：
+停止时清空未开始窗口、停止录音并请求 cancel；inference worker 自己负责最终关闭 engine
+和释放全局 lease。超过 30 秒只记录“释放延后”，不再从其他线程强制 shutdown 或 release
+native 资源，避免 sherpa-onnx 不可取消调用发生并发释放。
 
 ## 7. 已确认的安全边界
 
