@@ -192,6 +192,13 @@
 3. 锁定通知不覆盖 capture FGS type。
 4. 权限 pending 状态恢复。
 
+实施状态（2026-08-13）：已完成。采集目标状态现在持久化为
+`desired_capture_enabled`，由 `SettingsProvider` 原子递增
+`capture_generation`；START、STOP、HIDE、权限回调和通知停止均携带并校验代次。
+运行状态回调不能覆盖更新代次之后的状态，Activity 前台状态改用 Binder death
+恢复，不再持久化 `app_foreground`。已在 Redmi K20 Pro 真机验证 generation 连续递增、
+停止后保持 stopped，且没有应用崩溃。
+
 ### 第三批：模型可靠性
 
 1. manifest 大小上限。
@@ -206,6 +213,11 @@
 2. 翻译模型统一加载租约。
 3. language-aware 断句。
 4. catalog/manifest 诊断信息与队列指标。
+
+实施状态（2026-08-13）：翻译请求队列已增加事件 key 幂等回归测试；相同文本但不同
+事件不会被文本去重，同一事件重放仍只提交一次，容量过载后未接受的 key 可以在释放
+容量后重试。下一步优先处理 ASR native hard-stop 的 worker 生命周期和 endpoint reason
+（`SILENCE | MAX_DURATION | MODEL | STOP`）传播。
 
 ## 7. 已确认的安全边界
 

@@ -96,4 +96,47 @@ public final class TranslationRequestQueueTest {
 
         assertEquals(source, queue.poll().text);
     }
+
+    @Test
+    public void sameTextFromDifferentEventsIsNotDeduplicated() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("重复字幕", 10L, 20, "session:1:1");
+        queue.offerStable("重复字幕", 20L, 20, "session:2:1");
+
+        TranslationRequestQueue.Request request = queue.poll();
+        assertEquals("重复字幕重复字幕", request.text);
+        assertTrue(request.key.contains("session:1:1"));
+        assertTrue(request.key.contains("session:2:1"));
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void replayOfTheSameEventIsIdempotent() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("同一事件", 10L, 20, "session:1:1");
+        queue.offerStable("同一事件", 20L, 20, "session:1:1");
+
+        assertEquals("同一事件", queue.poll().text);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void overloadedEventKeyCanBeRetriedAfterCapacityIsFreed() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        for (int index = 0; index < 24; index++) {
+            queue.offerStable("句子" + String.format("%018d", index), index, 20,
+                    "session:1:" + index);
+        }
+        queue.offerStable("待重试", 30L, 20, "session:1:retry");
+        assertTrue(queue.consumeOverload());
+
+        queue.poll();
+        queue.offerStable("待重试", 40L, 20, "session:1:retry");
+        boolean found = false;
+        TranslationRequestQueue.Request request;
+        while ((request = queue.poll()) != null) {
+            found |= "待重试".equals(request.text);
+        }
+        assertTrue(found);
+    }
 }

@@ -39,41 +39,57 @@ final class TranslationRequestQueue {
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters, String key) {
-        if (key != null && !key.isEmpty() && !acceptedKeys.add(key)) {
+        String eventKey = key == null ? "" : key;
+        if (!eventKey.isEmpty() && acceptedKeys.contains(eventKey)) {
             return;
         }
-        offerStableInternal(value, nowMs, maximumCharacters, key);
+        ArrayDeque<Request> previousRequests = eventKey.isEmpty()
+                ? null : new ArrayDeque<>(stableRequests);
+        Request previousDraft = eventKey.isEmpty() ? null : latestDraft;
+        boolean accepted = offerStableInternal(value, nowMs, maximumCharacters, eventKey);
+        if (!eventKey.isEmpty()) {
+            if (accepted) {
+                acceptedKeys.add(eventKey);
+            } else if (previousRequests != null) {
+                stableRequests.clear();
+                stableRequests.addAll(previousRequests);
+                latestDraft = previousDraft;
+            }
+        }
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters) {
         offerStableInternal(value, nowMs, maximumCharacters, "");
     }
 
-    private void offerStableInternal(String value, long nowMs, int maximumCharacters, String key) {
+    private boolean offerStableInternal(String value, long nowMs, int maximumCharacters, String key) {
         String text = normalize(value);
         if (text.isEmpty()) {
-            return;
+            return false;
         }
         int limit = Math.max(1, maximumCharacters);
+        boolean accepted = true;
         latestDraft = null;
         int start = 0;
         while (start < text.length()) {
             int end = stableChunkEnd(text, start, limit);
-            offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key);
+            accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key);
             start = end;
             while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
                 start++;
             }
         }
+        return accepted;
     }
 
-    private void offerStableChunk(String text, long nowMs, int maximumCharacters, String key) {
+    private boolean offerStableChunk(String text, long nowMs, int maximumCharacters, String key) {
         if (text.isEmpty()) {
-            return;
+            return true;
         }
         Request last = stableRequests.peekLast();
-        if (last != null && text.equals(last.text)) {
-            return;
+        if (last != null && text.equals(last.text)
+                && (key == null || key.isEmpty())) {
+            return true;
         }
         if (last != null) {
             String combined = last.text + separator(last.text, text) + text;
@@ -81,15 +97,16 @@ final class TranslationRequestQueue {
                 stableRequests.removeLast();
                 stableRequests.offerLast(new Request(combined, true, last.queuedAtMs,
                         last.key.isEmpty() ? key : last.key + "," + key));
-                return;
+                return true;
             }
         }
         if (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
                 || pendingCharacters() + text.length() > MAXIMUM_PENDING_CHARACTERS) {
             overloaded = true;
-            return;
+            return false;
         }
         stableRequests.offerLast(new Request(text, true, nowMs, key));
+        return true;
     }
 
     void offerDraft(String value, long nowMs) {
