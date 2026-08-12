@@ -1734,7 +1734,8 @@ public final class SubtitleOverlayService extends Service {
                             return;
                         }
                         if (event.stable) {
-                            handleRecognitionStable(event.text, event.endpoint, event.key());
+                            handleRecognitionStable(event.text, event.endpoint,
+                                    event.endpointReason, event.key());
                         } else {
                             handleRecognitionPartial(event.text, event.key());
                         }
@@ -1785,10 +1786,12 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onStableText(String text, boolean endpoint) {
-                        handleRecognitionStable(text, endpoint, "");
+                        handleRecognitionStable(text, endpoint,
+                                endpoint ? EndpointReason.SILENCE : EndpointReason.NONE, "");
                     }
 
                     private void handleRecognitionStable(String text, boolean endpoint,
+                                                         EndpointReason endpointReason,
                                                          String eventKey) {
                         mainHandler.post(() -> {
                             if (controllerGeneration != recognitionGeneration) {
@@ -1797,11 +1800,17 @@ public final class SubtitleOverlayService extends Service {
                             String stableDelta = text == null ? "" : text.trim();
                             String completeSource;
                             if (endpoint) {
-                                completeSource = SubtitlePunctuation.atEndpoint(
-                                        stableSourceBuffer.finish(stableDelta), inputLanguage);
+                                String finishedSource = stableSourceBuffer.finish(stableDelta);
+                                completeSource = shouldPunctuate(endpointReason)
+                                        ? SubtitlePunctuation.atEndpoint(finishedSource, inputLanguage)
+                                        : finishedSource;
                                 String finalDisplay = lastRecognitionText.isEmpty()
                                         ? completeSource : SubtitlePunctuation.atEndpoint(
                                         lastRecognitionText, inputLanguage);
+                                if (!shouldPunctuate(endpointReason)) {
+                                    finalDisplay = lastRecognitionText.isEmpty()
+                                            ? completeSource : lastRecognitionText;
+                                }
                                 setSubtitleText(finalDisplay);
                                 updateLayout();
                             } else {
@@ -1826,6 +1835,10 @@ public final class SubtitleOverlayService extends Service {
                                         eventKey + ":" + index);
                             }
                         });
+                    }
+
+                    private boolean shouldPunctuate(EndpointReason reason) {
+                        return reason == EndpointReason.SILENCE || reason == EndpointReason.MODEL;
                     }
 
                     @Override

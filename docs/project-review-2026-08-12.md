@@ -216,8 +216,8 @@
 
 实施状态（2026-08-13）：翻译请求队列已增加事件 key 幂等回归测试；相同文本但不同
 事件不会被文本去重，同一事件重放仍只提交一次，容量过载后未接受的 key 可以在释放
-容量后重试。下一步优先处理 ASR native hard-stop 的 worker 生命周期和 endpoint reason
-（`SILENCE | MAX_DURATION | MODEL | STOP`）传播。
+容量后重试。ASR 识别事件现在携带 endpoint reason（`SILENCE | MAX_DURATION | MODEL | STOP`），
+强制 12 秒切段不再被当作自然句尾。下一步优先处理 ASR native hard-stop 的 worker 生命周期。
 
 ## 7. 已确认的安全边界
 

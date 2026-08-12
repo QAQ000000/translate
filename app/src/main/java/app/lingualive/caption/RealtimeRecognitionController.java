@@ -310,7 +310,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 if (silenceReads >= SILENCE_ENDPOINT_READS || forcedEndpoint) {
                     if (segmentSamples >= MINIMUM_ENDPOINT_SAMPLES) {
                         submitWindow(activeSegmentAudio.snapshotAll(), activeSegmentId,
-                                segmentStartedAt, true, true);
+                                segmentStartedAt, true, true,
+                                forcedEndpoint ? EndpointReason.MAX_DURATION
+                                        : EndpointReason.SILENCE);
                     }
                     if (forcedEndpoint) {
                         Log.d(TAG, "segment=" + activeSegmentId
@@ -380,8 +382,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
     private void submitWindow(short[] samples, int segmentId, long segmentStartedAt,
                               boolean finalCorrection, boolean endpoint) {
+        submitWindow(samples, segmentId, segmentStartedAt, finalCorrection, endpoint,
+                endpoint ? EndpointReason.SILENCE : EndpointReason.NONE);
+    }
+
+    private void submitWindow(short[] samples, int segmentId, long segmentStartedAt,
+                              boolean finalCorrection, boolean endpoint,
+                              EndpointReason endpointReason) {
         RecognitionWindow window = new RecognitionWindow(samples, segmentId, segmentStartedAt,
-                finalCorrection, endpoint);
+                finalCorrection, endpoint, endpointReason);
         if (!finalCorrection && inferenceInFlight.get()) {
             listener.onStatus("正在追赶实时音频…");
             return;
@@ -431,6 +440,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     Log.d(TAG, "segment=" + window.segmentId
                             + " kind=" + (window.finalCorrection ? "final" : "partial")
                             + " endpoint=" + window.endpoint
+                            + " endpoint_reason=" + window.endpointReason
                             + " audio_ms=" + window.samples.length * 1000L / SAMPLE_RATE
                             + " queue_ms=" + (inferenceStartedAt - window.submittedAt)
                             + " inference_ms=" + (inferenceFinishedAt - inferenceStartedAt)
@@ -450,7 +460,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                                 + (inferenceFinishedAt - window.segmentStartedAt));
                         listener.onTranscriptEvent(new RecognitionEvent(sessionId,
                                 window.segmentId, ++eventSequence, update.stableText,
-                                true, window.endpoint));
+                                true, window.endpoint, window.endpointReason));
                     }
                     if (running.get()) {
                         listener.onStatus(inferenceQueue.isEmpty()
@@ -538,7 +548,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         || (recognitionUpdate.endpoint && hasSegmentText))) {
                     listener.onTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
                             ++eventSequence, transcriptUpdate.stableText, true,
-                            recognitionUpdate.endpoint));
+                            recognitionUpdate.endpoint,
+                            recognitionUpdate.endpoint ? EndpointReason.MODEL
+                                    : EndpointReason.NONE));
                 }
 
                 long wallMs = Math.max(1L, inferenceFinishedAt - streamStartedAt);
@@ -548,6 +560,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         || !onlineInferenceQueue.isEmpty()) {
                     Log.d(TAG, "online segment=" + segmentId
                             + " endpoint=" + recognitionUpdate.endpoint
+                            + " endpoint_reason=" + (recognitionUpdate.endpoint
+                            ? EndpointReason.MODEL : EndpointReason.NONE)
                             + " chars=" + recognitionUpdate.text.length()
                             + " audio_ms=" + streamAudioMs
                             + " wall_ms=" + wallMs
@@ -607,15 +621,18 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         final long submittedAt;
         final boolean finalCorrection;
         final boolean endpoint;
+        final EndpointReason endpointReason;
 
         RecognitionWindow(short[] samples, int segmentId, long segmentStartedAt,
-                          boolean finalCorrection, boolean endpoint) {
+                          boolean finalCorrection, boolean endpoint,
+                          EndpointReason endpointReason) {
             this.samples = samples;
             this.segmentId = segmentId;
             this.segmentStartedAt = segmentStartedAt;
             this.submittedAt = SystemClock.elapsedRealtime();
             this.finalCorrection = finalCorrection;
             this.endpoint = endpoint;
+            this.endpointReason = endpointReason == null ? EndpointReason.NONE : endpointReason;
         }
     }
 

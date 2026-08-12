@@ -3,6 +3,7 @@ package app.lingualive.caption;
 import org.junit.Test;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public final class VoiceActivityPolicyTest {
@@ -16,5 +17,13 @@ public final class VoiceActivityPolicyTest {
     public void forcesAnEndpointAtTwelveSeconds() {
         assertFalse(VoiceActivityPolicy.shouldForceEndpoint(16000 * 12 - 1));
         assertTrue(VoiceActivityPolicy.shouldForceEndpoint(16000 * 12));
+    }
+
+    @Test
+    public void endpointReasonNamesRemainStableForDiagnostics() {
+        assertEquals("SILENCE", EndpointReason.SILENCE.name());
+        assertEquals("MAX_DURATION", EndpointReason.MAX_DURATION.name());
+        assertEquals("MODEL", EndpointReason.MODEL.name());
+        assertEquals("STOP", EndpointReason.STOP.name());
     }
 }
