@@ -15,8 +15,14 @@ public final class SettingsProvider extends ContentProvider {
     static final Uri URI = Uri.parse("content://" + AUTHORITY);
     static final String METHOD_PUT = "put";
     static final String METHOD_GET = "get";
+    static final String METHOD_UPDATE_CAPTURE_STATE = "update_capture_state";
+    static final String METHOD_PUBLISH_CAPTURE_RUNTIME = "publish_capture_runtime";
     static final String EXTRA_TYPE = "type";
     static final String EXTRA_VALUE = "value";
+    static final String EXTRA_DESIRED = "desired";
+    static final String EXTRA_RUNTIME_STATE = "runtime_state";
+    static final String EXTRA_RUNTIME_MESSAGE = "runtime_message";
+    static final String EXTRA_GENERATION = "generation";
 
     @Override
     public boolean onCreate() {
@@ -24,12 +30,57 @@ public final class SettingsProvider extends ContentProvider {
     }
 
     @Override
-    public Bundle call(String method, String key, Bundle extras) {
+    public synchronized Bundle call(String method, String key, Bundle extras) {
         if (Binder.getCallingUid() != Process.myUid()) {
             throw new SecurityException("Settings are private to this application");
         }
         if (key == null || extras == null || getContext() == null) {
             return Bundle.EMPTY;
+        }
+        if (METHOD_UPDATE_CAPTURE_STATE.equals(method)) {
+            if (!"capture".equals(key)) {
+                return Bundle.EMPTY;
+            }
+            SharedPreferences preferences = getContext()
+                    .getSharedPreferences(MainActivity.PREFS, 0);
+            long generation = preferences.getLong(MainActivity.PREF_CAPTURE_GENERATION, 0L) + 1L;
+            preferences.edit()
+                    .putBoolean(MainActivity.PREF_CAPTURE_DESIRED,
+                            extras.getBoolean(EXTRA_DESIRED, false))
+                    .putString(MainActivity.PREF_RECOGNITION_RUNTIME_STATE,
+                            extras.getString(EXTRA_RUNTIME_STATE, MainActivity.RUNTIME_STOPPED))
+                    .putString(MainActivity.PREF_RECOGNITION_RUNTIME_MESSAGE,
+                            extras.getString(EXTRA_RUNTIME_MESSAGE, ""))
+                    .putLong(MainActivity.PREF_CAPTURE_GENERATION, generation)
+                    .commit();
+            Bundle result = new Bundle();
+            result.putLong(EXTRA_GENERATION, generation);
+            return result;
+        }
+        if (METHOD_PUBLISH_CAPTURE_RUNTIME.equals(method)) {
+            if (!"capture".equals(key)) {
+                return Bundle.EMPTY;
+            }
+            SharedPreferences preferences = getContext()
+                    .getSharedPreferences(MainActivity.PREFS, 0);
+            long expectedGeneration = extras.getLong(EXTRA_GENERATION, -1L);
+            long currentGeneration = preferences.getLong(
+                    MainActivity.PREF_CAPTURE_GENERATION, 0L);
+            boolean accepted = expectedGeneration == currentGeneration;
+            if (accepted) {
+                preferences.edit()
+                        .putBoolean(MainActivity.PREF_CAPTURE_DESIRED,
+                                extras.getBoolean(EXTRA_DESIRED, false))
+                        .putString(MainActivity.PREF_RECOGNITION_RUNTIME_STATE,
+                                extras.getString(EXTRA_RUNTIME_STATE,
+                                        MainActivity.RUNTIME_STOPPED))
+                        .putString(MainActivity.PREF_RECOGNITION_RUNTIME_MESSAGE,
+                                extras.getString(EXTRA_RUNTIME_MESSAGE, ""))
+                        .commit();
+            }
+            Bundle result = new Bundle();
+            result.putBoolean(EXTRA_VALUE, accepted);
+            return result;
         }
         if (METHOD_GET.equals(method)) {
             return read(key, extras);
@@ -44,6 +95,8 @@ public final class SettingsProvider extends ContentProvider {
             editor.putBoolean(key, extras.getBoolean(EXTRA_VALUE));
         } else if ("int".equals(type)) {
             editor.putInt(key, extras.getInt(EXTRA_VALUE));
+        } else if ("long".equals(type)) {
+            editor.putLong(key, extras.getLong(EXTRA_VALUE));
         } else if ("string".equals(type)) {
             editor.putString(key, extras.getString(EXTRA_VALUE, ""));
         } else {
@@ -63,6 +116,8 @@ public final class SettingsProvider extends ContentProvider {
                     extras.getBoolean(EXTRA_VALUE)));
         } else if ("int".equals(type)) {
             result.putInt(EXTRA_VALUE, preferences.getInt(key, extras.getInt(EXTRA_VALUE)));
+        } else if ("long".equals(type)) {
+            result.putLong(EXTRA_VALUE, preferences.getLong(key, extras.getLong(EXTRA_VALUE)));
         } else if ("string".equals(type)) {
             result.putString(EXTRA_VALUE, preferences.getString(key,
                     extras.getString(EXTRA_VALUE, "")));

@@ -26,6 +26,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -105,6 +106,9 @@ public final class SubtitleOverlayService extends Service {
     public static final String EXTRA_MEDIA_PROJECTION_RESULT_CODE = "media_projection_result_code";
     public static final String EXTRA_MEDIA_PROJECTION_DATA = "media_projection_data";
     public static final String EXTRA_APP_FOREGROUND = "app_foreground";
+    public static final String EXTRA_APP_FOREGROUND_TOKEN_BUNDLE = "app_foreground_token_bundle";
+    public static final String EXTRA_APP_FOREGROUND_TOKEN = "app_foreground_token";
+    public static final String EXTRA_CAPTURE_GENERATION = "capture_generation";
 
     private static final String CHANNEL_ID = "subtitle_overlay";
     private static final String SCHEDULE_TAG = "LinguaLive.Schedule";
@@ -143,6 +147,16 @@ public final class SubtitleOverlayService extends Service {
     private MediaProjection mediaProjection;
     private boolean overlayAttached;
     private boolean appForeground;
+    private IBinder appForegroundToken;
+    private final IBinder.DeathRecipient appForegroundDeathRecipient = () -> {
+        if (mainHandler != null) {
+            mainHandler.post(() -> {
+                appForeground = false;
+                clearAppForegroundToken();
+                applyAppForegroundVisibility();
+            });
+        }
+    };
     private boolean locked;
     private boolean menuExpanded;
     private boolean overlayColorsExpanded;
@@ -174,6 +188,7 @@ public final class SubtitleOverlayService extends Service {
     private final StreamingTranslationPolicy.DraftGate draftTranslationGate =
             new StreamingTranslationPolicy.DraftGate();
     private long recognitionGeneration;
+    private long activeCaptureGeneration;
     private long translationGeneration;
     private long translationRequestGeneration;
     private long activeTranslationRequestGeneration;
@@ -200,6 +215,9 @@ public final class SubtitleOverlayService extends Service {
             new MediaProjection.Callback() {
                 @Override
                 public void onStop() {
+                    activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                            SubtitleOverlayService.this, false,
+                            MainActivity.RUNTIME_ERROR, "内部音频授权已结束");
                     mediaProjection = null;
                     stopRecognition();
                     stopTranslation();
@@ -221,6 +239,8 @@ public final class SubtitleOverlayService extends Service {
         mainHandler = new Handler(Looper.getMainLooper());
         createNotificationChannel();
         if (!startOverlayForeground()) {
+            activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                    this, false, MainActivity.RUNTIME_ERROR, "无法启动字幕前台服务");
             stopSelf();
         }
         buildOverlay();
@@ -229,11 +249,40 @@ public final class SubtitleOverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_SHOW : intent.getAction();
+        if (intent == null) {
+            activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                    this, false, MainActivity.RUNTIME_STOPPED, "");
+        }
         if (ACTION_HIDE.equals(action)) {
+            long commandGeneration = intent == null ? -1L
+                    : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
+            long currentGeneration = SettingsBridge.getLong(
+                    this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+            if (commandGeneration < 0L) {
+                activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                        this, false, MainActivity.RUNTIME_STOPPED, "");
+            } else if (commandGeneration != currentGeneration) {
+                stopIfIdleStart(startId);
+                return START_NOT_STICKY;
+            } else {
+                activeCaptureGeneration = commandGeneration;
+            }
             hideOverlay();
             return START_NOT_STICKY;
         }
         if (ACTION_STOP_CAPTURE.equals(action)) {
+            long commandGeneration = intent == null ? -1L
+                    : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
+            long currentGeneration = SettingsBridge.getLong(
+                    this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+            if (commandGeneration < 0L) {
+                commandGeneration = SettingsBridge.updateCaptureState(
+                        this, false, MainActivity.RUNTIME_STOPPED, "");
+            } else if (commandGeneration != currentGeneration) {
+                stopIfIdleStart(startId);
+                return START_NOT_STICKY;
+            }
+            activeCaptureGeneration = commandGeneration;
             stopRecognition();
             stopTranslation();
             stopMediaProjection();
@@ -251,7 +300,7 @@ public final class SubtitleOverlayService extends Service {
         }
         if (ACTION_SET_APP_FOREGROUND.equals(action)) {
             appForeground = intent != null && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false);
-            SettingsBridge.putBoolean(this, "app_foreground", appForeground);
+            updateAppForegroundToken(intent);
             applyAppForegroundVisibility();
             return START_STICKY;
         }
@@ -304,21 +353,76 @@ public final class SubtitleOverlayService extends Service {
             return START_STICKY;
         }
         if (!Settings.canDrawOverlays(this)) {
+            activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                    this, false, MainActivity.RUNTIME_ERROR, "悬浮窗权限不可用");
             stopSelf();
             return START_NOT_STICKY;
         }
-        captureStartAllowed = !ACTION_UPDATE_CONFIG.equals(action)
-                || (recognitionController != null && recognitionController.isRunning());
+        long commandGeneration = intent == null ? -1L
+                : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
+        long currentGeneration = SettingsBridge.getLong(
+                this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+        boolean captureAction = ACTION_START_CAPTURE.equals(action)
+                || ACTION_UPDATE_CONFIG.equals(action);
+        boolean captureDesired = SettingsBridge.getBoolean(
+                this, MainActivity.PREF_CAPTURE_DESIRED, false);
+        if (captureAction && (commandGeneration != currentGeneration || !captureDesired)) {
+            stopIfIdleStart(startId);
+            return START_NOT_STICKY;
+        }
+        activeCaptureGeneration = currentGeneration;
+        captureStartAllowed = ACTION_START_CAPTURE.equals(action)
+                || (ACTION_UPDATE_CONFIG.equals(action)
+                && recognitionController != null && recognitionController.isRunning());
         applyIntent(intent);
         configureTranslation(intent);
-        configureRecognition(intent);
+        if (ACTION_START_CAPTURE.equals(action)
+                || (ACTION_UPDATE_CONFIG.equals(action) && captureStartAllowed)) {
+            configureRecognition(intent);
+        }
         showOverlay();
         startOverlayForeground();
         return START_STICKY;
     }
 
+    private void stopIfIdleStart(int startId) {
+        if (overlayAttached || recognitionController != null || mediaProjection != null) {
+            return;
+        }
+        stopForeground(true);
+        stopSelf(startId);
+    }
+
+    private void updateAppForegroundToken(Intent intent) {
+        clearAppForegroundToken();
+        if (!appForeground || intent == null) {
+            return;
+        }
+        Bundle bundle = intent.getBundleExtra(EXTRA_APP_FOREGROUND_TOKEN_BUNDLE);
+        IBinder token = bundle == null ? null : bundle.getBinder(EXTRA_APP_FOREGROUND_TOKEN);
+        if (token == null) {
+            appForeground = false;
+            return;
+        }
+        try {
+            token.linkToDeath(appForegroundDeathRecipient, 0);
+            appForegroundToken = token;
+        } catch (android.os.RemoteException ignored) {
+            appForeground = false;
+        }
+    }
+
+    private void clearAppForegroundToken() {
+        IBinder token = appForegroundToken;
+        appForegroundToken = null;
+        if (token != null) {
+            token.unlinkToDeath(appForegroundDeathRecipient, 0);
+        }
+    }
+
     @Override
     public void onDestroy() {
+        clearAppForegroundToken();
         stopRecognition();
         stopTranslation();
         stopMediaProjection();
@@ -1147,9 +1251,8 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void applyIntent(Intent intent) {
-        boolean intentForeground = intent != null
-                && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false);
-        appForeground = SettingsBridge.getBoolean(this, "app_foreground", intentForeground);
+        appForeground = intent != null
+                && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, appForeground);
         String fallbackText = preferences.getString("preview_text", "现在开始说话，识别结果会显示在这里。");
         String subtitle = intent == null ? fallbackText : intent.getStringExtra(EXTRA_TEXT);
         if (subtitle == null || subtitle.trim().isEmpty()) {
@@ -1754,9 +1857,8 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void publishRecognitionRuntime(String state, String message, boolean enabled) {
-        SettingsBridge.putBoolean(this, "recognition_enabled", enabled);
-        SettingsBridge.putString(this, MainActivity.PREF_RECOGNITION_RUNTIME_STATE, state);
-        SettingsBridge.putString(this, MainActivity.PREF_RECOGNITION_RUNTIME_MESSAGE, message);
+        SettingsBridge.publishCaptureRuntime(this, activeCaptureGeneration,
+                enabled, state, message);
     }
 
     private void stopRecognition() {

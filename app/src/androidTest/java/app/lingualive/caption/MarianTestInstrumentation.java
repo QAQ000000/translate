@@ -127,10 +127,9 @@ public final class MarianTestInstrumentation extends Instrumentation {
             editor.putBoolean("translation_enabled",
                     strictBoolean(arguments, "translation_enabled"));
         }
-        if (arguments.containsKey("recognition_enabled")) {
-            editor.putBoolean("recognition_enabled",
-                    strictBoolean(arguments, "recognition_enabled"));
-        }
+        boolean hasRecognitionSetting = arguments.containsKey("recognition_enabled");
+        boolean recognitionSetting = hasRecognitionSetting
+                && strictBoolean(arguments, "recognition_enabled");
         if (arguments.containsKey("audio_source")) {
             String audioSource = arguments.getString("audio_source", "").trim();
             if (!"microphone".equals(audioSource) && !"internal".equals(audioSource)) {
@@ -142,10 +141,17 @@ public final class MarianTestInstrumentation extends Instrumentation {
         if (!editor.commit()) {
             throw new IllegalStateException("Unable to persist application settings");
         }
+        if (hasRecognitionSetting) {
+            SettingsBridge.updateCaptureState(target, recognitionSetting,
+                    recognitionSetting ? MainActivity.RUNTIME_STARTING : MainActivity.RUNTIME_STOPPED,
+                    recognitionSetting ? "测试探针请求启动" : "");
+        }
         resultBundle.putBoolean("translation_enabled",
                 preferences.getBoolean("translation_enabled", false));
         resultBundle.putBoolean("recognition_enabled",
-                preferences.getBoolean("recognition_enabled", false));
+                preferences.getBoolean(MainActivity.PREF_CAPTURE_DESIRED, false));
+        resultBundle.putLong("capture_generation",
+                preferences.getLong(MainActivity.PREF_CAPTURE_GENERATION, 0L));
         resultBundle.putString("audio_source",
                 preferences.getString("audio_source", "microphone"));
     }

@@ -25,6 +25,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Binder;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
@@ -95,13 +96,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final String PREF_TARGET_LANGUAGE = "target_language";
     private static final String PREF_AUDIO_SOURCE = "audio_source";
     private static final String PREF_MODEL_DOWNLOAD_SOURCE = "model_download_source";
-    private static final String PREF_RECOGNITION_ENABLED = "recognition_enabled";
+    static final String PREF_CAPTURE_DESIRED = "desired_capture_enabled";
     private static final String PREF_MICROPHONE_PERMISSION_REQUESTED =
             "microphone_permission_requested";
     private static final String PREF_NOTIFICATION_PERMISSION_REQUESTED =
             "notification_permission_requested";
     static final String PREF_RECOGNITION_RUNTIME_STATE = "recognition_runtime_state";
     static final String PREF_RECOGNITION_RUNTIME_MESSAGE = "recognition_runtime_message";
+    static final String PREF_CAPTURE_GENERATION = "capture_generation";
     static final String RUNTIME_STOPPED = "stopped";
     static final String RUNTIME_STARTING = "starting";
     static final String RUNTIME_RUNNING = "running";
@@ -204,10 +206,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private boolean populatingCpuCores;
     private boolean uiReady;
     private boolean pendingRecognitionStart;
+    private long pendingCaptureGeneration = -1L;
     private boolean pendingOverlayPermissionStart;
     private boolean changingAudioSource;
     private boolean changingSubtitleOrder;
     private boolean appForeground;
+    private final Binder appForegroundToken = new Binder();
     private int mediaProjectionResultCode;
     private Intent mediaProjectionData;
     private long renderedModelRevision = -1L;
@@ -224,8 +228,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private final List<ModelRepository.ModelInfo> translationModels = new ArrayList<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener capturePreferenceListener =
             (sharedPreferences, key) -> {
-                if (PREF_RECOGNITION_ENABLED.equals(key)
-                        && !sharedPreferences.getBoolean(PREF_RECOGNITION_ENABLED, false)) {
+                if (PREF_CAPTURE_DESIRED.equals(key)
+                        && !sharedPreferences.getBoolean(PREF_CAPTURE_DESIRED, false)) {
                     runOnUiThread(this::synchronizeStoppedCaptureState);
                 }
                 if (PREF_RECOGNITION_RUNTIME_STATE.equals(key)
@@ -263,16 +267,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 ? 0 : savedInstanceState.getInt(STATE_SELECTED_MAIN_PAGE, 0);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         modelCatalog = loadModelCatalog();
+        if (!preferences.contains(PREF_CAPTURE_DESIRED)) {
+            SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
+            preferences.edit().remove("recognition_enabled").apply();
+        }
         Boolean captionProcessRunning = captionProcessRunningState();
         boolean clearStaleCapture = savedInstanceState == null
-                && preferences.getBoolean(PREF_RECOGNITION_ENABLED, false)
+                && preferences.getBoolean(PREF_CAPTURE_DESIRED, false)
                 && Boolean.FALSE.equals(captionProcessRunning);
         if (clearStaleCapture) {
-            preferences.edit()
-                    .putBoolean(PREF_RECOGNITION_ENABLED, false)
-                    .putString(PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STOPPED)
-                    .putString(PREF_RECOGNITION_RUNTIME_MESSAGE, "")
-                    .apply();
+            SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
         }
         // Keep Activity startup cheap: no Service, native runtime, or model is loaded here.
         reloadSubtitleColor();
@@ -306,6 +310,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         renderModelOperationSnapshot(modelSnapshot);
         synchronizeStoppedCaptureState();
         setOverlayAppForeground(true);
+        if (pendingRecognitionStart && hasMicrophonePermission()
+                && pendingCaptureGeneration == SettingsBridge.getLong(
+                this, PREF_CAPTURE_GENERATION, 0L)
+                && isRecognitionRequested()) {
+            if (AUDIO_INTERNAL.equals(selectedAudioSource())) {
+                requestMediaProjectionPermission();
+            } else {
+                activateRecognitionAfterPermission();
+            }
+        }
         if (pendingOverlayPermissionStart && Settings.canDrawOverlays(this)) {
             pendingOverlayPermissionStart = false;
             beginRecognitionFromPrimaryAction();
@@ -1298,10 +1312,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private boolean isRecognitionRequested() {
-        return preferences.getBoolean(PREF_RECOGNITION_ENABLED, false);
+        return preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
     }
 
     private void requestRecognitionStart() {
+        pendingCaptureGeneration = SettingsBridge.updateCaptureState(
+                this, true, RUNTIME_STARTING, "正在等待音频权限");
         if (!hasMicrophonePermission()) {
             pendingRecognitionStart = true;
             requestMicrophonePermission();
@@ -1317,15 +1333,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private void stopRecognition() {
         pendingRecognitionStart = false;
+        pendingCaptureGeneration = -1L;
         mediaProjectionResultCode = 0;
         mediaProjectionData = null;
-        preferences.edit()
-                .putBoolean(PREF_RECOGNITION_ENABLED, false)
-                .putString(PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STOPPED)
-                .putString(PREF_RECOGNITION_RUNTIME_MESSAGE, "")
-                .apply();
+        long generation = SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
         Intent stop = new Intent(this, SubtitleOverlayService.class)
-                .setAction(SubtitleOverlayService.ACTION_STOP_CAPTURE);
+                .setAction(SubtitleOverlayService.ACTION_STOP_CAPTURE)
+                .putExtra(SubtitleOverlayService.EXTRA_CAPTURE_GENERATION, generation);
         startService(stop);
         onConfigurationChanged();
     }
@@ -1407,20 +1421,26 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void activateRecognitionAfterPermission() {
+        long generation = pendingCaptureGeneration;
         pendingRecognitionStart = false;
+        pendingCaptureGeneration = -1L;
+        if (generation < 0L
+                || generation != SettingsBridge.getLong(this, PREF_CAPTURE_GENERATION, 0L)
+                || !preferences.getBoolean(PREF_CAPTURE_DESIRED, false)) {
+            mediaProjectionResultCode = 0;
+            mediaProjectionData = null;
+            return;
+        }
         requestNotificationPermissionForOverlay();
-        preferences.edit()
-                .putBoolean(PREF_RECOGNITION_ENABLED, true)
-                .putString(PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STARTING)
-                .putString(PREF_RECOGNITION_RUNTIME_MESSAGE, "正在启动本地识别")
-                .apply();
-        sendOverlayCommand(SubtitleOverlayService.ACTION_START_CAPTURE);
+        SettingsBridge.publishCaptureRuntime(this, generation, true, RUNTIME_STARTING,
+                "正在启动本地识别");
+        sendOverlayCommand(SubtitleOverlayService.ACTION_START_CAPTURE, generation);
         onConfigurationChanged();
     }
 
     private void updateRecognitionControlText() {
         boolean internalAudio = AUDIO_INTERNAL.equals(selectedAudioSource());
-        boolean enabled = preferences.getBoolean(PREF_RECOGNITION_ENABLED, false);
+        boolean enabled = preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
         if (recognitionButton != null) {
             recognitionButton.setText(enabled ? "停止实时字幕" : "开始实时字幕");
             recognitionButton.setContentDescription(enabled
@@ -1432,7 +1452,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void synchronizeStoppedCaptureState() {
-        if (preferences.getBoolean(PREF_RECOGNITION_ENABLED, false)) {
+        if (preferences.getBoolean(PREF_CAPTURE_DESIRED, false)) {
             return;
         }
         pendingRecognitionStart = false;
@@ -1529,7 +1549,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 activateRecognitionAfterPermission();
             }
         } else if (!granted) {
-            pendingRecognitionStart = false;
+            stopRecognition();
             Toast.makeText(this, "未授予麦克风权限，实时识别未启动", Toast.LENGTH_LONG).show();
         }
         refreshPermissionState();
@@ -1558,7 +1578,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (subtitleInput == null || !Settings.canDrawOverlays(this)) {
             return;
         }
-        boolean recognitionRequested = preferences.getBoolean(PREF_RECOGNITION_ENABLED, false);
+        boolean recognitionRequested = preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
         if (!recognitionRequested && !Boolean.TRUE.equals(captionProcessRunningState())) {
             return;
         }
@@ -1604,20 +1624,31 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void setOverlayAppForeground(boolean foreground) {
-        // Persist before checking the process so a concurrently starting service sees fresh state.
-        preferences.edit().putBoolean("app_foreground", foreground).commit();
         if (!Boolean.TRUE.equals(captionProcessRunningState())) {
             return;
         }
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(SubtitleOverlayService.ACTION_SET_APP_FOREGROUND);
         intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND, foreground);
+        if (foreground) {
+            Bundle token = new Bundle();
+            token.putBinder(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN,
+                    appForegroundToken);
+            intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN_BUNDLE, token);
+        }
         startService(intent);
     }
 
     private void hideOverlay() {
+        pendingRecognitionStart = false;
+        pendingCaptureGeneration = -1L;
+        mediaProjectionResultCode = 0;
+        mediaProjectionData = null;
+        long generation = SettingsBridge.updateCaptureState(
+                this, false, RUNTIME_STOPPED, "");
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(SubtitleOverlayService.ACTION_HIDE);
+        intent.putExtra(SubtitleOverlayService.EXTRA_CAPTURE_GENERATION, generation);
         startService(intent);
     }
 
@@ -1647,6 +1678,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void sendOverlayCommand(String action) {
+        sendOverlayCommand(action, SettingsBridge.getLong(this, PREF_CAPTURE_GENERATION, 0L));
+    }
+
+    private void sendOverlayCommand(String action, long captureGeneration) {
         if (subtitleInput == null) {
             return;
         }
@@ -1686,6 +1721,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         intent.putExtra(SubtitleOverlayService.EXTRA_AUDIO_SOURCE, selectedAudioSource());
         intent.putExtra(SubtitleOverlayService.EXTRA_RECOGNITION_ENABLED,
                 isRecognitionRequested());
+        intent.putExtra(SubtitleOverlayService.EXTRA_CAPTURE_GENERATION, captureGeneration);
         intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND, appForeground);
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_MODEL_PATH,
                 asr == null || asr.entryFile == null ? "" : asr.entryFile.getAbsolutePath());
@@ -2929,7 +2965,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String audio = AUDIO_INTERNAL.equals(selectedAudioSource()) ? "内部音频" : "麦克风";
         String displayOrder = preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false)
                 ? "翻译在上，原文在下" : "原文在上，翻译在下";
-        boolean recognitionEnabled = preferences.getBoolean(PREF_RECOGNITION_ENABLED, false);
+        boolean recognitionEnabled = preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
         String recognitionRuntimeState = preferences.getString(
                 PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STOPPED);
         String recognitionRuntimeMessage = preferences.getString(

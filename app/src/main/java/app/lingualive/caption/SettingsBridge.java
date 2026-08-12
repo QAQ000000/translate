@@ -26,6 +26,41 @@ public final class SettingsBridge {
         write(context, key, extras);
     }
 
+    public static long getLong(Context context, String key, long fallback) {
+        Bundle extras = typed("long");
+        extras.putLong(SettingsProvider.EXTRA_VALUE, fallback);
+        Bundle result = context.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_GET, key, extras);
+        return result == null ? fallback : result.getLong(SettingsProvider.EXTRA_VALUE, fallback);
+    }
+
+    public static long updateCaptureState(Context context, boolean desired,
+                                          String runtimeState, String runtimeMessage) {
+        Bundle extras = new Bundle();
+        extras.putBoolean(SettingsProvider.EXTRA_DESIRED, desired);
+        extras.putString(SettingsProvider.EXTRA_RUNTIME_STATE, runtimeState);
+        extras.putString(SettingsProvider.EXTRA_RUNTIME_MESSAGE, runtimeMessage);
+        Bundle result = context.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_UPDATE_CAPTURE_STATE,
+                "capture", extras);
+        return result == null ? getLong(context, MainActivity.PREF_CAPTURE_GENERATION, 0L)
+                : result.getLong(SettingsProvider.EXTRA_GENERATION, 0L);
+    }
+
+    public static boolean publishCaptureRuntime(Context context, long generation,
+                                                boolean desired, String runtimeState,
+                                                String runtimeMessage) {
+        Bundle extras = new Bundle();
+        extras.putLong(SettingsProvider.EXTRA_GENERATION, generation);
+        extras.putBoolean(SettingsProvider.EXTRA_DESIRED, desired);
+        extras.putString(SettingsProvider.EXTRA_RUNTIME_STATE, runtimeState);
+        extras.putString(SettingsProvider.EXTRA_RUNTIME_MESSAGE, runtimeMessage);
+        Bundle result = context.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_PUBLISH_CAPTURE_RUNTIME,
+                "capture", extras);
+        return result != null && result.getBoolean(SettingsProvider.EXTRA_VALUE, false);
+    }
+
     public static int getInt(Context context, String key, int fallback) {
         Bundle extras = typed("int");
         extras.putInt(SettingsProvider.EXTRA_VALUE, fallback);
