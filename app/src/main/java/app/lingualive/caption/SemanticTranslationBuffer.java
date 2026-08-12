@@ -8,7 +8,9 @@ import java.util.List;
 final class SemanticTranslationBuffer {
     // Keep normal film/dialogue clauses in one request. Long monologues still split
     // at punctuation or whitespace so the translation model context stays bounded.
-    static final int MAXIMUM_CHUNK_CHARACTERS = 72;
+    // Keep stable requests below the device's single-thread translation knee.
+    // A 72-character request caused multi-second queueing in the on-device run.
+    static final int MAXIMUM_CHUNK_CHARACTERS = 48;
     static final int MAXIMUM_DRAFT_CHARACTERS = 48;
     private static final int MINIMUM_SPLIT_CHARACTERS = 36;
 

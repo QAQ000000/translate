@@ -9,6 +9,11 @@ import static org.junit.Assert.assertTrue;
 
 public final class SemanticTranslationBufferTest {
     @Test
+    public void stableChunkLimitMatchesDeviceTranslationBudget() {
+        assertEquals(48, SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS);
+    }
+
+    @Test
     public void stableFragmentsWaitForAnEndpoint() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
 
@@ -38,10 +43,9 @@ public final class SemanticTranslationBufferTest {
         List<String> first = buffer.offerStable(source, false);
         List<String> last = buffer.offerStable("", true);
 
-        assertEquals("123456789012345678901234567890123456789012345678901234567890123456789012",
-                first.get(0));
-        assertEquals(List.of("tail"), last);
-        assertEquals(source, first.get(0) + last.get(0));
+        assertTrue(first.stream().allMatch(fragment -> fragment.length() <= 48));
+        assertTrue(last.stream().allMatch(fragment -> fragment.length() <= 48));
+        assertEquals(source, String.join("", first) + String.join("", last));
     }
 
     @Test
