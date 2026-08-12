@@ -179,6 +179,7 @@ public final class SubtitleOverlayService extends Service {
     private int activeSubtitleColor = Color.WHITE;
     private boolean activeCustomColor;
     private boolean activeTextShadow = true;
+    private int activeForegroundCaptureType;
     private final Runnable advanceTranslationRunnable = this::advancePendingTranslation;
     private int startX;
     private int startY;
@@ -231,6 +232,7 @@ public final class SubtitleOverlayService extends Service {
             stopRecognition();
             stopTranslation();
             stopMediaProjection();
+            activeForegroundCaptureType = 0;
             publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
             startOverlayForeground();
             if (!overlayAttached) {
@@ -1752,6 +1754,7 @@ public final class SubtitleOverlayService extends Service {
 
     private void stopRecognition() {
         recognitionGeneration++;
+        activeForegroundCaptureType = 0;
         consumedRecognitionEvents.clear();
         translationRequestGeneration++;
         mainHandler.removeCallbacks(advanceTranslationRunnable);
@@ -1812,6 +1815,7 @@ public final class SubtitleOverlayService extends Service {
                 if (Build.VERSION.SDK_INT >= 34) {
                     type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
                 }
+                activeForegroundCaptureType = type;
                 startForeground(NOTIFICATION_ID, buildNotification(),
                         type);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -1819,6 +1823,7 @@ public final class SubtitleOverlayService extends Service {
                 if (Build.VERSION.SDK_INT >= 34) {
                     type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
                 }
+                activeForegroundCaptureType = type;
                 startForeground(NOTIFICATION_ID, buildNotification(),
                         type);
             } else {
@@ -1834,8 +1839,11 @@ public final class SubtitleOverlayService extends Service {
     private boolean startOverlayForeground() {
         try {
             if (Build.VERSION.SDK_INT >= 34) {
+                int type = activeForegroundCaptureType != 0
+                        ? activeForegroundCaptureType
+                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
                 startForeground(NOTIFICATION_ID, buildNotification(),
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                        type);
             } else {
                 startForeground(NOTIFICATION_ID, buildNotification());
             }
@@ -2245,7 +2253,7 @@ public final class SubtitleOverlayService extends Service {
                 this, 1, unlock,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent stop = new Intent(this, SubtitleOverlayService.class);
-        stop.setAction(ACTION_HIDE);
+        stop.setAction(ACTION_STOP_CAPTURE);
         PendingIntent stopIntent = PendingIntent.getService(
                 this, 2, stop,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
