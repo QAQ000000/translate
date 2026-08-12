@@ -15,7 +15,6 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.File;
-import java.util.Iterator;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -77,8 +76,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean inferenceInFlight = new AtomicBoolean(false);
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
-    private final ArrayBlockingQueue<RecognitionWindow> inferenceQueue =
-            new ArrayBlockingQueue<>(MAXIMUM_PENDING_WINDOWS);
+    private final PendingRecognitionWindows inferenceQueue =
+            new PendingRecognitionWindows(MAXIMUM_PENDING_WINDOWS);
     private final ArrayBlockingQueue<OnlineAudioChunk> onlineInferenceQueue =
             new ArrayBlockingQueue<>(MAXIMUM_PENDING_ONLINE_CHUNKS);
 
@@ -387,30 +386,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             listener.onStatus("正在追赶实时音频…");
             return;
         }
-        if (!finalCorrection) {
-            Iterator<RecognitionWindow> queued = inferenceQueue.iterator();
-            while (queued.hasNext()) {
-                if (!queued.next().finalCorrection) {
-                    queued.remove();
-                }
-            }
+        PendingRecognitionWindows.OfferResult result = inferenceQueue.offer(window);
+        if (result == PendingRecognitionWindows.OfferResult.OVERLOADED) {
+            listener.onError("识别速度低于实时速度，已停止采集以保护字幕顺序");
+            running.set(false);
+            releaseRecorder();
+            return;
         }
-        if (!inferenceQueue.offer(window)) {
-            if (!finalCorrection) {
-                listener.onStatus("正在追赶实时音频…");
-                return;
-            }
-            Iterator<RecognitionWindow> queued = inferenceQueue.iterator();
-            while (queued.hasNext()) {
-                if (!queued.next().finalCorrection) {
-                    queued.remove();
-                    break;
-                }
-            }
-            if (!inferenceQueue.offer(window)) {
-                inferenceQueue.poll();
-                inferenceQueue.offer(window);
-            }
+        if (result == PendingRecognitionWindows.OfferResult.REPLACED
+                || result == PendingRecognitionWindows.OfferResult.DROPPED_PARTIAL) {
             listener.onStatus("正在追赶实时音频…");
         } else {
             listener.onStatus(finalCorrection ? "正在修正字幕上下文…" : "正在识别连续语音…");
@@ -422,7 +406,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         int activeSegmentId = -1;
         while (running.get()) {
             try {
-                RecognitionWindow window = inferenceQueue.poll(200, TimeUnit.MILLISECONDS);
+                RecognitionWindow window = inferenceQueue.poll(200L);
                 if (window == null) {
                     continue;
                 }
@@ -632,6 +616,81 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             this.submittedAt = SystemClock.elapsedRealtime();
             this.finalCorrection = finalCorrection;
             this.endpoint = endpoint;
+        }
+    }
+
+    private static final class PendingRecognitionWindows {
+        enum OfferResult { ACCEPTED, REPLACED, DROPPED_PARTIAL, OVERLOADED }
+        private final int capacity;
+        private final java.util.ArrayDeque<RecognitionWindow> queue =
+                new java.util.ArrayDeque<>();
+        private final Object lock = new Object();
+
+        PendingRecognitionWindows(int capacity) {
+            this.capacity = capacity;
+        }
+
+        OfferResult offer(RecognitionWindow window) {
+            synchronized (lock) {
+                if (!window.finalCorrection) {
+                    java.util.Iterator<RecognitionWindow> iterator = queue.iterator();
+                    while (iterator.hasNext()) {
+                        if (!iterator.next().finalCorrection) {
+                            iterator.remove();
+                            queue.offerLast(window);
+                            lock.notifyAll();
+                            return OfferResult.REPLACED;
+                        }
+                    }
+                }
+                if (queue.size() < capacity) {
+                    queue.offerLast(window);
+                    lock.notifyAll();
+                    return OfferResult.ACCEPTED;
+                }
+                if (!window.finalCorrection) {
+                    return OfferResult.DROPPED_PARTIAL;
+                }
+                java.util.Iterator<RecognitionWindow> iterator = queue.iterator();
+                while (iterator.hasNext()) {
+                    if (!iterator.next().finalCorrection) {
+                        iterator.remove();
+                        queue.offerLast(window);
+                        lock.notifyAll();
+                        return OfferResult.DROPPED_PARTIAL;
+                    }
+                }
+                return OfferResult.OVERLOADED;
+            }
+        }
+
+        RecognitionWindow poll(long timeoutMs) throws InterruptedException {
+            long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+            synchronized (lock) {
+                while (queue.isEmpty()) {
+                    long remaining = deadline - SystemClock.elapsedRealtime();
+                    if (remaining <= 0L) {
+                        return null;
+                    }
+                    lock.wait(remaining);
+                }
+                RecognitionWindow result = queue.pollFirst();
+                lock.notifyAll();
+                return result;
+            }
+        }
+
+        boolean isEmpty() {
+            synchronized (lock) {
+                return queue.isEmpty();
+            }
+        }
+
+        void clear() {
+            synchronized (lock) {
+                queue.clear();
+                lock.notifyAll();
+            }
         }
     }
 
