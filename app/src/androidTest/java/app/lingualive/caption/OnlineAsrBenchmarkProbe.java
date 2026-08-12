@@ -72,6 +72,7 @@ final class OnlineAsrBenchmarkProbe {
         long firstPartialWallMs = -1L;
         int partialChanges = 0;
         int endpointCount = 0;
+        int nonEmptyEndpointCount = 0;
         String previousText = "";
         List<Long> chunkDecodeTimes = new ArrayList<>();
         JSONArray endpoints = new JSONArray();
@@ -116,6 +117,9 @@ final class OnlineAsrBenchmarkProbe {
                             SystemClock.elapsedRealtime() - processingStartedAt);
                     endpoint.put("text", update.text);
                     endpoints.put(endpoint);
+                    if (!update.text.trim().isEmpty()) {
+                        nonEmptyEndpointCount++;
+                    }
                     engine.resetStream();
                     previousText = "";
                 }
@@ -138,6 +142,8 @@ final class OnlineAsrBenchmarkProbe {
         metrics.put("first_partial_wall_ms", firstPartialWallMs);
         metrics.put("partial_changes", partialChanges);
         metrics.put("endpoints", endpointCount);
+        metrics.put("non_empty_endpoints", nonEmptyEndpointCount);
+        metrics.put("empty_endpoints", endpointCount - nonEmptyEndpointCount);
         metrics.put("chunk_decode_p50_ms", percentile(chunkDecodeTimes, 0.50));
         metrics.put("chunk_decode_p95_ms", percentile(chunkDecodeTimes, 0.95));
         metrics.put("chunk_decode_max_ms", chunkDecodeTimes.isEmpty()
@@ -165,6 +171,7 @@ final class OnlineAsrBenchmarkProbe {
                 (float) rate(totalDecodeSteps, totalDecodeMs));
         resultBundle.putLong("first_partial_audio_ms", firstPartialAudioMs);
         resultBundle.putInt("endpoints", endpointCount);
+        resultBundle.putInt("non_empty_endpoints", nonEmptyEndpointCount);
     }
 
     private static int readChunk(BufferedInputStream input, byte[] target) throws Exception {
