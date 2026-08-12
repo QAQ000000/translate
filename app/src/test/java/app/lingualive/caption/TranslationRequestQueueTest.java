@@ -88,6 +88,19 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
+    public void endpointSplitMarksOnlyTheFinalChunkAsEndpoint() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("12345678901234567890123456789012345678901234567890",
+                10L, 48, "segment:1", true);
+
+        TranslationRequestQueue.Request first = queue.poll();
+        TranslationRequestQueue.Request second = queue.poll();
+
+        assertFalse(first.endpoint);
+        assertTrue(second.endpoint);
+    }
+
+    @Test
     public void semanticModeKeepsTheFullDraftContext() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         String source = "1234567890123456789012345678901234567890tail";

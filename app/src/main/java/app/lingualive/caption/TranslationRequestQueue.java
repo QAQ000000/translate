@@ -14,16 +14,22 @@ final class TranslationRequestQueue {
     static final class Request {
         final String text;
         final boolean stable;
+        final boolean endpoint;
         final long queuedAtMs;
         final String key;
 
         Request(String text, boolean stable, long queuedAtMs) {
-            this(text, stable, queuedAtMs, "");
+            this(text, stable, true, queuedAtMs, "");
         }
 
         Request(String text, boolean stable, long queuedAtMs, String key) {
+            this(text, stable, true, queuedAtMs, key);
+        }
+
+        Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key) {
             this.text = text;
             this.stable = stable;
+            this.endpoint = endpoint;
             this.queuedAtMs = queuedAtMs;
             this.key = key == null ? "" : key;
         }
@@ -39,6 +45,11 @@ final class TranslationRequestQueue {
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters, String key) {
+        offerStable(value, nowMs, maximumCharacters, key, true);
+    }
+
+    void offerStable(String value, long nowMs, int maximumCharacters, String key,
+                     boolean endpoint) {
         String eventKey = key == null ? "" : key;
         if (!eventKey.isEmpty() && acceptedKeys.contains(eventKey)) {
             return;
@@ -46,7 +57,8 @@ final class TranslationRequestQueue {
         ArrayDeque<Request> previousRequests = eventKey.isEmpty()
                 ? null : new ArrayDeque<>(stableRequests);
         Request previousDraft = eventKey.isEmpty() ? null : latestDraft;
-        boolean accepted = offerStableInternal(value, nowMs, maximumCharacters, eventKey);
+        boolean accepted = offerStableInternal(value, nowMs, maximumCharacters, eventKey,
+                endpoint);
         if (!eventKey.isEmpty()) {
             if (accepted) {
                 acceptedKeys.add(eventKey);
@@ -59,10 +71,11 @@ final class TranslationRequestQueue {
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters) {
-        offerStableInternal(value, nowMs, maximumCharacters, "");
+        offerStableInternal(value, nowMs, maximumCharacters, "", true);
     }
 
-    private boolean offerStableInternal(String value, long nowMs, int maximumCharacters, String key) {
+    private boolean offerStableInternal(String value, long nowMs, int maximumCharacters,
+                                        String key, boolean endpoint) {
         String text = normalize(value);
         if (text.isEmpty()) {
             return false;
@@ -73,7 +86,9 @@ final class TranslationRequestQueue {
         int start = 0;
         while (start < text.length()) {
             int end = stableChunkEnd(text, start, limit);
-            accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key);
+            boolean chunkEndpoint = endpoint && end >= text.length();
+            accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key,
+                    chunkEndpoint);
             start = end;
             while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
                 start++;
@@ -82,7 +97,8 @@ final class TranslationRequestQueue {
         return accepted;
     }
 
-    private boolean offerStableChunk(String text, long nowMs, int maximumCharacters, String key) {
+    private boolean offerStableChunk(String text, long nowMs, int maximumCharacters, String key,
+                                     boolean endpoint) {
         if (text.isEmpty()) {
             return true;
         }
@@ -95,7 +111,8 @@ final class TranslationRequestQueue {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {
                 stableRequests.removeLast();
-                stableRequests.offerLast(new Request(combined, true, last.queuedAtMs,
+                stableRequests.offerLast(new Request(combined, true,
+                        last.endpoint || endpoint, last.queuedAtMs,
                         last.key.isEmpty() ? key : last.key + "," + key));
                 return true;
             }
@@ -105,7 +122,7 @@ final class TranslationRequestQueue {
             overloaded = true;
             return false;
         }
-        stableRequests.offerLast(new Request(text, true, nowMs, key));
+        stableRequests.offerLast(new Request(text, true, endpoint, nowMs, key));
         return true;
     }
 

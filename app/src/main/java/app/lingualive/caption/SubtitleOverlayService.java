@@ -178,6 +178,7 @@ public final class SubtitleOverlayService extends Service {
     private boolean translationInFlight;
     private boolean translationResultReady;
     private boolean activeTranslationStable;
+    private boolean activeTranslationEndpoint;
     private boolean semanticStableBatching;
     private boolean captureStartAllowed = true;
     private final TranslationRequestQueue translationRequests =
@@ -1565,11 +1566,12 @@ public final class SubtitleOverlayService extends Service {
                             }
                             boolean stable = activeTranslationStable;
                             boolean supersededDraft = !stable && translationRequests.hasStable();
-                            String displayedTranslation = stable
+                            String displayedTranslation = stable && activeTranslationEndpoint
                                     ? SubtitlePunctuation.atEndpoint(translation, targetLanguage)
                                     : (translation == null ? "" : translation.trim());
                             activeTranslationSource = "";
                             activeTranslationStable = false;
+                            activeTranslationEndpoint = false;
                             translationResultReady = true;
                             if (supersededDraft) {
                                 Log.d(SCHEDULE_TAG, "discard kind=draft reason=stable_pending");
@@ -1821,18 +1823,19 @@ public final class SubtitleOverlayService extends Service {
                                     || !translationController.isRunning()) {
                                 return;
                             }
-                            if (!endpoint) {
-                                return;
-                            }
                             if (!semanticStableBatching) {
+                                if (!endpoint) {
+                                    return;
+                                }
                                 queueRecognizedTranslation(completeSource, true, eventKey);
                                 return;
                             }
                             List<String> ready = semanticTranslationBuffer.offerStable(
-                                    completeSource, true);
+                                    stableDelta, endpoint);
                             for (int index = 0; index < ready.size(); index++) {
                                 queueRecognizedTranslation(ready.get(index), true,
-                                        eventKey + ":" + index);
+                                        eventKey.isEmpty() ? "" : eventKey + ":" + index,
+                                        endpoint && index == ready.size() - 1);
                             }
                         });
                     }
@@ -1883,6 +1886,7 @@ public final class SubtitleOverlayService extends Service {
         translationInFlight = false;
         translationResultReady = false;
         activeTranslationStable = false;
+        activeTranslationEndpoint = false;
         activeTranslationSource = "";
         previousFinalClause = "";
         translationRequests.clear();
@@ -1994,6 +1998,7 @@ public final class SubtitleOverlayService extends Service {
         translationInFlight = false;
         translationResultReady = false;
         activeTranslationStable = false;
+        activeTranslationEndpoint = false;
         semanticStableBatching = false;
         translationRequests.clear();
         semanticTranslationBuffer.clear();
@@ -2008,10 +2013,15 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void queueRecognizedTranslation(String text, boolean stable) {
-        queueRecognizedTranslation(text, stable, "");
+        queueRecognizedTranslation(text, stable, "", stable);
     }
 
     private void queueRecognizedTranslation(String text, boolean stable, String eventKey) {
+        queueRecognizedTranslation(text, stable, eventKey, stable);
+    }
+
+    private void queueRecognizedTranslation(String text, boolean stable, String eventKey,
+                                             boolean endpoint) {
         if (text == null || text.trim().isEmpty()) {
             return;
         }
@@ -2030,7 +2040,7 @@ public final class SubtitleOverlayService extends Service {
             translationRequests.offerStable(normalized, nowMs,
                     semanticStableBatching
                             ? SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS : 20,
-                    eventKey);
+                    eventKey, endpoint);
         } else {
             translationRequests.offerDraft(normalized, nowMs,
                     semanticStableBatching
@@ -2052,12 +2062,12 @@ public final class SubtitleOverlayService extends Service {
         }
         TranslationRequestQueue.Request next = translationRequests.poll(nowMs);
         if (next != null) {
-            beginTranslation(next.text, false, next.stable, next.queuedAtMs);
+            beginTranslation(next.text, false, next.stable, next.endpoint, next.queuedAtMs);
         }
     }
 
     private void beginTranslation(String text, boolean replaceSubtitle, boolean stable,
-                                  long queuedAtMs) {
+                                  boolean endpoint, long queuedAtMs) {
         RealtimeTranslationController controller = translationController;
         if (controller == null || !controller.isRunning() || text == null || text.trim().isEmpty()) {
             return;
@@ -2065,6 +2075,7 @@ public final class SubtitleOverlayService extends Service {
         translationInFlight = true;
         translationResultReady = false;
         activeTranslationStable = stable;
+        activeTranslationEndpoint = endpoint;
         if (replaceSubtitle) {
             setSubtitleText(text);
         }
@@ -2094,9 +2105,10 @@ public final class SubtitleOverlayService extends Service {
         translationInFlight = false;
         translationResultReady = false;
         activeTranslationStable = false;
+        activeTranslationEndpoint = false;
         activeTranslationSource = "";
         if (next != null) {
-            beginTranslation(next.text, false, next.stable, next.queuedAtMs);
+            beginTranslation(next.text, false, next.stable, next.endpoint, next.queuedAtMs);
         }
     }
 

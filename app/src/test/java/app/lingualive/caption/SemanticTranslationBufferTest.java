@@ -36,6 +36,19 @@ public final class SemanticTranslationBufferTest {
     }
 
     @Test
+    public void prefixIsConsumedBeforeEndpointOnlyFlushesTheTail() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        String prefix = "123456789012345678901234567890123456789012345678";
+
+        List<String> first = buffer.offerStable(prefix, false);
+        List<String> tail = buffer.offerStable("tail", true);
+
+        assertEquals(List.of(prefix), first);
+        assertEquals(List.of("tail"), tail);
+        assertEquals("", buffer.pendingText());
+    }
+
+    @Test
     public void continuousSpeechIsBoundedWithoutLosingText() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
         String source = "123456789012345678901234567890123456789012345678901234567890123456789012tail";
