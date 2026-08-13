@@ -12,12 +12,55 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RealtimeTranslationController implements AutoCloseable {
     private static final String TAG = "LinguaLive.Translate";
 
+    public enum FailurePhase {
+        INIT,
+        INFERENCE,
+        OUTPUT
+    }
+
+    public enum FailureKind {
+        CONFIGURATION,
+        RUNTIME_UNAVAILABLE,
+        RESOURCE_BUSY,
+        CANCELLED,
+        TRANSIENT_RUNTIME,
+        EMPTY_OUTPUT,
+        OUT_OF_MEMORY
+    }
+
+    public static final class Failure {
+        public final FailurePhase phase;
+        public final FailureKind kind;
+        public final boolean retryable;
+        public final long requestId;
+        public final String source;
+        public final String message;
+
+        Failure(FailurePhase phase, FailureKind kind, boolean retryable,
+                long requestId, String source, String message) {
+            this.phase = phase;
+            this.kind = kind;
+            this.retryable = retryable;
+            this.requestId = requestId;
+            this.source = source == null ? "" : source;
+            this.message = message == null ? "" : message;
+        }
+    }
+
     public interface Listener {
         void onStatus(String status);
 
         void onTranslation(String source, String translation);
 
+        default void onTranslation(long requestId, String source, String translation) {
+            onTranslation(source, translation);
+        }
+
         void onError(String message);
+
+        default void onFailure(Failure failure) {
+            onError(failure == null ? "未知错误" : failure.message);
+        }
     }
 
     private final File modelDirectory;
@@ -113,9 +156,16 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 }
                 listener.onStatus("翻译就绪");
                 scheduleDrain();
+            } catch (OutOfMemoryError error) {
+                if (running.get()) {
+                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
+                }
+                running.set(false);
+                closeEngine();
+                worker.shutdown();
             } catch (Exception error) {
                 if (running.get()) {
-                    listener.onError(conciseError(error));
+                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
                 }
                 running.set(false);
                 closeEngine();
@@ -136,21 +186,26 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 CpuCoreSelection.defaultMask(CpuCoreSelection.ROLE_TRANSLATION, engineName));
     }
 
-    public void submit(String source) {
-        submit(source, source);
+    public long submit(String source) {
+        return submit(source, source);
     }
 
-    public void submit(String displaySource, String prompt) {
+    public long submit(String displaySource, String prompt) {
         if (!running.get() || displaySource == null || displaySource.trim().isEmpty()
                 || prompt == null || prompt.trim().isEmpty()) {
-            return;
+            return -1L;
         }
+        long requestId;
         synchronized (requestLock) {
+            if (!running.get()) {
+                return -1L;
+            }
             latestSource = displaySource.trim();
             latestPrompt = prompt.trim();
-            latestRequestId++;
+            requestId = ++latestRequestId;
         }
         scheduleDrain();
+        return requestId;
     }
 
     public boolean supportsContext() {
@@ -226,16 +281,39 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         }
                         if (isLatest && running.get()) {
                             if (translation.isEmpty()) {
-                                listener.onError("翻译模型返回了空结果");
+                                listener.onFailure(new Failure(FailurePhase.OUTPUT,
+                                        FailureKind.EMPTY_OUTPUT, true, requestId, source,
+                                        "翻译模型返回了空结果"));
                             } else {
-                                listener.onTranslation(source, translation);
+                                listener.onTranslation(requestId, source, translation);
                                 listener.onStatus("翻译就绪");
                             }
                         }
                     }
-                } catch (Exception error) {
+                } catch (OutOfMemoryError error) {
+                    long requestId;
+                    String source;
+                    synchronized (requestLock) {
+                        requestId = latestRequestId;
+                        source = latestSource;
+                    }
                     if (running.get()) {
-                        listener.onError(conciseError(error));
+                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
+                                requestId, source));
+                    }
+                    running.set(false);
+                    closeEngine();
+                    worker.shutdown();
+                } catch (Exception error) {
+                    long requestId;
+                    String source;
+                    synchronized (requestLock) {
+                        requestId = latestRequestId;
+                        source = latestSource;
+                    }
+                    if (running.get()) {
+                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
+                                requestId, source));
                     }
                     running.set(false);
                     closeEngine();
@@ -314,7 +392,36 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 && modelFile.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".yml");
     }
 
-    private static String conciseError(Exception error) {
+    private static Failure failure(FailurePhase phase, Throwable error,
+                                   long requestId, String source) {
+        String message = conciseError(error);
+        FailureKind kind;
+        boolean retryable;
+        if (error instanceof OutOfMemoryError) {
+            kind = FailureKind.OUT_OF_MEMORY;
+            retryable = false;
+        } else if (error instanceof java.util.concurrent.CancellationException
+                || error instanceof InterruptedException
+                || message.contains("取消") || message.contains("中断")) {
+            kind = FailureKind.CANCELLED;
+            retryable = false;
+        } else if (message.contains("另一个 Qwen") || message.contains("正在使用模型")) {
+            kind = FailureKind.RESOURCE_BUSY;
+            retryable = true;
+        } else if (error instanceof IllegalArgumentException
+                || message.contains("不可用") || message.contains("不支持")
+                || message.contains("仅支持") || message.contains("缺少 ONNX 输出")) {
+            kind = phase == FailurePhase.INIT
+                    ? FailureKind.CONFIGURATION : FailureKind.RUNTIME_UNAVAILABLE;
+            retryable = false;
+        } else {
+            kind = FailureKind.TRANSIENT_RUNTIME;
+            retryable = true;
+        }
+        return new Failure(phase, kind, retryable, requestId, source, message);
+    }
+
+    private static String conciseError(Throwable error) {
         String message = error.getMessage();
         return message == null || message.trim().isEmpty()
                 ? error.getClass().getSimpleName() : message.trim();

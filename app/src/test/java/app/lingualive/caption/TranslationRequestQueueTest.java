@@ -135,7 +135,40 @@ public final class TranslationRequestQueueTest {
         queue.offerStable("first", 1L, 20, "s:1");
         TranslationRequestQueue.Request request = queue.poll();
         queue.requeueFirst(request);
+        TranslationRequestQueue.Request retried = queue.poll();
+        assertEquals("first", retried.text);
+        assertEquals(1, retried.attemptCount);
+        assertEquals("s:1", retried.key);
+        assertTrue(retried.endpoint);
+    }
+
+    @Test
+    public void duplicateFailureCallbackDoesNotDuplicateRequeuedStableRequest() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("first", 1L, 20, "s:1");
+        TranslationRequestQueue.Request request = queue.poll();
+
+        queue.requeueFirst(request);
+        queue.requeueFirst(request);
+
         assertEquals("first", queue.poll().text);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void retriedRequestDoesNotAbsorbNewStableText() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("failed", 1L, 20, "s:1");
+        TranslationRequestQueue.Request failed = queue.poll();
+        queue.requeueFirst(failed);
+        queue.offerStable("new", 2L, 20, "s:2");
+
+        TranslationRequestQueue.Request retried = queue.poll();
+        TranslationRequestQueue.Request fresh = queue.poll();
+        assertEquals("failed", retried.text);
+        assertEquals(1, retried.attemptCount);
+        assertEquals("new", fresh.text);
+        assertEquals(0, fresh.attemptCount);
     }
 
     @Test

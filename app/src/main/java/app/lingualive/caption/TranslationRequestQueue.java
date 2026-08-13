@@ -17,21 +17,28 @@ final class TranslationRequestQueue {
         final boolean endpoint;
         final long queuedAtMs;
         final String key;
+        final int attemptCount;
 
         Request(String text, boolean stable, long queuedAtMs) {
-            this(text, stable, true, queuedAtMs, "");
+            this(text, stable, true, queuedAtMs, "", 0);
         }
 
         Request(String text, boolean stable, long queuedAtMs, String key) {
-            this(text, stable, true, queuedAtMs, key);
+            this(text, stable, true, queuedAtMs, key, 0);
         }
 
         Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key) {
+            this(text, stable, endpoint, queuedAtMs, key, 0);
+        }
+
+        Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key,
+                int attemptCount) {
             this.text = text;
             this.stable = stable;
             this.endpoint = endpoint;
             this.queuedAtMs = queuedAtMs;
             this.key = key == null ? "" : key;
+            this.attemptCount = Math.max(0, attemptCount);
         }
     }
 
@@ -107,13 +114,14 @@ final class TranslationRequestQueue {
                 && (key == null || key.isEmpty())) {
             return true;
         }
-        if (last != null) {
+        if (last != null && last.attemptCount == 0) {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {
                 stableRequests.removeLast();
                 stableRequests.offerLast(new Request(combined, true,
                         last.endpoint || endpoint, last.queuedAtMs,
-                        last.key.isEmpty() ? key : last.key + "," + key));
+                        last.key.isEmpty() ? key : last.key + "," + key,
+                        Math.max(last.attemptCount, 0)));
                 return true;
             }
         }
@@ -175,7 +183,12 @@ final class TranslationRequestQueue {
         if (request == null || !request.stable || request.text.trim().isEmpty()) {
             return;
         }
-        stableRequests.offerFirst(request);
+        Request first = stableRequests.peekFirst();
+        if (first != null && sameIdentity(first, request)) {
+            return;
+        }
+        stableRequests.offerFirst(new Request(request.text, true, request.endpoint,
+                request.queuedAtMs, request.key, request.attemptCount + 1));
     }
 
     void clearDraft() {
@@ -213,6 +226,14 @@ final class TranslationRequestQueue {
             total += request.text.length();
         }
         return total;
+    }
+
+    private static boolean sameIdentity(Request first, Request second) {
+        if (!first.key.isEmpty() || !second.key.isEmpty()) {
+            return first.key.equals(second.key);
+        }
+        return first.text.equals(second.text)
+                && first.queuedAtMs == second.queuedAtMs;
     }
 
     private static String normalize(String value) {

@@ -1,0 +1,51 @@
+package app.lingualive.caption;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
+
+public final class TranslationRecoveryPolicyTest {
+    @Test
+    public void controllerBackoffIsBounded() {
+        assertEquals(1_000L, TranslationRecoveryPolicy.backoffMs(1));
+        assertEquals(2_000L, TranslationRecoveryPolicy.backoffMs(2));
+        assertEquals(4_000L, TranslationRecoveryPolicy.backoffMs(3));
+        assertEquals(8_000L, TranslationRecoveryPolicy.backoffMs(4));
+        assertEquals(30_000L, TranslationRecoveryPolicy.backoffMs(5));
+        assertEquals(30_000L, TranslationRecoveryPolicy.backoffMs(20));
+    }
+
+    @Test
+    public void onlyStableRequestsWithinBudgetAreRetried() {
+        TranslationRequestQueue.Request stable = new TranslationRequestQueue.Request(
+                "stable", true, true, 10L, "key", 0);
+        TranslationRequestQueue.Request exhausted = new TranslationRequestQueue.Request(
+                "stable", true, true, 10L, "key", 3);
+        TranslationRequestQueue.Request draft = new TranslationRequestQueue.Request(
+                "draft", false, false, 10L, "", 0);
+
+        assertTrue(TranslationRecoveryPolicy.shouldRetryRequest(stable));
+        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(exhausted));
+        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(draft));
+    }
+
+    @Test
+    public void permanentFailureAndOomOpenCircuitImmediately() {
+        RealtimeTranslationController.Failure permanent =
+                new RealtimeTranslationController.Failure(
+                        RealtimeTranslationController.FailurePhase.INIT,
+                        RealtimeTranslationController.FailureKind.CONFIGURATION,
+                        false, 0L, "", "bad model");
+        RealtimeTranslationController.Failure transientFailure =
+                new RealtimeTranslationController.Failure(
+                        RealtimeTranslationController.FailurePhase.INFERENCE,
+                        RealtimeTranslationController.FailureKind.TRANSIENT_RUNTIME,
+                        true, 1L, "source", "runtime");
+
+        assertTrue(TranslationRecoveryPolicy.shouldOpenCircuit(1, permanent));
+        assertFalse(TranslationRecoveryPolicy.shouldOpenCircuit(1, transientFailure));
+        assertTrue(TranslationRecoveryPolicy.shouldOpenCircuit(5, transientFailure));
+    }
+}

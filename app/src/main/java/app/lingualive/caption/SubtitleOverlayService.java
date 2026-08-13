@@ -180,6 +180,7 @@ public final class SubtitleOverlayService extends Service {
     private boolean activeTranslationStable;
     private boolean activeTranslationEndpoint;
     private TranslationRequestQueue.Request activeTranslationRequest;
+    private TranslationControllerConfig translationControllerConfig;
     private boolean semanticStableBatching;
     private boolean captureStartAllowed = true;
     private final TranslationRequestQueue translationRequests =
@@ -194,6 +195,10 @@ public final class SubtitleOverlayService extends Service {
     private long translationGeneration;
     private long translationRequestGeneration;
     private long activeTranslationRequestGeneration;
+    private long translationControllerEpoch;
+    private long activeTranslationControllerRequestId = -1L;
+    private int consecutiveTranslationFailures;
+    private long translationCircuitOpenUntilMs;
     private final Set<String> consumedRecognitionEvents =
             Collections.synchronizedSet(new HashSet<>());
     private int activeFontSize = 26;
@@ -203,6 +208,7 @@ public final class SubtitleOverlayService extends Service {
     private boolean activeTextShadow = true;
     private int activeForegroundCaptureType;
     private final Runnable advanceTranslationRunnable = this::advancePendingTranslation;
+    private final Runnable recoverTranslationRunnable = this::recoverTranslationController;
     private int startX;
     private int startY;
     private int startWidth;
@@ -1534,17 +1540,32 @@ public final class SubtitleOverlayService extends Service {
         stopTranslation();
         semanticStableBatching = marian;
         clearTranslationHistory();
+        translationControllerConfig = new TranslationControllerConfig(modelDirectory, modelFile,
+                engineName, targetLanguage, fixedTarget, translationCpuMask);
+        consecutiveTranslationFailures = 0;
+        translationCircuitOpenUntilMs = 0L;
         translationStatus = "加载模型";
         updateTranslationView();
+        createTranslationController();
+    }
+
+    private void createTranslationController() {
+        TranslationControllerConfig config = translationControllerConfig;
+        if (config == null || !translationEnabled) {
+            return;
+        }
         final long controllerGeneration = translationGeneration;
-        translationController = new RealtimeTranslationController(modelDirectory, modelFile,
-                engineName, targetLanguage, fixedTarget, translationCpuMask,
+        final long controllerEpoch = ++translationControllerEpoch;
+        translationController = new RealtimeTranslationController(config.modelDirectory,
+                config.modelFile, config.engineName, config.targetLanguage,
+                config.modelTargetLanguage, config.cpuMask,
                 new RealtimeTranslationController.Listener() {
                     @Override
                     public void onStatus(String status) {
                         mainHandler.post(() -> {
                             if (!TranslationResultGate.isCurrentGeneration(
-                                    controllerGeneration, translationGeneration)) {
+                                    controllerGeneration, translationGeneration)
+                                    || controllerEpoch != translationControllerEpoch) {
                                 return;
                             }
                             translationStatus = conciseTranslationStatus(status);
@@ -1552,14 +1573,26 @@ public final class SubtitleOverlayService extends Service {
                                 updateTranslationView();
                                 updateLayout();
                             }
+                            if ("翻译就绪".equals(status) && !translationInFlight
+                                    && translationRequests.hasPending()) {
+                                schedulePendingTranslationAdvance(0L);
+                            }
                         });
                     }
 
                     @Override
                     public void onTranslation(String source, String translation) {
+                        // Kept for compatibility with instrumentation listeners. Runtime callbacks
+                        // use the request-aware overload below.
+                    }
+
+                    @Override
+                    public void onTranslation(long requestId, String source, String translation) {
                         mainHandler.post(() -> {
                             if (!TranslationResultGate.matches(controllerGeneration,
-                                    translationGeneration, activeTranslationSource, source)) {
+                                    translationGeneration, activeTranslationSource, source)
+                                    || controllerEpoch != translationControllerEpoch
+                                    || requestId != activeTranslationControllerRequestId) {
                                 return;
                             }
                             if (activeTranslationRequestGeneration != translationRequestGeneration) {
@@ -1592,6 +1625,9 @@ public final class SubtitleOverlayService extends Service {
                                         SubtitleOverlayService.this::translationFitsPage);
                             }
                             translationStatus = "翻译就绪";
+                            consecutiveTranslationFailures = 0;
+                            translationCircuitOpenUntilMs = 0L;
+                            activeTranslationControllerRequestId = -1L;
                             updateTranslationView();
                             updateLayout();
                             long delayMs = supersededDraft || translationRequests.hasStable()
@@ -1604,30 +1640,111 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onError(String message) {
-                        mainHandler.post(() -> {
-                            if (!TranslationResultGate.isCurrentGeneration(
-                                    controllerGeneration, translationGeneration)) {
-                                return;
-                            }
-                            translationStatus = "不可用：" + conciseTranslationError(message);
-                            if (activeTranslationRequest != null
-                                    && activeTranslationRequest.stable) {
-                                translationRequests.requeueFirst(activeTranslationRequest);
-                            }
-                            translationInFlight = false;
-                            translationResultReady = false;
-                            translationRequests.clearDraft();
-                            draftTranslationGate.reset();
-                            activeTranslationSource = "";
-                            activeTranslationStable = false;
-                            activeTranslationEndpoint = false;
-                            activeTranslationRequest = null;
-                            updateTranslationView();
-                            updateLayout();
-                        });
+                        onFailure(new RealtimeTranslationController.Failure(
+                                RealtimeTranslationController.FailurePhase.INFERENCE,
+                                RealtimeTranslationController.FailureKind.TRANSIENT_RUNTIME,
+                                true, activeTranslationControllerRequestId,
+                                activeTranslationSource, message));
+                    }
+
+                    @Override
+                    public void onFailure(RealtimeTranslationController.Failure failure) {
+                        mainHandler.post(() -> handleTranslationFailure(controllerGeneration,
+                                controllerEpoch, failure));
                     }
                 });
         translationController.start();
+    }
+
+    private void handleTranslationFailure(long controllerGeneration, long controllerEpoch,
+                                          RealtimeTranslationController.Failure failure) {
+        if (!TranslationResultGate.isCurrentGeneration(
+                controllerGeneration, translationGeneration)
+                || controllerEpoch != translationControllerEpoch || failure == null) {
+            return;
+        }
+        TranslationRequestQueue.Request failedRequest = activeTranslationRequest;
+        if (failure.requestId > 0L && activeTranslationControllerRequestId > 0L
+                && failure.requestId != activeTranslationControllerRequestId) {
+            return;
+        }
+        if (TranslationRecoveryPolicy.shouldRetryRequest(failedRequest)) {
+            translationRequests.requeueFirst(failedRequest);
+            Log.w(SCHEDULE_TAG, "requeue kind=stable attempt="
+                    + (failedRequest.attemptCount + 1)
+                    + " reason=" + failure.kind.name());
+        } else if (failedRequest != null && failedRequest.stable) {
+            Log.e(SCHEDULE_TAG, "drop kind=stable reason=retry_exhausted key="
+                    + failedRequest.key);
+        }
+        clearActiveTranslationAttempt();
+        translationRequests.clearDraft();
+        draftTranslationGate.reset();
+        disposeTranslationControllerForRecovery();
+        consecutiveTranslationFailures++;
+        boolean circuitOpen = TranslationRecoveryPolicy.shouldOpenCircuit(
+                consecutiveTranslationFailures, failure);
+        translationStatus = (circuitOpen ? "翻译已暂停：" : "翻译恢复中：")
+                + conciseTranslationError(failure.message);
+        if (circuitOpen) {
+            translationCircuitOpenUntilMs = failure.retryable
+                    ? SystemClock.elapsedRealtime() + TranslationRecoveryPolicy.CIRCUIT_OPEN_MS
+                    : Long.MAX_VALUE;
+            if (failure.retryable) {
+                scheduleTranslationRecovery(TranslationRecoveryPolicy.CIRCUIT_OPEN_MS);
+            }
+        } else {
+            scheduleTranslationRecovery(
+                    TranslationRecoveryPolicy.backoffMs(consecutiveTranslationFailures));
+        }
+        updateTranslationView();
+        updateLayout();
+    }
+
+    private void clearActiveTranslationAttempt() {
+        translationInFlight = false;
+        translationResultReady = false;
+        activeTranslationStable = false;
+        activeTranslationEndpoint = false;
+        activeTranslationRequest = null;
+        activeTranslationSource = "";
+        activeTranslationControllerRequestId = -1L;
+    }
+
+    private void disposeTranslationControllerForRecovery() {
+        mainHandler.removeCallbacks(advanceTranslationRunnable);
+        RealtimeTranslationController controller = translationController;
+        translationController = null;
+        translationControllerEpoch++;
+        if (controller != null) {
+            controller.close();
+        }
+    }
+
+    private void scheduleTranslationRecovery(long delayMs) {
+        mainHandler.removeCallbacks(recoverTranslationRunnable);
+        mainHandler.postDelayed(recoverTranslationRunnable, Math.max(0L, delayMs));
+    }
+
+    private void recoverTranslationController() {
+        if (!translationEnabled || translationControllerConfig == null
+                || recognitionController == null || !recognitionController.isRunning()) {
+            return;
+        }
+        long nowMs = SystemClock.elapsedRealtime();
+        if (translationCircuitOpenUntilMs == Long.MAX_VALUE) {
+            return;
+        }
+        if (translationCircuitOpenUntilMs > nowMs) {
+            scheduleTranslationRecovery(translationCircuitOpenUntilMs - nowMs);
+            return;
+        }
+        translationCircuitOpenUntilMs = 0L;
+        translationStatus = "重新加载翻译模型";
+        Log.w(SCHEDULE_TAG, "recover controller failures="
+                + consecutiveTranslationFailures);
+        updateTranslationView();
+        createTranslationController();
     }
 
     private void configureRecognition(Intent intent) {
@@ -1778,12 +1895,14 @@ public final class SubtitleOverlayService extends Service {
                                 return;
                             }
                             setSubtitleText(text);
-                            if (!translationEnabled || translationController == null
-                                    || !translationController.isRunning()) {
-                                clearTranslationHistory();
-                                if (translationEnabled) {
-                                    updateTranslationView();
+                            if (!translationEnabled || translationControllerConfig == null) {
+                                if (!translationEnabled) {
+                                    clearTranslationHistory();
                                 }
+                            } else if (translationController == null
+                                    || !translationController.isRunning()) {
+                                // Stable text continues to accumulate during controller recovery;
+                                // replaceable drafts are intentionally paused.
                             } else if (!translationController.supportsContext()) {
                                 String requestText = semanticStableBatching
                                         ? semanticTranslationBuffer.composeDraft(
@@ -1827,8 +1946,7 @@ public final class SubtitleOverlayService extends Service {
                                 stableSourceBuffer.append(stableDelta);
                                 completeSource = "";
                             }
-                            if (!translationEnabled || translationController == null
-                                    || !translationController.isRunning()) {
+                            if (!translationEnabled || translationControllerConfig == null) {
                                 return;
                             }
                             if (!semanticStableBatching) {
@@ -2006,12 +2124,13 @@ public final class SubtitleOverlayService extends Service {
     private void stopTranslation() {
         translationGeneration++;
         mainHandler.removeCallbacks(advanceTranslationRunnable);
-        translationInFlight = false;
-        translationResultReady = false;
-        activeTranslationStable = false;
-        activeTranslationEndpoint = false;
-        activeTranslationRequest = null;
+        mainHandler.removeCallbacks(recoverTranslationRunnable);
+        clearActiveTranslationAttempt();
         semanticStableBatching = false;
+        translationControllerConfig = null;
+        translationControllerEpoch++;
+        consecutiveTranslationFailures = 0;
+        translationCircuitOpenUntilMs = 0L;
         translationRequests.clear();
         semanticTranslationBuffer.clear();
         stableSourceBuffer.clear();
@@ -2071,6 +2190,10 @@ public final class SubtitleOverlayService extends Service {
             }
             return;
         }
+        if (translationController == null || !translationController.isRunning()) {
+            translationRequests.clearDraft();
+            return;
+        }
         TranslationRequestQueue.Request next = translationRequests.poll(nowMs);
         if (next != null) {
             activeTranslationRequest = next;
@@ -2082,6 +2205,7 @@ public final class SubtitleOverlayService extends Service {
                                   boolean endpoint, long queuedAtMs) {
         RealtimeTranslationController controller = translationController;
         if (controller == null || !controller.isRunning() || text == null || text.trim().isEmpty()) {
+            handleRejectedTranslationSubmission();
             return;
         }
         translationInFlight = true;
@@ -2102,15 +2226,32 @@ public final class SubtitleOverlayService extends Service {
                 + " chars=" + current.length());
         String request = !stable || !controller.supportsContext() || previousFinalClause.isEmpty()
                 ? current : "Previous context: " + previousFinalClause + "\nCurrent subtitle: " + current;
-        controller.submit(current, request);
+        long controllerRequestId = controller.submit(current, request);
+        if (controllerRequestId <= 0L) {
+            handleRejectedTranslationSubmission();
+            return;
+        }
+        activeTranslationControllerRequestId = controllerRequestId;
+    }
+
+    private void handleRejectedTranslationSubmission() {
+        if (activeTranslationRequest != null && activeTranslationRequest.stable) {
+            translationRequests.requeueFirst(activeTranslationRequest);
+        }
+        clearActiveTranslationAttempt();
+        translationRequests.clearDraft();
+        disposeTranslationControllerForRecovery();
+        consecutiveTranslationFailures++;
+        translationStatus = "翻译恢复中：控制器未接收请求";
+        scheduleTranslationRecovery(TranslationRecoveryPolicy.backoffMs(
+                consecutiveTranslationFailures));
+        updateTranslationView();
     }
 
     private void advancePendingTranslation() {
         if (!translationEnabled || translationController == null
                 || !translationController.isRunning()) {
-            translationInFlight = false;
-            translationResultReady = false;
-            translationRequests.clear();
+            clearActiveTranslationAttempt();
             return;
         }
         TranslationRequestQueue.Request next = translationRequests.poll(
@@ -2141,6 +2282,26 @@ public final class SubtitleOverlayService extends Service {
             return text;
         }
         return text.substring(text.length() - 96);
+    }
+
+    private static final class TranslationControllerConfig {
+        final File modelDirectory;
+        final File modelFile;
+        final String engineName;
+        final String targetLanguage;
+        final String modelTargetLanguage;
+        final long cpuMask;
+
+        TranslationControllerConfig(File modelDirectory, File modelFile, String engineName,
+                                    String targetLanguage, String modelTargetLanguage,
+                                    long cpuMask) {
+            this.modelDirectory = modelDirectory;
+            this.modelFile = modelFile;
+            this.engineName = engineName;
+            this.targetLanguage = targetLanguage;
+            this.modelTargetLanguage = modelTargetLanguage;
+            this.cpuMask = cpuMask;
+        }
     }
 
     private void clearTranslationHistory() {
