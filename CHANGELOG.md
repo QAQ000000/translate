@@ -11,7 +11,6 @@
 - 增加 SenseVoice、多语言 Streaming Zipformer、ReazonSpeech 日语 Zipformer、OPUS-MT、Bergamot 和 HY-MT1.5 模型配置。
 - 识别模型和翻译模型可以分别选择 CPU 核心。
 - 设置页增加实时诊断日志，可分别导出总链路、ASR 和翻译日志。
-- 增加可选远程音频 ASR/翻译服务的协议、JSON Schema、错误码和断线状态机文档；APK 尚未接入该音频扩展。
 - 增加用户配置的 Anthropic Messages 兼容远程翻译，可填写 HTTPS API 地址、模型名和 API Key，并通过 SSE 流式显示译文。
 
 ### 改进
@@ -39,4 +38,3 @@
 - SenseVoice 通过滑窗提供低延迟 partial，不是状态化在线 ASR。
 - Streaming Zipformer 和 ReazonSpeech Zipformer 在不同内容上的准确率差异较大，仍需按语言和片源选择。
 - HY-MT1.5 质量高于轻量传统模型，但体积和延迟也明显更高。
-- WebSocket 远程音频扩展目前只有协议文档，尚未接入 Android 客户端或服务端；这不影响已经可用的远程文字翻译。

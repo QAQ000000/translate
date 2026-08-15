@@ -80,15 +80,8 @@ git diff --stat
 - stable 请求优先且可重试，draft 可替换；旧代次和旧请求的结果不得覆盖新字幕。
 - 纯标点请求不会送入翻译模型。
 
-### 两种远程能力
-
-| 能力 | 状态 | 传输内容 | 协议 |
-| --- | --- | --- | --- |
-| 远程文字翻译 | 已接入 APK | ASR 文字和上下文 | HTTPS Anthropic Messages + SSE |
-| 远程音频字幕服务 | 设计草案 | 实时 PCM、原文和译文事件 | `docs/remote-extension/` WebSocket v1 |
-
-两者不得共用状态描述。除非明确实施远程音频模式，否则不要修改
-`docs/remote-extension` Schema 来适配当前文字翻译。
+项目边界固定为设备端 ASR 加本地或远程文字翻译。当前不规划远程音频识别、
+WebSocket 字幕协议或自托管服务端。
 
 ## 4. 核心模块
 
@@ -173,9 +166,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
   ASR 准确率、endpoint 延迟和翻译首字延迟，不以单次主观观察替代对比。
 - 补做用户主动停止时的尾句冲刷验证。历史优化文档中的 graceful stop 仍不能视为已验收。
 
-### P2：可选扩展
+### P2：避免过度设计
 
-- 只有确定实施服务端 ASR 后，才开始 `docs/remote-extension/` 的 WebSocket 客户端和服务端。
 - 不引入额外断句模型、通用 LLM 断句或复杂动态调度，除非现有日志证明规则链路已经成为
   主要瓶颈。
 
@@ -187,7 +179,6 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 - `realtime-chain-optimization-plan.md`：历史实施方案，部分决策已经被后续实测替代。
 - `project-review-2026-08-12.md`：历史审查与修复记录，不能直接当作未解决问题清单。
 - `material3-ui-redesign.md`：UI 设计依据和阶段记录。
-- `remote-extension/`：尚未实现的远程音频服务协议草案。
 
 开始新任务时，如果文档与代码冲突，以当前代码、测试和设备日志为证据，并在同一任务中
 修正文档。

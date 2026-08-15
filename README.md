@@ -87,7 +87,7 @@ SenseVoice 当前只有与运行时文件结构匹配的魔搭包，因此不提
 
 远程模式仍在设备端完成音频捕获和 ASR，只把待翻译文字及必要上下文发送到用户配置的接口。客户端使用 Anthropic Messages 请求格式和 SSE 增量响应，译文可在服务端生成完成前逐步显示。API Key 当前保存在应用私有 `SharedPreferences` 中，不会写入诊断日志，但尚未使用硬件密钥库加密；不要在共享设备上保存生产密钥。
 
-这项功能与 [`docs/remote-extension/`](docs/remote-extension/README.md) 中规划的远程音频识别服务不同：前者已经接入 APK 且只传文字，后者仍是 WebSocket 音频协议草案。
+项目只支持设备端 ASR，不规划上传音频的远程识别或自托管服务端。
 
 ## 实时诊断日志
 
@@ -127,13 +127,6 @@ Download/LinguaLive/logs/
 ```
 
 默认构建不启用该指令集要求，以兼容不支持 dot-product 的 ARM64 设备。
-
-## 可选远程音频扩展
-
-后续可选的远程 ASR 与翻译服务会把实时音频发送到自托管服务端，采用独立的
-WebSocket 协议。协议草案、JSON Schema、错误码和 Android 断线状态机见
-[`docs/remote-extension/`](docs/remote-extension/README.md)。该音频扩展尚未接入 APK，
-也不是当前本地模式或远程文字翻译模式的运行依赖。
 
 ## 继续开发
 
