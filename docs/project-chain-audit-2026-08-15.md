@@ -6,17 +6,22 @@
 
 范围：音频采集、VAD、流式/滑窗 ASR、稳定化与断句、翻译调度、本地/远程翻译、悬浮窗、模型下载、多语言和测试体系。
 
+方法：主线程逐项复核，并由 ASR 状态机、翻译调度、模型/下载/多语言、悬浮窗/UI 四个只读专项审查
+交叉验证；结论区分确定性缺陷、条件风险和需要 Perfetto/真机证明的性能判断。
+
 ## 1. 总结
 
 当前项目已经具备可用产品的主体，不需要重写。模型发现、ASR/翻译目录隔离、下载校验、
-远程 SSE 完整性、Marian 截断检测、字幕草稿/正式结果区分和真机诊断都已经形成明确边界。
+远程 SSE 完成事件校验、Marian 截断检测、字幕草稿/正式结果区分和真机诊断都已经形成明确边界。
 
-剩余问题主要不在模型 token 速度，而在四个工程边界：
+剩余问题主要不在模型 token 速度，而在六个工程边界：
 
-1. 停止、异常和模型切换时，采集线程、推理线程和主线程之间没有完整的 drain/abort 协议。
+1. 停止、异常、模型切换和窗口可见性变化时，各进程与线程之间没有完整的 drain/abort/ownership 协议。
 2. endpoint 与 stable 翻译被声明为“不可丢”，但现有队列要么过早停止整条链路，要么实际无限增长。
-3. catalog 和 HY-MT 声明了几十种语言，UI 和远程 prompt 却只允许少数固定语言。
-4. 高频 partial 每次都投递主线程并触发测量/布局，尚未做到 latest-only；风险明确，但实际掉帧仍需 Perfetto 证明。
+3. stable 只能优先于尚未执行的 draft，不能抢占已经在途的 draft；远程请求最坏会挡住完整句 30 秒。
+4. 远程提示、SSE 终止原因和本地 Qwen 终止原因没有形成统一的“完整输出才能提交”契约。
+5. catalog、manifest 和导入入口之间仍有断层：单文件导入提示成功却不可发现，部分辅助文件也未校验。
+6. catalog 和 HY-MT 声明了几十种语言，UI 和远程 prompt 却只允许少数固定语言；高频 partial 也尚未做到 latest-only。
 
 建议先修正确性和有界性，再扩语言，最后才做类拆分和 APK 模块化。不要继续优先优化翻译 token/s；
 NHK 真机数据已经表明本地翻译通常低于 0.5 秒，首译延迟主要来自 ASR 上下文窗和 endpoint。
@@ -175,6 +180,61 @@ tokenizer 和配置可能直到模型加载或翻译时才暴露，并且 `isVer
 可信 `Content-Length/Content-Range total` 一致。外部自定义 catalog 可以允许省略哈希，但 UI 应标记
 “未校验来源”，不能把它显示成已验证推荐模型。
 
+### P1-8 在途 draft 会阻塞已经到达的 stable
+
+`TranslationRequestQueue` 的 stable 优先级只对尚未执行的请求生效。draft 一旦进入
+`RealtimeTranslationController`，新 stable 只会入队；`translationInFlight` 令服务直接返回，必须等
+draft 成功、失败或远程 30 秒总 deadline。等待期间，旧 draft 的 SSE partial 仍可覆盖悬浮字幕，因为
+`applyRemoteTranslationPartial()` 不检查 stable 是否已经到达。
+
+影响：ASR 已经给出完整句，用户仍可能看到旧半句译文。网络抖动时，stable 的端到端延迟会从正常的
+数百毫秒变为几十秒；这会直接破坏影视字幕最重要的“句尾快速落定”。
+
+建议：stable 到达且 active 为 draft 时，将 draft 标记为 superseded 并立即清掉其 UI partial。远程引擎
+增加 request-scoped cancel，取消 superseded draft 后直接推进 stable，不能计入失败次数或熔断。若暂时
+不实现请求级取消，先关闭远程 draft 比继续阻塞 stable 更可控。
+
+### P1-9 远程翻译没有完整的输入与输出契约
+
+服务为 stable 构造 `Previous context: ...\nCurrent subtitle: ...`，但远程 system prompt 只说“翻译输入”，
+没有声明上一句仅供消歧、只能输出 `Current subtitle`。具体是否重复翻译依赖模型，但提示契约本身存在
+歧义。另一方面，SSE 解析器只把 `message_stop` 或 `[DONE]` 当作成功终点，完全忽略
+`message_delta.stop_reason`；服务端以 `max_tokens` 结束时，半截结果仍会正式提交。
+
+建议：远程 prompt 明确 context/current 语义并只允许输出 current；解析 `stop_reason`，将
+`max_tokens` 映射为 `OUTPUT_TRUNCATED`，不得提交 stable，也不得原样重试。增加合理的输出字符数和
+输入输出比上限，防止模型跑题后把长文本推入字幕历史。
+
+### P1-10 单文件导入入口会报告无法兑现的成功
+
+“导入模型文件”只把 GGUF/ONNX 复制到 ASR 或翻译根目录并提示“已导入”；`ModelRepository` 却只扫描
+带 `manifest.json` 的子目录，因此该文件永远不会出现在模型列表。角色还依赖 URI 名称启发式判断，
+规则不包含 HY-MT，常见 HY GGUF 会被复制到 ASR 目录。
+
+建议：当前无法从单个 ONNX 可靠推断引擎、角色、语言和辅助文件，最小且诚实的修复是移除单文件入口，
+只保留“导入含 manifest 的模型目录”。如果保留单文件导入，则必须要求用户选择角色、引擎和语言，
+验证辅助文件后在独立子目录生成 manifest；不能继续出现“成功但不可发现”。
+
+### P1-11 首次启动存在悬浮窗永久不可见的前后台竞态
+
+Activity 只有枚举到 `:caption` 进程时，才发送 `ACTION_SET_APP_FOREGROUND`。首次启动全量 Intent 携带
+`appForeground=true`，却不携带用于死亡监听的 Binder token；如果用户立即切到视频，而 `onPause()`
+枚举进程时字幕进程尚不可见，`foreground=false` 也会被跳过。Service 随后把根 View 设为
+`INVISIBLE`，识别继续运行但字幕不会出现。主进程异常退出时也没有 token death recipient 恢复可见性。
+
+建议：所有 SHOW/START 全量命令在前台状态下都携带并注册 Binder token；一旦用户已经请求启动字幕，
+`onPause()` 的 `foreground=false` 不再依赖进程枚举。进程枚举最多用于显示诊断，不能作为状态命令的
+可靠投递判据。
+
+### P1-12 WindowManager 失败后运行状态与可见状态分裂
+
+`addView()` 失败只调用 `stopSelf()`，没有发布 runtime error；`updateViewLayout()` 失败只移除窗口，ASR、
+翻译和前台通知仍继续。撤销悬浮权限、显示配置切换或 OEM WindowManager 异常后，用户会看到“字幕仍在
+运行”，但模型持续占用资源且没有任何字幕。
+
+建议：两种失败都记录明确诊断并发布 `RUNTIME_ERROR`；窗口不可恢复时停止识别和翻译。仅在权限仍有效的
+瞬时异常下允许一次受控重新附加，避免无限重试状态机。
+
 ### P2-1 原文裁剪可能拆开 UTF-16 surrogate pair
 
 `renderSubtitleText()` 使用任意 UTF-16 下标截取尾部。截点落在 emoji 或扩展汉字代理对中间时，
@@ -203,6 +263,49 @@ tokenizer 和配置可能直到模型加载或翻译时才暴露，并且 `isVer
 APK 动态 feature 或按 runtime 拆包可以节省初装体积，但会显著提高安装、兼容和测试复杂度。当前四套
 runtime 都有真实功能，不建议在核心稳定前模块化。
 
+### P2-4 本地 Qwen 和标点输出仍可静默丢失 stable
+
+Qwen native 生成循环耗尽 24-64 token 时直接返回现有字符串，Java `Result` 不暴露
+`eosReached/capHit`，因此半截译文会被当作成功；当前短日中字幕命中概率不高，但自定义 GGUF、长句和
+扩展目标语言会放大风险。另一个确定性分支是模型返回纯标点、符号或 emoji 时，Controller 先判成功，
+Service 再静默丢弃；如果请求是 stable，该句不会重试，也没有错误状态。
+
+建议：让 Qwen native 返回终止原因，复用 Marian 的 `OUTPUT_TRUNCATED` 路径；stable 的
+punctuation-only 输出映射为 `EMPTY_OUTPUT/INVALID_OUTPUT` 并走有界恢复，draft 才可静默丢弃。
+
+### P2-5 远程关闭与发送之间存在窄竞态
+
+`RemoteTranslationEngine` 在注册 `activeConnection` 后检查一次 `closed`，但检查通过到
+`getOutputStream()`/写请求体之间没有同步屏障。用户关闭翻译或切换模型恰好发生在窗口内时，旧请求仍
+可能发送并产生计费，虽然 generation gate 会阻止结果上屏。
+
+建议：用同一锁原子化 active request 注册和 close，至少在打开输出流与写入前再次检查关闭态。请求级
+取消实现后应复用同一生命周期协议，而不是再增加一套布尔状态。
+
+### P2-6 manifest 的资源边界和运行时依赖不一致
+
+- `ModelRepository` 在主线程扫描并无限制读完整 manifest；大量或超大自定义 manifest 可造成卡顿或 OOM。
+- “已就绪”只检查 manifest 自己列出的文件，不能验证引擎实际要求的依赖。SenseVoice 运行时强制读取
+  `am.mvn` 和 `tokens.json`，README 示例却只列模型和 `tokens.json`。
+- BCP-47 兼容逻辑按 base language 比较，目标 `zh-TW/zh-Hant` 会被当作 `zh-CN` 兼容。
+
+建议：manifest 限制为 1-2 MiB，并限制单次扫描数量；为当前支持的 engine/format 定义轻量必需文件
+集合；源语言可受控回退到 base language，但双方都带 script/region 的目标语言必须精确匹配。无需引入
+数据库、后台索引器或完整 Locale 框架。
+
+### P2-7 悬浮窗的配置变化、无障碍和取消手势仍不完整
+
+- `onConfigurationChanged()` 会重算边界和行数，却没有重新应用已有 View 的 sp/dp 像素值；运行中修改
+  系统字体或显示大小后，文字、padding 和触控尺寸仍沿用旧密度。
+- 收起状态的整个根 View 可点击展开菜单，但没有动态 `contentDescription/stateDescription`，TalkBack
+  无法知道它是“展开字幕设置”还是“收起字幕设置”。
+- resize 的 `ACTION_CANCEL` 已经改变内存中的尺寸，却既不持久化也不回滚；服务重启后会跳回旧尺寸。
+- 原文尾部裁剪除了可能拆 surrogate pair，还用字符数估算布局，会过早丢掉本来能放下的窄拉丁字符。
+
+建议：配置变化时重新应用 appearance/尺寸 token；为根 View 提供动态无障碍名称和展开状态；取消缩放
+时明确回滚到起始 bounds 或持久化当前有效 bounds；尾部选择使用 code-point-safe helper 加实际
+`StaticLayout` 行数。固定后的点击穿透、Android 12+ alpha、上下切换和边角方向静态路径未发现新错误。
+
 ## 5. 测试与可维护性
 
 当前 JVM 套件有 173 项、28 个 suite，零失败；debug lint 构建成功并报告 47 个 warning、零 error；
@@ -215,9 +318,16 @@ release 构建成功。覆盖较好的部分是纯 Java buffer、标点、模型
 - 说话中停止时尾句 drain；
 - AudioRecord 异常与 native 推理同时发生时 cancel/close 次数；
 - 租约超时；
+- 首次启动后立即切应用，以及主进程被杀后悬浮窗恢复可见；
+- `addView/updateViewLayout` 异常后 runtime 与模型生命周期一致；
 - 永久翻译错误运行 60 秒后队列保持有界；
+- draft 在途时到达 stable，stable 能抢占且旧 partial 不再上屏；
+- 远程上下文只翻译 current，`stop_reason=max_tokens` 不提交结果；
+- 单文件导入要么可发现且角色正确，要么 UI 明确拒绝；
 - stable/final 先于 delayed partial 时不会被旧文本覆盖；
-- overlay resize 每个 MOVE 的 WMS/reflow 次数。
+- 每类引擎缺一个必需辅助文件时 `ready=false`，超大 manifest 被拒绝；
+- overlay resize 每个 MOVE 的 WMS/reflow 次数、`ACTION_CANCEL` 和配置变化后的尺寸；
+- TalkBack/Accessibility Scanner 能读出悬浮窗展开状态。
 
 建议只为这些边界增加三个小型注入点：`RecognitionEngineFactory`、`AudioSourceFactory`、
 `MonotonicClock/Scheduler`。这不是通用架构重写，而是让确定性并发场景可测试。
@@ -230,18 +340,22 @@ Clean Architecture 或 Compose 会扩大回归面。先把 controller 生命周�
 
 | 阶段 | 内容 | 预计成本 | 主要收益 | 风险 |
 | --- | --- | ---: | --- | --- |
-| A | graceful stop、异常幂等 cleanup、LinkageError、租约 deadline | 3-5 天 | 消除尾句丢失和模型切换卡死 | 中高，需真机停止点测试 |
-| B | endpoint FIFO 双限、stable 队列硬上限、永久错误停产、LRU/水位、下载完整性 | 2-4 天 | 长视频和慢模型下保持有界，避免损坏模型被安装 | 中 |
-| C | ASR/远程 partial latest-only、resize reflow 收敛、Unicode tail | 2-3 天 | 不回放过期字幕，降低主线程工作量 | 中低，需 Perfetto |
-| D | manifest 驱动语言选项、远程自定义 BCP-47 | 2-3 天 | 真正兑现动态模型和多语言能力 | 中，需兼容旧设置 |
-| E | 类拆分、资源字符串整理、可选 native runtime 模块化 | 视范围 | 可维护性、国际化、安装体积 | 低优先级且易过度设计 |
+| A | graceful stop、异常幂等 cleanup、LinkageError、租约、前后台 token、WMS 失败 | 4-6 天 | 消除尾句丢失、卡死和隐形运行 | 中高，需真机生命周期测试 |
+| B | stable 抢占 draft、SSE 截断、endpoint/stable 硬上限、永久错误停产 | 3-5 天 | 完整句及时落定，长视频下保持有界 | 中高，需调度集成测试 |
+| C | 下载完整性、单文件导入、manifest 边界与必需文件 | 2-3 天 | 消除假成功和损坏模型安装 | 中低 |
+| D | ASR/远程 partial latest-only、resize reflow 收敛、Unicode tail | 2-3 天 | 不回放过期字幕，降低主线程工作量 | 中低，需 Perfetto |
+| E | manifest 驱动语言选项、远程自定义 BCP-47 | 2-3 天 | 真正兑现动态模型和多语言能力 | 中，需兼容旧设置 |
+| F | 类拆分、资源字符串整理、可选 native runtime 模块化 | 视范围 | 可维护性、国际化、安装体积 | 低优先级且易过度设计 |
 
 ## 7. 下一步验收顺序
 
-1. 先实现 A，并用固定音频在 0.3/1/3/7.9 秒停止，证明 STOP endpoint、原文尾句和清理协议。
-2. 再实现 B，用可控慢 engine 和无效远程配置跑 60 秒，证明 endpoint 顺序和所有集合/队列有界。
-3. 实现 C 后做 before/after Perfetto；没有 trace 时只声称顺序正确，不声称已改善掉帧。
-4. 最后实现 D，用 catalog 中至少 `fr/ru/ar/th/vi` 验证选择、兼容检查和远程 prompt。
+1. 先实现 A，并用固定音频在 0.3/1/3/7.9 秒停止，证明 STOP endpoint、原文尾句和清理协议；同时
+   覆盖首次启动立即切应用、主进程被杀、撤销悬浮权限和 WMS 异常。
+2. 再实现 B，用阻塞 remote draft、`max_tokens` SSE、可控慢 engine 和无效远程配置，证明 stable
+   可抢占、截断不提交、endpoint 顺序和所有集合/队列有界。
+3. 实现 C 后，从下载、导入、发现到 engine open 做每种格式的端到端测试；“导入成功”必须等价于可发现。
+4. 实现 D 后做 before/after Perfetto；没有 trace 时只声称顺序正确，不声称已改善掉帧。
+5. 最后实现 E，用 catalog 中至少 `fr/ru/ar/th/vi` 验证选择、兼容检查和远程 prompt。
 
 不建议下一步继续换模型、调整 token 数、增加 LLM 断句器、磁盘翻译队列或服务端音频协议。现有证据显示，
 这些都不是当前最高收益点。
