@@ -42,6 +42,16 @@ public final class ModelDownloadSourceTest {
     }
 
     @Test
+    public void automaticModeUsesHuggingFaceWhenModelScopeIsUnavailable() {
+        ModelDownloadSource.Selection selection = ModelDownloadSource.select(
+                ModelDownloadSource.AUTO, "", HUGGING_FACE_URL);
+
+        assertEquals(HUGGING_FACE_URL, selection.primaryUrl);
+        assertEquals("", selection.fallbackUrl);
+        assertTrue(selection.isAvailable());
+    }
+
+    @Test
     public void unknownPreferenceReturnsToAutomaticMode() {
         assertEquals(ModelDownloadSource.AUTO, ModelDownloadSource.normalize("broken"));
     }

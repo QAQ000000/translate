@@ -77,6 +77,8 @@ public final class SubtitleOverlayService extends Service {
             "app.lingualive.caption.action.SET_APP_FOREGROUND";
     public static final String ACTION_RESET_OVERLAY_BOUNDS =
             "app.lingualive.caption.action.RESET_OVERLAY_BOUNDS";
+    public static final String ACTION_UPDATE_DIAGNOSTIC_LOG =
+            "app.lingualive.caption.action.UPDATE_DIAGNOSTIC_LOG";
     public static final String EXTRA_TEXT = "text";
     public static final String EXTRA_FONT_SIZE = "font_size";
     public static final String EXTRA_COLOR = "color";
@@ -95,12 +97,15 @@ public final class SubtitleOverlayService extends Service {
     public static final String EXTRA_ASR_MODEL_DIRECTORY = "asr_model_directory";
     public static final String EXTRA_ASR_ENGINE = "asr_engine";
     public static final String EXTRA_ASR_FORMAT = "asr_format";
+    public static final String EXTRA_ASR_SOURCE_LANGUAGE = "asr_source_language";
+    public static final String EXTRA_ASR_LANGUAGES = "asr_languages";
     public static final String EXTRA_TRANSLATION_MODEL_PATH = "translation_model_path";
     public static final String EXTRA_TRANSLATION_MODEL_DIRECTORY = "translation_model_directory";
     public static final String EXTRA_TRANSLATION_ENGINE = "translation_engine";
     public static final String EXTRA_TRANSLATION_FORMAT = "translation_format";
     public static final String EXTRA_TRANSLATION_SOURCE_LANGUAGE = "translation_source_language";
     public static final String EXTRA_TRANSLATION_TARGET_LANGUAGE = "translation_target_language";
+    public static final String EXTRA_TRANSLATION_LANGUAGES = "translation_languages";
     public static final String EXTRA_ASR_CPU_MASK = "asr_cpu_mask";
     public static final String EXTRA_TRANSLATION_CPU_MASK = "translation_cpu_mask";
     public static final String EXTRA_MEDIA_PROJECTION_RESULT_CODE = "media_projection_result_code";
@@ -109,12 +114,14 @@ public final class SubtitleOverlayService extends Service {
     public static final String EXTRA_APP_FOREGROUND_TOKEN_BUNDLE = "app_foreground_token_bundle";
     public static final String EXTRA_APP_FOREGROUND_TOKEN = "app_foreground_token";
     public static final String EXTRA_CAPTURE_GENERATION = "capture_generation";
+    public static final String EXTRA_DIAGNOSTIC_LOG_ENABLED = "diagnostic_log_enabled";
 
     private static final String CHANNEL_ID = "subtitle_overlay";
     private static final String SCHEDULE_TAG = "LinguaLive.Schedule";
     private static final int NOTIFICATION_ID = 101;
     private static final long TRANSLATION_RESULT_HOLD_MS = 1500L;
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
+    private static final long STABLE_PENDING_DRAIN_MS = 1_200L;
     private static final int TRANSLATION_MAX_LINES = 2;
     private static final int RESIZE_NONE = OverlayResizePolicy.NONE;
     private static final int RESIZE_LEFT = OverlayResizePolicy.LEFT;
@@ -144,6 +151,7 @@ public final class SubtitleOverlayService extends Service {
     private Handler mainHandler;
     private RealtimeRecognitionController recognitionController;
     private RealtimeTranslationController translationController;
+    private DiagnosticLogCapture diagnosticLogCapture;
     private MediaProjection mediaProjection;
     private boolean overlayAttached;
     private boolean appForeground;
@@ -182,6 +190,7 @@ public final class SubtitleOverlayService extends Service {
     private TranslationRequestQueue.Request activeTranslationRequest;
     private TranslationControllerConfig translationControllerConfig;
     private boolean semanticStableBatching;
+    private boolean semanticDraftEnabled;
     private boolean captureStartAllowed = true;
     private final TranslationRequestQueue translationRequests =
             new TranslationRequestQueue();
@@ -209,6 +218,14 @@ public final class SubtitleOverlayService extends Service {
     private int activeForegroundCaptureType;
     private final Runnable advanceTranslationRunnable = this::advancePendingTranslation;
     private final Runnable recoverTranslationRunnable = this::recoverTranslationController;
+    private final Runnable stablePendingDrainRunnable = this::drainStablePending;
+    private final Runnable shortEndpointDrainRunnable = this::drainShortEndpointPending;
+    private long stablePendingSinceMs;
+    private String stablePendingSnapshot = "";
+    private long stableDrainSequence;
+    private boolean shortEndpointPending;
+    private String shortEndpointSnapshot = "";
+    private long shortEndpointDrainSequence;
     private int startX;
     private int startY;
     private int startWidth;
@@ -252,6 +269,9 @@ public final class SubtitleOverlayService extends Service {
             stopSelf();
         }
         buildOverlay();
+        diagnosticLogCapture = new DiagnosticLogCapture(this);
+        diagnosticLogCapture.sync(SettingsBridge.getBoolean(
+                this, MainActivity.PREF_DIAGNOSTIC_LOG_ENABLED, false));
     }
 
     @Override
@@ -360,6 +380,15 @@ public final class SubtitleOverlayService extends Service {
             overlayRoot.post(this::reconcileOverlayPosition);
             return START_STICKY;
         }
+        if (ACTION_UPDATE_DIAGNOSTIC_LOG.equals(action)) {
+            boolean enabled = intent != null && intent.getBooleanExtra(
+                    EXTRA_DIAGNOSTIC_LOG_ENABLED, SettingsBridge.getBoolean(
+                            this, MainActivity.PREF_DIAGNOSTIC_LOG_ENABLED, false));
+            if (diagnosticLogCapture != null) {
+                diagnosticLogCapture.sync(enabled);
+            }
+            return START_STICKY;
+        }
         if (!Settings.canDrawOverlays(this)) {
             activeCaptureGeneration = SettingsBridge.updateCaptureState(
                     this, false, MainActivity.RUNTIME_ERROR, "悬浮窗权限不可用");
@@ -435,6 +464,10 @@ public final class SubtitleOverlayService extends Service {
         stopTranslation();
         stopMediaProjection();
         hideOverlayViewOnly();
+        if (diagnosticLogCapture != null) {
+            diagnosticLogCapture.stop();
+            diagnosticLogCapture = null;
+        }
         super.onDestroy();
         // This Service is the only component in :caption; release mapped model pages immediately.
         android.os.Process.killProcess(android.os.Process.myPid());
@@ -1492,6 +1525,8 @@ public final class SubtitleOverlayService extends Service {
         String format = intent.getStringExtra(EXTRA_TRANSLATION_FORMAT);
         String fixedSource = intent.getStringExtra(EXTRA_TRANSLATION_SOURCE_LANGUAGE);
         String fixedTarget = intent.getStringExtra(EXTRA_TRANSLATION_TARGET_LANGUAGE);
+        List<String> translationLanguages = intent.getStringArrayListExtra(
+                EXTRA_TRANSLATION_LANGUAGES);
         long translationCpuMask = CpuCoreSelection.sanitize(
                 intent.getLongExtra(EXTRA_TRANSLATION_CPU_MASK,
                         CpuCoreSelection.defaultMask(
@@ -1525,6 +1560,14 @@ public final class SubtitleOverlayService extends Service {
             updateTranslationView();
             return;
         }
+        if (!TranslationModelCompatibility.matchesCapabilities(inputLanguage, fixedSource,
+                translationLanguages)) {
+            stopTranslation();
+            clearTranslationHistory();
+            translationStatus = "该翻译模型不支持输入语言 " + inputLanguage;
+            updateTranslationView();
+            return;
+        }
         if (!TranslationModelCompatibility.matches(targetLanguage, fixedTarget)) {
             stopTranslation();
             clearTranslationHistory();
@@ -1538,7 +1581,8 @@ public final class SubtitleOverlayService extends Service {
             return;
         }
         stopTranslation();
-        semanticStableBatching = marian;
+        semanticStableBatching = qwen || marian || bergamot;
+        semanticDraftEnabled = marian || bergamot;
         clearTranslationHistory();
         translationControllerConfig = new TranslationControllerConfig(modelDirectory, modelFile,
                 engineName, targetLanguage, fixedTarget, translationCpuMask);
@@ -1603,6 +1647,8 @@ public final class SubtitleOverlayService extends Service {
                             String displayedTranslation = stable && activeTranslationEndpoint
                                     ? SubtitlePunctuation.atEndpoint(translation, targetLanguage)
                                     : (translation == null ? "" : translation.trim());
+                            DiagnosticTrace.translationApplied(requestId, stable,
+                                    supersededDraft, displayedTranslation);
                             activeTranslationSource = "";
                             activeTranslationStable = false;
                             activeTranslationEndpoint = false;
@@ -1663,6 +1709,7 @@ public final class SubtitleOverlayService extends Service {
                 || controllerEpoch != translationControllerEpoch || failure == null) {
             return;
         }
+        DiagnosticTrace.translationFailure(failure);
         TranslationRequestQueue.Request failedRequest = activeTranslationRequest;
         if (failure.requestId > 0L && activeTranslationControllerRequestId > 0L
                 && failure.requestId != activeTranslationControllerRequestId) {
@@ -1789,6 +1836,8 @@ public final class SubtitleOverlayService extends Service {
         File modelDirectory = directoryPath == null ? null : new File(directoryPath);
         String engineName = intent.getStringExtra(EXTRA_ASR_ENGINE);
         String format = intent.getStringExtra(EXTRA_ASR_FORMAT);
+        String asrSourceLanguage = intent.getStringExtra(EXTRA_ASR_SOURCE_LANGUAGE);
+        List<String> asrLanguages = intent.getStringArrayListExtra(EXTRA_ASR_LANGUAGES);
         long asrCpuMask = CpuCoreSelection.sanitize(
                 intent.getLongExtra(EXTRA_ASR_CPU_MASK,
                         CpuCoreSelection.defaultMask(
@@ -1800,6 +1849,19 @@ public final class SubtitleOverlayService extends Service {
                     "不支持的识别模型引擎", false);
             startOverlayForeground();
             recognitionStatus = "不支持的识别引擎";
+            refreshHeader();
+            return;
+        }
+        if (!TranslationModelCompatibility.matchesCapabilities(inputLanguage,
+                asrSourceLanguage, asrLanguages)) {
+            stopRecognition();
+            if (internalAudio) {
+                stopMediaProjection();
+            }
+            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
+                    "识别模型不支持输入语言 " + inputLanguage, false);
+            startOverlayForeground();
+            recognitionStatus = "模型语言不兼容";
             refreshHeader();
             return;
         }
@@ -1894,6 +1956,14 @@ public final class SubtitleOverlayService extends Service {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
                             }
+                            markShortEndpointFollowedBySpeech();
+                            if (semanticStableBatching) {
+                                String pending = semanticTranslationBuffer.pendingText();
+                                if (!pending.isEmpty()) {
+                                    scheduleStablePendingDrain(
+                                            pending, SystemClock.elapsedRealtime());
+                                }
+                            }
                             setSubtitleText(text);
                             if (!translationEnabled || translationControllerConfig == null) {
                                 if (!translationEnabled) {
@@ -1903,7 +1973,8 @@ public final class SubtitleOverlayService extends Service {
                                     || !translationController.isRunning()) {
                                 // Stable text continues to accumulate during controller recovery;
                                 // replaceable drafts are intentionally paused.
-                            } else if (!translationController.supportsContext()) {
+                            } else if (semanticDraftEnabled
+                                    && !translationController.supportsContext()) {
                                 String requestText = semanticStableBatching
                                         ? semanticTranslationBuffer.composeDraft(
                                         stableSourceBuffer.mutableTail(text)) : text;
@@ -1940,6 +2011,8 @@ public final class SubtitleOverlayService extends Service {
                                     finalDisplay = lastRecognitionText.isEmpty()
                                             ? completeSource : lastRecognitionText;
                                 }
+                                DiagnosticTrace.asrResolved(eventKey, endpointReason,
+                                        completeSource.isEmpty() ? finalDisplay : completeSource);
                                 setSubtitleText(finalDisplay);
                                 updateLayout();
                             } else {
@@ -1958,12 +2031,42 @@ public final class SubtitleOverlayService extends Service {
                             }
                             boolean semanticEndpoint = endpoint
                                     && endpointReason.isSemanticBoundary();
+                            boolean holdEndpoint = semanticEndpoint
+                                    && ShortEndpointTranslationPolicy.shouldHold(
+                                    completeSource, inputLanguage, endpointReason);
+                            if (shortEndpointPending && !endpoint) {
+                                markShortEndpointFollowedBySpeech();
+                            }
+                            String stableForTranslation = stableDelta;
+                            if (holdEndpoint) {
+                                stableForTranslation =
+                                        ShortEndpointTranslationPolicy.deferredFragment(
+                                                stableDelta, completeSource, inputLanguage);
+                            } else if (semanticEndpoint) {
+                                stableForTranslation = SubtitlePunctuation.fragmentAtEndpoint(
+                                        stableDelta, completeSource, inputLanguage);
+                            }
+                            String pendingBefore = semanticTranslationBuffer.pendingText();
                             List<String> ready = semanticTranslationBuffer.offerStable(
-                                    stableDelta, semanticEndpoint);
+                                    stableForTranslation,
+                                    semanticEndpoint && !holdEndpoint);
                             for (int index = 0; index < ready.size(); index++) {
                                 queueRecognizedTranslation(ready.get(index), true,
                                         eventKey.isEmpty() ? "" : eventKey + ":" + index,
-                                        semanticEndpoint && index == ready.size() - 1);
+                                        semanticEndpoint && !holdEndpoint
+                                                && index == ready.size() - 1);
+                            }
+                            String pendingAfter = semanticTranslationBuffer.pendingText();
+                            if (holdEndpoint && !pendingAfter.isEmpty()) {
+                                scheduleShortEndpointDrain(pendingAfter,
+                                        ShortEndpointTranslationPolicy.holdDurationMs(
+                                                completeSource, inputLanguage));
+                            } else if (pendingAfter.isEmpty()) {
+                                cancelShortEndpointDrain();
+                                cancelStablePendingDrain();
+                            } else if (!pendingAfter.equals(pendingBefore)) {
+                                scheduleStablePendingDrain(pendingAfter,
+                                        SystemClock.elapsedRealtime());
                             }
                         });
                     }
@@ -2005,12 +2108,119 @@ public final class SubtitleOverlayService extends Service {
                 enabled, state, message);
     }
 
+    private void scheduleStablePendingDrain(String pending, long nowMs) {
+        if (!semanticStableBatching || pending == null || pending.isEmpty()) {
+            cancelStablePendingDrain();
+            return;
+        }
+        stablePendingSnapshot = pending;
+        stablePendingSinceMs = nowMs;
+        mainHandler.removeCallbacks(stablePendingDrainRunnable);
+        mainHandler.postDelayed(stablePendingDrainRunnable, STABLE_PENDING_DRAIN_MS);
+    }
+
+    private void scheduleShortEndpointDrain(String pending, long holdMs) {
+        if (!semanticStableBatching || pending == null || pending.isEmpty()) {
+            cancelShortEndpointDrain();
+            return;
+        }
+        shortEndpointPending = true;
+        shortEndpointSnapshot = pending;
+        mainHandler.removeCallbacks(shortEndpointDrainRunnable);
+        mainHandler.postDelayed(shortEndpointDrainRunnable, Math.max(0L, holdMs));
+    }
+
+    private void markShortEndpointFollowedBySpeech() {
+        if (!shortEndpointPending) {
+            return;
+        }
+        shortEndpointPending = false;
+        shortEndpointSnapshot = "";
+        mainHandler.removeCallbacks(shortEndpointDrainRunnable);
+    }
+
+    private void drainShortEndpointPending() {
+        if (!shortEndpointPending || !semanticStableBatching) {
+            cancelShortEndpointDrain();
+            return;
+        }
+        String pending = semanticTranslationBuffer.pendingText();
+        if (pending.isEmpty() || !pending.equals(shortEndpointSnapshot)) {
+            cancelShortEndpointDrain();
+            return;
+        }
+        if (!translationEnabled || translationControllerConfig == null
+                || translationController == null || !translationController.isRunning()) {
+            mainHandler.postDelayed(shortEndpointDrainRunnable, 250L);
+            return;
+        }
+        String source = SubtitlePunctuation.atEndpoint(
+                semanticTranslationBuffer.drainPending(), inputLanguage);
+        cancelShortEndpointDrain();
+        cancelStablePendingDrain();
+        queueRecognizedTranslation(source, true,
+                "short-endpoint:" + (++shortEndpointDrainSequence), true);
+    }
+
+    private void cancelShortEndpointDrain() {
+        if (mainHandler != null) {
+            mainHandler.removeCallbacks(shortEndpointDrainRunnable);
+        }
+        shortEndpointPending = false;
+        shortEndpointSnapshot = "";
+    }
+
+    private void drainStablePending() {
+        if (!semanticStableBatching) {
+            cancelStablePendingDrain();
+            return;
+        }
+        String pending = semanticTranslationBuffer.pendingText();
+        long nowMs = SystemClock.elapsedRealtime();
+        if (pending.isEmpty()) {
+            cancelStablePendingDrain();
+            return;
+        }
+        if (!pending.equals(stablePendingSnapshot)) {
+            scheduleStablePendingDrain(pending, nowMs);
+            return;
+        }
+        if (!translationEnabled || translationControllerConfig == null
+                || translationController == null || !translationController.isRunning()) {
+            mainHandler.postDelayed(stablePendingDrainRunnable, 250L);
+            return;
+        }
+        long remaining = STABLE_PENDING_DRAIN_MS - Math.max(0L, nowMs - stablePendingSinceMs);
+        if (remaining > 0L) {
+            mainHandler.postDelayed(stablePendingDrainRunnable, remaining);
+            return;
+        }
+        if (!semanticTranslationBuffer.canDrainPending()) {
+            return;
+        }
+        String drained = semanticTranslationBuffer.drainPending();
+        stablePendingSnapshot = "";
+        stablePendingSinceMs = 0L;
+        queueRecognizedTranslation(drained, true,
+                "stable-drain:" + (++stableDrainSequence), false);
+    }
+
+    private void cancelStablePendingDrain() {
+        if (mainHandler != null) {
+            mainHandler.removeCallbacks(stablePendingDrainRunnable);
+        }
+        stablePendingSnapshot = "";
+        stablePendingSinceMs = 0L;
+    }
+
     private void stopRecognition() {
         recognitionGeneration++;
         activeForegroundCaptureType = 0;
         consumedRecognitionEvents.clear();
         translationRequestGeneration++;
         mainHandler.removeCallbacks(advanceTranslationRunnable);
+        cancelShortEndpointDrain();
+        cancelStablePendingDrain();
         translationInFlight = false;
         translationResultReady = false;
         activeTranslationStable = false;
@@ -2125,8 +2335,11 @@ public final class SubtitleOverlayService extends Service {
         translationGeneration++;
         mainHandler.removeCallbacks(advanceTranslationRunnable);
         mainHandler.removeCallbacks(recoverTranslationRunnable);
+        cancelShortEndpointDrain();
+        cancelStablePendingDrain();
         clearActiveTranslationAttempt();
         semanticStableBatching = false;
+        semanticDraftEnabled = false;
         translationControllerConfig = null;
         translationControllerEpoch++;
         consecutiveTranslationFailures = 0;
@@ -2312,6 +2525,8 @@ public final class SubtitleOverlayService extends Service {
         previousFinalClause = "";
         translationRequests.clear();
         semanticTranslationBuffer.clear();
+        cancelShortEndpointDrain();
+        cancelStablePendingDrain();
         draftTranslationGate.reset();
     }
 

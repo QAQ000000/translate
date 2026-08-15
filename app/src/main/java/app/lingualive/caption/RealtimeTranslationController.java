@@ -196,14 +196,17 @@ public final class RealtimeTranslationController implements AutoCloseable {
             return -1L;
         }
         long requestId;
+        String normalizedSource = displaySource.trim();
+        String normalizedPrompt = prompt.trim();
         synchronized (requestLock) {
             if (!running.get()) {
                 return -1L;
             }
-            latestSource = displaySource.trim();
-            latestPrompt = prompt.trim();
+            latestSource = normalizedSource;
+            latestPrompt = normalizedPrompt;
             requestId = ++latestRequestId;
         }
+        DiagnosticTrace.translationRequest(requestId, normalizedSource, normalizedPrompt);
         scheduleDrain();
         return requestId;
     }
@@ -285,6 +288,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                         FailureKind.EMPTY_OUTPUT, true, requestId, source,
                                         "翻译模型返回了空结果"));
                             } else {
+                                DiagnosticTrace.translationResult(
+                                        requestId, source, translation);
                                 listener.onTranslation(requestId, source, translation);
                                 listener.onStatus("翻译就绪");
                             }

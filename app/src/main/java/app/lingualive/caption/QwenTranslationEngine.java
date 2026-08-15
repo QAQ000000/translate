@@ -11,6 +11,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 /** Thin lifecycle wrapper around the arm64 llama.cpp GGUF translation runtime. */
 public final class QwenTranslationEngine implements AutoCloseable {
     private static final int DEFAULT_CONTEXT_TOKENS = 512;
+    private static final int MINIMUM_GENERATION_TOKENS = 24;
+    private static final int MAXIMUM_GENERATION_TOKENS = 64;
+    private static final int GENERATION_TOKEN_MARGIN = 12;
     private static final Semaphore MODEL_LEASE = new Semaphore(1, true);
     private static final String NATIVE_LOAD_ERROR;
 
@@ -109,7 +112,8 @@ public final class QwenTranslationEngine implements AutoCloseable {
             }
             String target = targetLanguage == null || targetLanguage.trim().isEmpty()
                     ? "zh-CN" : targetLanguage.trim();
-            String translated = nativeTranslate(handle, normalizedSource, target);
+            String translated = nativeTranslate(handle, normalizedSource, target,
+                    generationTokenBudget(normalizedSource));
             return new Result(translated == null ? "" : translated.trim(),
                     nativeLastDurationMs(handle), nativeLastTokens(handle),
                     nativeLastPromptDurationMs(handle), nativeLastDecodeDurationMs(handle));
@@ -117,6 +121,15 @@ public final class QwenTranslationEngine implements AutoCloseable {
             lifecycleLock.readLock().unlock();
             translationLock.unlock();
         }
+    }
+
+    static int generationTokenBudget(String source) {
+        if (source == null || source.isEmpty()) {
+            return MINIMUM_GENERATION_TOKENS;
+        }
+        int codePoints = source.codePointCount(0, source.length());
+        return Math.max(MINIMUM_GENERATION_TOKENS,
+                Math.min(MAXIMUM_GENERATION_TOKENS, codePoints + GENERATION_TOKEN_MARGIN));
     }
 
     public void cancel() {
@@ -184,7 +197,8 @@ public final class QwenTranslationEngine implements AutoCloseable {
 
     private static native long nativeOpen(String modelPath, int contextTokens, int threads);
 
-    private static native String nativeTranslate(long handle, String source, String targetLanguage);
+    private static native String nativeTranslate(long handle, String source, String targetLanguage,
+                                                 int generationTokens);
 
     private static native long nativeLastDurationMs(long handle);
 

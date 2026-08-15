@@ -11,6 +11,20 @@ public final class SubtitlePunctuationTest {
                 SubtitlePunctuation.atEndpoint("先生に褒められた", "ja"));
         assertEquals("本当に大丈夫ですか？",
                 SubtitlePunctuation.atEndpoint("本当に大丈夫ですか", "ja"));
+        assertEquals("それ水で濡れたら困るんじゃないの？",
+                SubtitlePunctuation.atEndpoint("それ水で濡れたら困るんじゃないの", "ja"));
+    }
+
+    @Test
+    public void addsCompleteSentenceMarkToOnlyTheStableSuffix() {
+        assertEquals("じゃないの？", SubtitlePunctuation.fragmentAtEndpoint(
+                "じゃないの", "それ水で濡れたら困るんじゃないの", "ja"));
+        assertEquals("じゃないの？", SubtitlePunctuation.fragmentAtEndpoint(
+                "じゃないの", "それ水で濡れたら困るんじゃないの？", "ja"));
+        assertEquals("。", SubtitlePunctuation.fragmentAtEndpoint(
+                "", "先生タオル借りたよ", "ja"));
+        assertEquals("？", SubtitlePunctuation.fragmentAtEndpoint(
+                "", "それ水で濡れたら困るんじゃないの？", "ja"));
     }
 
     @Test

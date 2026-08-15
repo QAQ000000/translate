@@ -40,7 +40,53 @@ public final class ModelCatalogTest {
         assertEquals(2, catalog.recommended("translation").size());
         assertEquals("HY-MT1.5-1.8B-Q4_K_M",
                 catalog.recommended("translation").get(0).id);
+        assertEquals(3, catalog.available("asr").size());
+        assertEquals(11, catalog.available("translation").size());
+        assertTrue(catalog.find("OPUS-MT-en-zh").canDownload());
+        assertTrue(catalog.find("OPUS-MT-zh-en").canDownload());
+        assertTrue(catalog.find("OPUS-MT-ja-en").canDownload());
+        assertTrue(catalog.find("OPUS-MT-ko-en").canDownload());
+        assertTrue(catalog.find("OPUS-MT-en-ja").canDownload());
+        assertTrue(catalog.find("OPUS-MT-ja-zh").canDownload());
+        assertTrue(catalog.find("OPUS-MT-ko-zh").canDownload());
+        assertEquals("admin2558/lingualive-opus-mt-ja-zh-int8-onnx",
+                catalog.find("OPUS-MT-ja-zh").modelScopeRepository);
+        assertEquals(6, catalog.find("OPUS-MT-ja-zh").files.size());
+        assertTrue(catalog.find("sherpa-online-zipformer-multilingual-2025-02-10")
+                .canDownload());
+        assertTrue(catalog.find("ReazonSpeech-Zipformer-ja-int8").canDownload());
+        assertTrue(catalog.find("Bergamot-en-zh").canDownload());
+        assertTrue(catalog.find("Bergamot-ja-en-zh").canDownload());
+        assertTrue(catalog.find("Bergamot-ko-en-zh").canDownload());
+        assertEquals(5, catalog.find("Bergamot-en-zh").files.size());
+        assertEquals(9, catalog.find("Bergamot-ja-en-zh").files.size());
+        assertTrue(catalog.find("Bergamot-en-zh").usesOfficialDownloads());
+        assertFalse(catalog.find("Bergamot-en-zh").requiresRepositoryDownloads());
         assertTrue(catalog.find("Hy-MT1.5-1.8B-1.25bit").retired);
+    }
+
+    @Test
+    public void bundledBergamotInlineConfigsMatchTheirHashes() throws Exception {
+        File catalogFile = new File("src/main/assets/model-catalog.json");
+        if (!catalogFile.isFile()) {
+            catalogFile = new File("app/src/main/assets/model-catalog.json");
+        }
+        ModelCatalog catalog = ModelCatalog.fromJson(new String(
+                Files.readAllBytes(catalogFile.toPath()), StandardCharsets.UTF_8));
+        File outputRoot = temporaryFolder.newFolder("bergamot-configs");
+        int verified = 0;
+        for (String id : new String[]{"Bergamot-en-zh", "Bergamot-ja-en-zh",
+                "Bergamot-ko-en-zh"}) {
+            for (ModelCatalog.DownloadFile file : catalog.find(id).files) {
+                if (!file.content.isEmpty()) {
+                    ModelDownloader.installInlineContent(
+                            new File(outputRoot, id + "/" + file.path),
+                            file.content, file.sha256);
+                    verified++;
+                }
+            }
+        }
+        assertEquals(5, verified);
     }
 
     @Test
@@ -109,6 +155,29 @@ public final class ModelCatalogTest {
     }
 
     @Test
+    public void unsafeDirectDownloadMetadataIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> ModelCatalog.fromJson(
+                directCatalog("http://example.com/model.gz", "gzip", validHash(), validHash(), "")));
+        assertThrows(IllegalArgumentException.class, () -> ModelCatalog.fromJson(
+                directCatalog("https://example.com/model.gz", "zip", validHash(), validHash(), "")));
+        assertThrows(IllegalArgumentException.class, () -> ModelCatalog.fromJson(
+                directCatalog("https://example.com/model.gz", "gzip", "", validHash(), "")));
+        assertThrows(IllegalArgumentException.class, () -> ModelCatalog.fromJson(
+                directCatalog("https://example.com/model.gz", "", "", validHash(), "inline")));
+    }
+
+    @Test
+    public void everyFileMustHaveAResolvableSource() {
+        String value = "{\"models\":[{\"id\":\"demo\",\"role\":\"translation\","
+                + "\"format\":\"bergamot\",\"engine\":\"bergamot\","
+                + "\"entry\":\"config.yml\",\"download\":{\"directory\":\"demo\","
+                + "\"files\":[{\"path\":\"config.yml\",\"content\":\"config\"},"
+                + "{\"path\":\"model.bin\"}]}}]}";
+
+        assertFalse(ModelCatalog.fromJson(value).find("demo").canDownload());
+    }
+
+    @Test
     public void explicitMissingDownloadHostRemainsUnavailable() {
         ModelDownloadSource.Selection selection = ModelDownloadSource.select(
                 ModelDownloadSource.HUGGING_FACE,
@@ -130,6 +199,20 @@ public final class ModelCatalogTest {
                 + "\"directory\":\"demo\",\"modelScopeRepository\":\"owner/model\","
                 + "\"files\":[{\"path\":\"" + path + "\",\"sha256\":\""
                 + hash + "\"}]}}]}";
+    }
+
+    private static String directCatalog(String url, String compression, String archiveHash,
+                                        String outputHash, String content) {
+        return "{\"models\":[{\"id\":\"demo\",\"role\":\"translation\","
+                + "\"entry\":\"model.bin\",\"download\":{\"directory\":\"demo\","
+                + "\"files\":[{\"path\":\"model.bin\",\"url\":\"" + url
+                + "\",\"compression\":\"" + compression + "\",\"archiveSha256\":\""
+                + archiveHash + "\",\"sha256\":\"" + outputHash
+                + "\",\"content\":\"" + content + "\"}]}}]}";
+    }
+
+    private static String validHash() {
+        return "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     }
 
     private static void write(File file, String value) throws Exception {

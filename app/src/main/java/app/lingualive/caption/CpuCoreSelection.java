@@ -64,7 +64,12 @@ final class CpuCoreSelection {
         int[] ordered = performanceOrder();
         long mask = 0L;
         if (ROLE_ASR.equals(role) && ordered.length > desiredThreads) {
-            int start = ordered.length >= 4 ? 1 : 0;
+            // Keep the streaming recognizer away from the three fastest cores used by
+            // llama.cpp whenever the device has enough cores for two disjoint pools.
+            int translationCores = Math.min(3, ordered.length);
+            int start = ordered.length - translationCores >= desiredThreads
+                    ? translationCores
+                    : Math.max(1, ordered.length - desiredThreads);
             for (int index = start;
                  index < Math.min(start + desiredThreads, ordered.length); index++) {
                 mask |= 1L << ordered[index];

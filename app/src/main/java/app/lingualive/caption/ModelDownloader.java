@@ -7,9 +7,11 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.zip.GZIPInputStream;
 
 /** Resumable downloader used by the model catalog. HttpURLConnection honors ProxySelector. */
 public final class ModelDownloader {
@@ -36,6 +38,97 @@ public final class ModelDownloader {
             return downloadOne(destination, fallbackUrl, sha256, progress);
         }
         throw primaryError == null ? new IllegalArgumentException("没有可用的模型下载地址") : primaryError;
+    }
+
+    public static File downloadGzip(File destination, String primaryUrl, String fallbackUrl,
+                                    String archiveSha256, String outputSha256,
+                                    Progress progress) throws Exception {
+        File archive = new File(destination.getAbsolutePath() + ".gz.download");
+        if (archive.isFile() && archiveSha256 != null
+                && archiveSha256.equalsIgnoreCase(sha256(archive))) {
+            // A previous inflate failure can reuse the already verified archive.
+        } else {
+            if (archive.exists() && !archive.delete()) {
+                throw new IllegalStateException("无法清理损坏的模型压缩包");
+            }
+            download(archive, primaryUrl, fallbackUrl, archiveSha256, progress);
+        }
+        inflateGzip(archive, destination, outputSha256);
+        if (!archive.delete() && archive.exists()) {
+            archive.deleteOnExit();
+        }
+        return destination;
+    }
+
+    static File inflateGzip(File archive, File destination, String outputSha256)
+            throws Exception {
+        File parent = destination.getCanonicalFile().getParentFile();
+        if (parent == null || (!parent.exists() && !parent.mkdirs())) {
+            throw new IllegalStateException("无法创建模型目录");
+        }
+        File partial = new File(destination.getAbsolutePath() + ".inflate.part");
+        if (partial.exists() && !partial.delete()) {
+            throw new IllegalStateException("无法清理模型解压临时文件");
+        }
+        try (InputStream input = new GZIPInputStream(new java.io.FileInputStream(archive));
+             FileOutputStream output = new FileOutputStream(partial)) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            output.getFD().sync();
+        } catch (Exception error) {
+            partial.delete();
+            throw error;
+        }
+        if (outputSha256 != null && !outputSha256.trim().isEmpty()
+                && !outputSha256.equalsIgnoreCase(sha256(partial))) {
+            partial.delete();
+            throw new IllegalStateException("模型解压后 SHA-256 校验失败");
+        }
+        if (destination.exists() && !destination.delete()) {
+            partial.delete();
+            throw new IllegalStateException("无法替换模型文件");
+        }
+        if (!partial.renameTo(destination)) {
+            partial.delete();
+            throw new IllegalStateException("无法完成模型解压写入");
+        }
+        return destination;
+    }
+
+    static File installInlineContent(File destination, String content, String outputSha256)
+            throws Exception {
+        File parent = destination.getCanonicalFile().getParentFile();
+        if (parent == null || (!parent.exists() && !parent.mkdirs())) {
+            throw new IllegalStateException("无法创建模型目录");
+        }
+        File partial = new File(destination.getAbsolutePath() + ".inline.part");
+        try (FileOutputStream output = new FileOutputStream(partial)) {
+            output.write(content.getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+        if (outputSha256 != null && !outputSha256.trim().isEmpty()
+                && !outputSha256.equalsIgnoreCase(sha256(partial))) {
+            partial.delete();
+            throw new IllegalStateException("内置模型配置 SHA-256 校验失败");
+        }
+        if (destination.exists() && !destination.delete()) {
+            partial.delete();
+            throw new IllegalStateException("无法替换模型配置");
+        }
+        if (!partial.renameTo(destination)) {
+            partial.delete();
+            throw new IllegalStateException("无法完成模型配置写入");
+        }
+        return destination;
+    }
+
+    static boolean isVerified(File file, String expectedSha256) throws Exception {
+        return file.isFile() && file.length() > 0
+                && (expectedSha256 == null || expectedSha256.trim().isEmpty()
+                || expectedSha256.equalsIgnoreCase(sha256(file)));
     }
 
     private static File downloadOne(File destination, String source, String sha256,

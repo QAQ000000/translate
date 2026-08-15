@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -110,6 +111,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     static final String RUNTIME_ERROR = "error";
     static final String PREF_TRANSLATION_ON_TOP = "translation_on_top";
     static final String PREF_TEXT_SHADOW_ENABLED = "text_shadow_enabled";
+    static final String PREF_DIAGNOSTIC_LOG_ENABLED = "diagnostic_log_enabled";
+    static final String PREF_DIAGNOSTIC_LOG_STATUS = "diagnostic_log_status";
+    static final String PREF_DIAGNOSTIC_LOG_MESSAGE = "diagnostic_log_message";
+    static final String PREF_DIAGNOSTIC_LOG_PATH = "diagnostic_log_path";
+    static final String PREF_DIAGNOSTIC_LOG_URI = "diagnostic_log_uri";
+    static final String PREF_DIAGNOSTIC_ASR_LOG_PATH = "diagnostic_asr_log_path";
+    static final String PREF_DIAGNOSTIC_ASR_LOG_URI = "diagnostic_asr_log_uri";
+    static final String PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH =
+            "diagnostic_translation_log_path";
+    static final String PREF_DIAGNOSTIC_TRANSLATION_LOG_URI =
+            "diagnostic_translation_log_uri";
     private static final String AUDIO_MICROPHONE = "microphone";
     private static final String AUDIO_INTERNAL = "internal";
     private static final String MODELSCOPE_RESOLVE =
@@ -150,6 +162,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private TextView translationDirectionValue;
     private TextView styleOriginalPreview;
     private TextView styleTranslationPreview;
+    private TextView diagnosticLogPathValue;
     private EditText subtitleInput;
     private Button recognitionButton;
     private Button overlayPermissionButton;
@@ -168,6 +181,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private Switch translationSwitch;
     private Switch autoShowSwitch;
     private Switch textShadowSwitch;
+    private Switch diagnosticLogSwitch;
+    private Button shareDiagnosticLogButton;
     private SeekBar fontSizeSeekBar;
     private TextView asrModelPicker;
     private Spinner inputLanguageSpinner;
@@ -256,6 +271,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 if (PREF_TEXT_SHADOW_ENABLED.equals(key)) {
                     runOnUiThread(this::synchronizeTextShadowState);
                 }
+                if (PREF_DIAGNOSTIC_LOG_ENABLED.equals(key)
+                        || PREF_DIAGNOSTIC_LOG_STATUS.equals(key)
+                        || PREF_DIAGNOSTIC_LOG_MESSAGE.equals(key)
+                        || PREF_DIAGNOSTIC_LOG_PATH.equals(key)
+                        || PREF_DIAGNOSTIC_LOG_URI.equals(key)
+                        || PREF_DIAGNOSTIC_ASR_LOG_PATH.equals(key)
+                        || PREF_DIAGNOSTIC_ASR_LOG_URI.equals(key)
+                        || PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH.equals(key)
+                        || PREF_DIAGNOSTIC_TRANSLATION_LOG_URI.equals(key)) {
+                    runOnUiThread(this::refreshDiagnosticLogState);
+                }
             };
 
     @Override
@@ -302,6 +328,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         synchronizeTranslationOrderState();
         synchronizeLockState();
         synchronizeFontSizeState();
+        refreshDiagnosticLogState();
         refreshPermissionState();
         ModelOperationCoordinator.Snapshot modelSnapshot =
                 ModelOperationCoordinator.snapshot();
@@ -500,9 +527,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         recognitionProbeButton.setId(R.id.action_probe_asr_model);
         recognitionProbeButton.setContentDescription("检查当前识别模型");
         recognitionProbeButton.setOnClickListener(view -> probeSelectedRecognitionModel());
-        downloadRecognitionButton = compactOutlinedButton("下载");
+        downloadRecognitionButton = compactOutlinedButton("获取模型");
         downloadRecognitionButton.setId(R.id.action_download_asr_model);
-        downloadRecognitionButton.setContentDescription("从所选下载源获取推荐识别模型");
+        downloadRecognitionButton.setContentDescription("查看可下载或导入的识别模型");
         downloadRecognitionButton.setOnClickListener(v -> confirmRecommendedDownload(false));
         importRecognitionButton = compactOutlinedButton("导入");
         importRecognitionButton.setId(R.id.action_import_asr_model);
@@ -574,9 +601,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         translationProbeButton.setId(R.id.action_probe_translation_model);
         translationProbeButton.setContentDescription("检查当前翻译模型");
         translationProbeButton.setOnClickListener(view -> probeSelectedTranslationModel());
-        downloadTranslationButton = compactOutlinedButton("下载");
+        downloadTranslationButton = compactOutlinedButton("获取模型");
         downloadTranslationButton.setId(R.id.action_download_translation_model);
-        downloadTranslationButton.setContentDescription("从所选下载源获取推荐翻译模型");
+        downloadTranslationButton.setContentDescription("查看可下载或导入的翻译模型");
         downloadTranslationButton.setOnClickListener(v -> confirmRecommendedDownload(true));
         importTranslationButton = compactOutlinedButton("导入");
         importTranslationButton.setId(R.id.action_import_translation_model);
@@ -945,12 +972,58 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         permissionNote.setLineSpacing(dp(2), 1f);
         settingsContent.addView(permissionNote, margins(0, ui.spacingCompact, 0, 0));
 
+        settingsContent.addView(sectionTitle("诊断与反馈"),
+                margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        diagnosticLogSwitch = new Switch(this);
+        diagnosticLogSwitch.setId(R.id.switch_diagnostic_log);
+        diagnosticLogSwitch.setText("实时诊断日志");
+        diagnosticLogSwitch.setChecked(preferences.getBoolean(
+                PREF_DIAGNOSTIC_LOG_ENABLED, false));
+        configureSwitch(diagnosticLogSwitch);
+        setBooleanStateDescription(diagnosticLogSwitch, diagnosticLogSwitch.isChecked());
+        diagnosticLogSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            setBooleanStateDescription(button, enabled);
+            preferences.edit().putBoolean(PREF_DIAGNOSTIC_LOG_ENABLED, enabled).commit();
+            if (enabled) {
+                SettingsBridge.putString(this, PREF_DIAGNOSTIC_LOG_STATUS,
+                        DiagnosticLogCapture.STATUS_WAITING);
+                SettingsBridge.putString(this, PREF_DIAGNOSTIC_LOG_MESSAGE,
+                        "启动实时字幕后开始记录");
+            } else {
+                SettingsBridge.putString(this, PREF_DIAGNOSTIC_LOG_STATUS,
+                        DiagnosticLogCapture.STATUS_DISABLED);
+                SettingsBridge.putString(this, PREF_DIAGNOSTIC_LOG_MESSAGE,
+                        "诊断日志已关闭");
+            }
+            sendDiagnosticLoggingCommand(enabled);
+            refreshDiagnosticLogState();
+        });
+        settingsContent.addView(diagnosticLogSwitch);
+
+        diagnosticLogPathValue = text("", 13, ui.contentSecondary);
+        diagnosticLogPathValue.setId(R.id.value_diagnostic_log_path);
+        diagnosticLogPathValue.setLineSpacing(dp(2), 1f);
+        diagnosticLogPathValue.setTextIsSelectable(true);
+        settingsContent.addView(diagnosticLogPathValue, margins(0, dp(4), 0, 0));
+
+        shareDiagnosticLogButton = outlinedButton("分享本次日志");
+        shareDiagnosticLogButton.setId(R.id.action_share_diagnostic_log);
+        shareDiagnosticLogButton.setOnClickListener(view -> shareDiagnosticLog());
+        settingsContent.addView(shareDiagnosticLogButton, margins(0, dp(10), 0, 0));
+
+        TextView diagnosticNote = text(
+                "默认关闭。开启后生成总日志、识别模型日志和翻译模型日志，文件保存在 Download/LinguaLive/logs；日志包含每段识别文字、翻译结果、模型过程和本地路径。",
+                13, ui.contentSecondary);
+        diagnosticNote.setLineSpacing(dp(2), 1f);
+        settingsContent.addView(diagnosticNote, margins(0, ui.spacingCompact, 0, 0));
+
         TextView note = text("识别模型存放在 models/asr，翻译模型存放在 models/translation；每个模型使用独立目录和 manifest.json。",
                 13, ui.contentSecondary);
         note.setLineSpacing(dp(3), 1f);
         content.addView(note, margins(0, ui.spacingSection, 0, 0));
 
         refreshStyleLabels();
+        refreshDiagnosticLogState();
         refreshPermissionState();
         renderModelActionControls(ModelOperationCoordinator.snapshot());
         View bottomNavigation = createBottomNavigation();
@@ -1292,6 +1365,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelRepository.ModelInfo model = selectedModel(asrModels, PREF_ASR_MODEL);
         if (model == null) {
             Toast.makeText(this, "请先在模型页选择可用的识别模型", Toast.LENGTH_LONG).show();
+            selectMainPage(1);
+            return;
+        }
+        String recognitionError = recognitionConfigurationError(model);
+        if (recognitionError != null) {
+            Toast.makeText(this, recognitionError, Toast.LENGTH_LONG).show();
             selectMainPage(1);
             return;
         }
@@ -1662,6 +1741,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         startService(intent);
     }
 
+    private void sendDiagnosticLoggingCommand(boolean enabled) {
+        if (!Boolean.TRUE.equals(captionProcessRunningState())) {
+            return;
+        }
+        Intent intent = new Intent(this, SubtitleOverlayService.class);
+        intent.setAction(SubtitleOverlayService.ACTION_UPDATE_DIAGNOSTIC_LOG);
+        intent.putExtra(SubtitleOverlayService.EXTRA_DIAGNOSTIC_LOG_ENABLED, enabled);
+        startService(intent);
+    }
+
     private Boolean captionProcessRunningState() {
         ActivityManager manager = getSystemService(ActivityManager.class);
         List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
@@ -1716,6 +1805,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 translation == null ? "" : translation.sourceLanguage);
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_TARGET_LANGUAGE,
                 translation == null ? "" : translation.targetLanguage);
+        intent.putStringArrayListExtra(SubtitleOverlayService.EXTRA_TRANSLATION_LANGUAGES,
+                translation == null ? new ArrayList<>() : new ArrayList<>(translation.languages));
         intent.putExtra(SubtitleOverlayService.EXTRA_INPUT_LANGUAGE, selectedInputLanguage());
         intent.putExtra(SubtitleOverlayService.EXTRA_TARGET_LANGUAGE, selectedTargetLanguage());
         intent.putExtra(SubtitleOverlayService.EXTRA_AUDIO_SOURCE, selectedAudioSource());
@@ -1731,6 +1822,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 asr == null ? "" : asr.engine);
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_FORMAT,
                 asr == null ? "" : asr.format);
+        intent.putExtra(SubtitleOverlayService.EXTRA_ASR_SOURCE_LANGUAGE,
+                asr == null ? "" : asr.sourceLanguage);
+        intent.putStringArrayListExtra(SubtitleOverlayService.EXTRA_ASR_LANGUAGES,
+                asr == null ? new ArrayList<>() : new ArrayList<>(asr.languages));
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_CPU_MASK,
                 CpuCoreSelection.load(preferences, CpuCoreSelection.ROLE_ASR, asr));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_CPU_MASK,
@@ -1754,10 +1849,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void confirmRecommendedDownload(boolean translation) {
-        List<ModelCatalog.Entry> recommendations = modelCatalog.recommended(
+        List<ModelCatalog.Entry> recommendations = modelCatalog.available(
                 translation ? "translation" : "asr");
         if (recommendations.isEmpty()) {
-            Toast.makeText(this, "模型目录中没有可下载的推荐模型", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "模型目录中没有可获取的模型", Toast.LENGTH_LONG).show();
             return;
         }
         if (recommendations.size() > 1) {
@@ -1777,8 +1872,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String[] choices = new String[recommendations.size()];
         for (int index = 0; index < recommendations.size(); index++) {
             ModelCatalog.Entry entry = recommendations.get(index);
-            choices[index] = entry.displayName + " · " + entry.summary
-                    + (index == 0 ? "（推荐）" : "");
+            choices[index] = entry.displayName
+                    + (entry.recommended ? " · 推荐" : "")
+                    + (entry.canDownload() ? " · 可下载" : " · 需导入")
+                    + (entry.summary.isEmpty() ? "" : "\n" + entry.summary);
         }
         new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -1793,9 +1890,23 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (!entry.canDownload()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("需要导入模型")
+                    .setMessage(entry.displayName + " 暂无与 App 文件结构一致的公开直链。"
+                            + "\n\n将转换好的模型目录导入对应分类："
+                            + ("translation".equals(entry.role) ? "翻译模型" : "识别模型")
+                            + (entry.source.isEmpty() ? "" : "\n上游模型：" + entry.source))
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("选择目录", (dialog, which) ->
+                            importModelDirectory("translation".equals(entry.role)))
+                    .show();
+            return;
+        }
         String downloadSource = selectedModelDownloadSource();
         if (ModelDownloadSource.HUGGING_FACE.equals(downloadSource)
-                && entry.huggingFaceRepository.isEmpty()) {
+                && entry.huggingFaceRepository.isEmpty()
+                && entry.requiresRepositoryDownloads()) {
             new AlertDialog.Builder(this)
                     .setTitle("当前下载源不可用")
                     .setMessage(entry.displayName + " 暂无文件结构一致的 Hugging Face 镜像。"
@@ -1807,7 +1918,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         new AlertDialog.Builder(this)
                 .setTitle("下载本地模型")
                 .setMessage(entry.displayName + "（" + entry.size + "）"
-                        + "\n\n下载源：" + ModelDownloadSource.label(downloadSource)
+                        + "\n\n下载源：" + downloadSourceLabel(entry, downloadSource)
                         + "\n文件会写入独立的" + ("translation".equals(entry.role)
                         ? "翻译" : "识别")
                         + "模型目录，并支持断点续传。")
@@ -1841,7 +1952,20 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     final int fileIndex = index;
                     ModelCatalog.DownloadFile modelFile = entry.files.get(index);
                     File target = new File(destination, modelFile.path);
-                    if (target.isFile() && target.length() > 0) {
+                    if (ModelDownloader.isVerified(target, modelFile.sha256)) {
+                        continue;
+                    }
+                    if (target.exists() && !target.delete()) {
+                        throw new IllegalStateException("无法替换校验失败的模型文件");
+                    }
+                    if (!modelFile.content.isEmpty()) {
+                        ModelOperationCoordinator.publishProgress(handle,
+                                "正在准备 " + directoryName
+                                        + "\n" + (fileIndex + 1) + "/" + entry.files.size()
+                                        + " · " + modelFile.path,
+                                ui.stateInfo, fileIndex, entry.files.size());
+                        ModelDownloader.installInlineContent(target, modelFile.content,
+                                modelFile.sha256);
                         continue;
                     }
                     String modelScopeUrl = entry.modelScopeRepository.isEmpty() ? ""
@@ -1852,25 +1976,32 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                             : String.format(java.util.Locale.ROOT, HUGGING_FACE_RESOLVE,
                             entry.huggingFaceRepository, entry.huggingFaceRevision,
                             modelFile.path);
-                    ModelDownloadSource.Selection selectedUrls = ModelDownloadSource.select(
-                            downloadSource, modelScopeUrl, huggingFaceUrl);
+                    ModelDownloadSource.Selection selectedUrls = modelFile.url.isEmpty()
+                            ? ModelDownloadSource.select(downloadSource, modelScopeUrl, huggingFaceUrl)
+                            : ModelDownloadSource.direct(modelFile.url);
                     if (!selectedUrls.isAvailable()) {
                         throw new IllegalArgumentException(
                                 ModelDownloadSource.label(downloadSource)
                                         + "没有该模型的可用下载地址");
                     }
-                    ModelDownloader.download(target, selectedUrls.primaryUrl,
-                            selectedUrls.fallbackUrl, modelFile.sha256,
-                            (downloaded, total) -> {
-                                String progress = total > 0
+                    ModelDownloader.Progress progressCallback = (downloaded, total) -> {
+                                String progressText = total > 0
                                         ? Math.round(downloaded * 100f / total) + "%"
                                         : humanBytes(downloaded);
                                 ModelOperationCoordinator.publishProgress(handle,
                                         "正在下载 " + directoryName
                                                 + "\n" + (fileIndex + 1) + "/" + entry.files.size()
-                                                + " · " + modelFile.path + " · " + progress,
+                                                + " · " + modelFile.path + " · " + progressText,
                                         ui.stateInfo, downloaded, total);
-                            });
+                            };
+                    if ("gzip".equals(modelFile.compression)) {
+                        ModelDownloader.downloadGzip(target, selectedUrls.primaryUrl,
+                                selectedUrls.fallbackUrl, modelFile.archiveSha256,
+                                modelFile.sha256, progressCallback);
+                    } else {
+                        ModelDownloader.download(target, selectedUrls.primaryUrl,
+                                selectedUrls.fallbackUrl, modelFile.sha256, progressCallback);
+                    }
                 }
                 writeRecommendedManifest(destination, entry);
                 successful = true;
@@ -1878,7 +2009,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 finalColor = ui.stateSuccess;
             } catch (Exception error) {
                 finalStatus = "模型下载暂停：" + conciseError(error)
-                        + "\n再次点击下载可从 .part 文件继续。";
+                        + "\n再次点击下载会继续或复用已校验文件。";
             } finally {
                 ModelOperationCoordinator.complete(
                         handle, successful, finalStatus, finalColor);
@@ -1889,6 +2020,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private String selectedModelDownloadSource() {
         return ModelDownloadSource.normalize(preferences.getString(
                 PREF_MODEL_DOWNLOAD_SOURCE, ModelDownloadSource.AUTO));
+    }
+
+    private static String downloadSourceLabel(ModelCatalog.Entry entry, String preference) {
+        if (entry.usesOfficialDownloads() && !entry.requiresRepositoryDownloads()) {
+            return entry.source.toLowerCase(java.util.Locale.ROOT).contains("mozilla")
+                    ? "Mozilla 模型官方源" : "模型官方源";
+        }
+        return ModelDownloadSource.label(preference);
     }
 
 
@@ -2271,6 +2410,102 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             notificationPermissionButton.setVisibility(View.VISIBLE);
         }
         updateConfigurationSummary();
+    }
+
+    private void refreshDiagnosticLogState() {
+        if (diagnosticLogSwitch == null || diagnosticLogPathValue == null
+                || shareDiagnosticLogButton == null) {
+            return;
+        }
+        boolean enabled = preferences.getBoolean(PREF_DIAGNOSTIC_LOG_ENABLED, false);
+        if (diagnosticLogSwitch.isChecked() != enabled) {
+            diagnosticLogSwitch.setChecked(enabled);
+        }
+        setBooleanStateDescription(diagnosticLogSwitch, enabled);
+        String status = preferences.getString(PREF_DIAGNOSTIC_LOG_STATUS,
+                enabled ? DiagnosticLogCapture.STATUS_WAITING
+                        : DiagnosticLogCapture.STATUS_DISABLED);
+        String message = preferences.getString(PREF_DIAGNOSTIC_LOG_MESSAGE,
+                enabled ? "启动实时字幕后开始记录" : "诊断日志已关闭");
+        StringBuilder display = new StringBuilder();
+        if (DiagnosticLogCapture.STATUS_RECORDING.equals(status)) {
+            display.append("正在记录");
+        } else if (DiagnosticLogCapture.STATUS_STARTING.equals(status)) {
+            display.append("正在创建日志");
+        } else if (DiagnosticLogCapture.STATUS_ERROR.equals(status)) {
+            display.append("记录失败");
+        } else if (DiagnosticLogCapture.STATUS_STOPPED.equals(status)) {
+            display.append("最近日志已完成");
+        } else if (DiagnosticLogCapture.STATUS_WAITING.equals(status) && enabled) {
+            display.append("已开启，启动实时字幕后开始记录");
+        } else {
+            display.append("已关闭");
+        }
+        if (message != null && !message.isEmpty()
+                && display.indexOf(message) < 0
+                && !DiagnosticLogCapture.STATUS_RECORDING.equals(status)) {
+            display.append(" · ").append(message);
+        }
+        appendDiagnosticPath(display, "总日志",
+                preferences.getString(PREF_DIAGNOSTIC_LOG_PATH, ""));
+        appendDiagnosticPath(display, "识别日志",
+                preferences.getString(PREF_DIAGNOSTIC_ASR_LOG_PATH, ""));
+        appendDiagnosticPath(display, "翻译日志",
+                preferences.getString(PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH, ""));
+        diagnosticLogPathValue.setText(display.toString());
+        shareDiagnosticLogButton.setEnabled(!diagnosticLogUris().isEmpty());
+    }
+
+    private void shareDiagnosticLog() {
+        ArrayList<Uri> uris = diagnosticLogUris();
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "还没有可分享的日志", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent share = new Intent(uris.size() == 1
+                ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+        share.setType("text/plain");
+        if (uris.size() == 1) {
+            share.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        } else {
+            share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        }
+        ClipData clipData = ClipData.newRawUri("LinguaLive diagnostic logs", uris.get(0));
+        for (int index = 1; index < uris.size(); index++) {
+            clipData.addItem(new ClipData.Item(uris.get(index)));
+        }
+        share.setClipData(clipData);
+        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(share, "分享诊断日志"));
+        } catch (RuntimeException exception) {
+            Toast.makeText(this, "无法打开分享面板", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void appendDiagnosticPath(StringBuilder display, String label, String path) {
+        if (path != null && !path.isEmpty()) {
+            display.append("\n").append(label).append("：").append(path);
+        }
+    }
+
+    private ArrayList<Uri> diagnosticLogUris() {
+        ArrayList<Uri> result = new ArrayList<>();
+        addDiagnosticUri(result, preferences.getString(PREF_DIAGNOSTIC_LOG_URI, ""));
+        addDiagnosticUri(result, preferences.getString(PREF_DIAGNOSTIC_ASR_LOG_URI, ""));
+        addDiagnosticUri(result,
+                preferences.getString(PREF_DIAGNOSTIC_TRANSLATION_LOG_URI, ""));
+        return result;
+    }
+
+    private static void addDiagnosticUri(ArrayList<Uri> target, String value) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        Uri uri = Uri.parse(value);
+        if (!target.contains(uri)) {
+            target.add(uri);
+        }
     }
 
     private boolean notificationsEnabled() {
@@ -3123,6 +3358,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 return "该翻译模型仅支持 " + model.sourceLanguage + " 作为输入语言";
             }
         }
+        if (!TranslationModelCompatibility.matchesCapabilities(selectedInputLanguage(),
+                model.sourceLanguage, model.languages)) {
+            return "该翻译模型不支持输入语言 " + selectedInputLanguageLabel();
+        }
         String fixedTarget = TranslationModelCompatibility.fixedLanguage(model.targetLanguage);
         if (!fixedTarget.isEmpty()) {
             if (findTargetLanguageIndex(fixedTarget) < 0) {
@@ -3135,7 +3374,22 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         return null;
     }
 
+    private String recognitionConfigurationError(ModelRepository.ModelInfo model) {
+        String fixedSource = TranslationModelCompatibility.fixedLanguage(model.sourceLanguage);
+        if (!fixedSource.isEmpty() && findInputLanguageIndex(fixedSource) < 0) {
+            return "当前版本不支持该识别模型的源语言：" + model.sourceLanguage;
+        }
+        if (!TranslationModelCompatibility.matchesCapabilities(selectedInputLanguage(),
+                model.sourceLanguage, model.languages)) {
+            return "该识别模型不支持输入语言 " + selectedInputLanguageLabel();
+        }
+        return null;
+    }
+
     private int findTargetLanguageIndex(String code) {
+        if (code == null || code.trim().isEmpty()) {
+            return -1;
+        }
         for (int index = 0; index < TARGET_LANGUAGE_CODES.length; index++) {
             if (TranslationModelCompatibility.matches(TARGET_LANGUAGE_CODES[index], code)
                     && TranslationModelCompatibility.matches(code,
@@ -3147,6 +3401,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private int findInputLanguageIndex(String code) {
+        if (code == null || code.trim().isEmpty()) {
+            return -1;
+        }
         for (int index = 0; index < INPUT_LANGUAGE_CODES.length; index++) {
             if (TranslationModelCompatibility.matches(INPUT_LANGUAGE_CODES[index], code)
                     && TranslationModelCompatibility.matches(code,
@@ -3746,11 +4003,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             translationProbeButton.setEnabled(!busy);
         }
         if (downloadRecognitionButton != null) {
-            downloadRecognitionButton.setText(asrActive ? "下载中…" : "下载");
+            downloadRecognitionButton.setText(asrActive ? "下载中…" : "获取模型");
             downloadRecognitionButton.setEnabled(!busy);
         }
         if (downloadTranslationButton != null) {
-            downloadTranslationButton.setText(translationActive ? "下载中…" : "下载");
+            downloadTranslationButton.setText(translationActive ? "下载中…" : "获取模型");
             downloadTranslationButton.setEnabled(!busy);
         }
         if (importRecognitionButton != null) {

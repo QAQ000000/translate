@@ -47,7 +47,19 @@
       "performance": "状态化流式识别；K20 Pro 实测首个 partial P50 约 0.93 秒，实时因子约 0.43",
       "strengths": "支持日英中等多语种；持续修正 partial，并由模型判断句末",
       "requirements": "约 324 MiB；实验模型；本机建议使用 CPU 核心 4、5、6",
-      "priority": 120
+      "priority": 120,
+      "download": {
+        "directory": "sherpa-online-zipformer-multilingual-2025-02-10",
+        "modelScopeRepository": "admin2558/lingualive-streaming-zipformer-multilingual-int8",
+        "modelScopeRevision": "master",
+        "files": [
+          { "path": "encoder-epoch-75-avg-11-chunk-16-left-128.int8.onnx", "sha256": "f9001ed7a9e46d0294438c1a30cd7c72d1cc4bdd4e7880edbcda36f67081e32e" },
+          { "path": "decoder-epoch-75-avg-11-chunk-16-left-128.onnx", "sha256": "7ebc63f34b21c8efb4a41a5a2eee7fe1448829ce0230ecc5369e67fc14d90d48" },
+          { "path": "joiner-epoch-75-avg-11-chunk-16-left-128.int8.onnx", "sha256": "db88e3172323551abaa99b91b18fb422a27ea4a834fd0db10389f9478816f917" },
+          { "path": "tokens.txt", "sha256": "784f24950f6bcce1b0021035632dd60fd4617ecd8ca0581ab57d7b39d77ba5ab" },
+          { "path": "bpe.model", "sha256": "027731f33cff7266f2878c6fb7e478cf4af983962e311bb565112792794c13cd" }
+        ]
+      }
     },
     {
       "id": "ReazonSpeech-Zipformer-ja-int8",
@@ -65,7 +77,18 @@
       "performance": "原生流式识别；面向日语连续语音",
       "strengths": "新闻和技术日语优先，连续解码延迟低",
       "requirements": "约 162 MiB；建议 2–3 个性能核；仅支持日语",
-      "priority": 110
+      "priority": 110,
+      "download": {
+        "directory": "ReazonSpeech-Zipformer-ja-int8",
+        "modelScopeRepository": "admin2558/lingualive-reazonspeech-ja-int8",
+        "modelScopeRevision": "master",
+        "files": [
+          { "path": "encoder-epoch-99-avg-1.int8.onnx", "sha256": "2c7bd08a8a99f9ddd0d9e458456577b1f6279214e51426f114f9eced44c54e1d" },
+          { "path": "decoder-epoch-99-avg-1.onnx", "sha256": "58b18211ae06265466bfa17172dab574df94f76c8bcb61a3640c28ba860e4124" },
+          { "path": "joiner-epoch-99-avg-1.int8.onnx", "sha256": "49cc7ea1d3d35a40a27442db5e89996da64bf0e683a903dce76e99e57a12e4de" },
+          { "path": "tokens.txt", "sha256": "2c3ac659818a48a0c04010e0593bbc4d7c8a24a054340b01131499c05fd52def" }
+        ]
+      }
     },
     {
       "id": "HY-MT1.5-1.8B-Q4_K_M",
@@ -132,6 +155,138 @@
       }
     },
     {
+      "id": "OPUS-MT-zh-en",
+      "displayName": "OPUS-MT 中文→英语 INT8",
+      "summary": "低延迟 · 中文直译英语 · 固定语言方向 · 111 MB",
+      "role": "translation",
+      "format": "onnx",
+      "engine": "onnxruntime-marian",
+      "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "Xenova/opus-mt-zh-en",
+      "version": "1.0.0",
+      "size": "111 MB",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "performance": "低延迟；固定中英方向，适合中文节目输出英语字幕",
+      "strengths": "中文直接翻译为英语，CPU 和存储开销低",
+      "requirements": "约 111 MB；仅支持中文到英语",
+      "priority": 95,
+      "download": {
+        "directory": "OPUS-MT-zh-en",
+        "modelScopeRepository": "Xenova/opus-mt-zh-en",
+        "huggingFaceRepository": "Xenova/opus-mt-zh-en",
+        "modelScopeRevision": "master",
+        "huggingFaceRevision": "main",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "84d5e171b626bc8b6b220d022ac58696e9528c25deeacca62b5cbf4364547a99" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "c6b7f04ff1ba0fbd1bf6852599b4c0cad6fe512d57cd887f44ef36cf705424cb" },
+          { "path": "config.json" },
+          { "path": "source.spm" },
+          { "path": "target.spm" },
+          { "path": "vocab.json" }
+        ]
+      }
+    },
+    {
+      "id": "OPUS-MT-ja-en",
+      "displayName": "OPUS-MT 日语→英语 INT8",
+      "summary": "低延迟 · 日语直译英语 · 固定语言方向 · 107 MB",
+      "role": "translation",
+      "format": "onnx",
+      "engine": "onnxruntime-marian",
+      "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "Xenova/opus-mt-ja-en",
+      "version": "1.0.0",
+      "size": "107 MB",
+      "sourceLanguage": "ja",
+      "targetLanguage": "en",
+      "performance": "低延迟；固定日英方向，适合日语影视输出英语字幕",
+      "strengths": "日语直接翻译为英语，无中转模型",
+      "requirements": "约 107 MB；仅支持日语到英语",
+      "priority": 90,
+      "download": {
+        "directory": "OPUS-MT-ja-en",
+        "modelScopeRepository": "Xenova/opus-mt-ja-en",
+        "huggingFaceRepository": "Xenova/opus-mt-ja-en",
+        "modelScopeRevision": "master",
+        "huggingFaceRevision": "main",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "345262b16bcdda1468b0f3380c112b7ce79f731176b4b1d21f6edd5b2ae0d25c" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "b304d0014e4e1575437b6af95467b6cb54405d923732d8359113bd6dbbee93c0" },
+          { "path": "config.json" },
+          { "path": "source.spm" },
+          { "path": "target.spm" },
+          { "path": "vocab.json" }
+        ]
+      }
+    },
+    {
+      "id": "OPUS-MT-ko-en",
+      "displayName": "OPUS-MT 韩语→英语 INT8",
+      "summary": "低延迟 · 韩语直译英语 · 固定语言方向 · 111 MB",
+      "role": "translation",
+      "format": "onnx",
+      "engine": "onnxruntime-marian",
+      "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "Xenova/opus-mt-ko-en",
+      "version": "1.0.0",
+      "size": "111 MB",
+      "sourceLanguage": "ko",
+      "targetLanguage": "en",
+      "performance": "低延迟；固定韩英方向，适合韩语影视输出英语字幕",
+      "strengths": "韩语直接翻译为英语，无中转模型",
+      "requirements": "约 111 MB；仅支持韩语到英语",
+      "priority": 85,
+      "download": {
+        "directory": "OPUS-MT-ko-en",
+        "modelScopeRepository": "Xenova/opus-mt-ko-en",
+        "huggingFaceRepository": "Xenova/opus-mt-ko-en",
+        "modelScopeRevision": "master",
+        "huggingFaceRevision": "main",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "210e1d2cb5b457cdeeffe288099cc9d1df9f13c35dc3d39fde4ba252af877380" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "e131732653a6d3cec42a8b65f8844980042b036bdaca931446bc4b3530bc3506" },
+          { "path": "config.json" },
+          { "path": "source.spm" },
+          { "path": "target.spm" },
+          { "path": "vocab.json" }
+        ]
+      }
+    },
+    {
+      "id": "OPUS-MT-en-ja",
+      "displayName": "OPUS-MT 英语→日语 INT8",
+      "summary": "低延迟 · 英语直译日语 · 固定语言方向 · 93 MB",
+      "role": "translation",
+      "format": "onnx",
+      "engine": "onnxruntime-marian",
+      "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "Xenova/opus-mt-en-jap",
+      "version": "1.0.0",
+      "size": "93 MB",
+      "sourceLanguage": "en",
+      "targetLanguage": "ja",
+      "performance": "低延迟；固定英日方向，短句响应快",
+      "strengths": "英语直接翻译为日语，模型体积较小",
+      "requirements": "约 93 MB；仅支持英语到日语",
+      "priority": 75,
+      "download": {
+        "directory": "OPUS-MT-en-ja",
+        "modelScopeRepository": "Xenova/opus-mt-en-jap",
+        "huggingFaceRepository": "Xenova/opus-mt-en-jap",
+        "modelScopeRevision": "master",
+        "huggingFaceRevision": "main",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "4062a86cbec1d388e779294f07b784179d87a648c90771e94879b3a28cd96be7" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "084c7544b640eeea722b4858328f479d804236b916a2bec761442ff062726619" },
+          { "path": "config.json" },
+          { "path": "source.spm" },
+          { "path": "target.spm", "sha256": "7d5ec21daca7dccb7a9df371b699def40ddd9d0c24cef855e44e31a39b96af55" },
+          { "path": "vocab.json" }
+        ]
+      }
+    },
+    {
       "id": "OPUS-MT-ja-zh",
       "displayName": "OPUS-MT 日语→简中 INT8",
       "summary": "极速 · 日语直译简中 · 实际字幕平均约 0.11 秒 · 151 MB",
@@ -139,13 +294,28 @@
       "format": "onnx",
       "engine": "onnxruntime-marian",
       "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "shun89/opus-mt-ja-zh",
+      "version": "1.0.0-int8",
       "size": "151 MB",
       "sourceLanguage": "ja",
       "targetLanguage": "zh-CN",
       "performance": "实际字幕平均约 0.11 秒，适合频繁更新草稿",
       "strengths": "日语到简体中文的低延迟定向翻译",
       "requirements": "约 151 MB；可能出现语义反转、主语和口语动作错误",
-      "priority": 80
+      "priority": 80,
+      "download": {
+        "directory": "OPUS-MT-ja-zh",
+        "modelScopeRepository": "admin2558/lingualive-opus-mt-ja-zh-int8-onnx",
+        "modelScopeRevision": "master",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "4f16caecef520ccb4a34f110a9ffc5b4ecb8ddcbfdea62c04d86f51b317bb633" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "138ac1d8b0715596aeb6907c4ac0721a27e442ec930e55d7a9f00eb557efb096" },
+          { "path": "config.json", "sha256": "18de0d1370e79dc320f91b63692582e3e2e970a63690c946f70a2d1cba4a7a73" },
+          { "path": "source.spm", "sha256": "25103859c8bbbe317e69b07551c55c53dc7943eebf078c56fbf5bc7f96d63289" },
+          { "path": "target.spm", "sha256": "fe81460cde65383464718c26789ff8c5d818719c3f2c2c3cd36f42532579c56e" },
+          { "path": "vocab.json", "sha256": "475501ee1f35876ec50894ef34ef88e949cc92c688da24ccb26abcc3281c0256" }
+        ]
+      }
     },
     {
       "id": "OPUS-MT-ko-zh",
@@ -155,13 +325,28 @@
       "format": "onnx",
       "engine": "onnxruntime-marian",
       "entry": "onnx/encoder_model_quantized.onnx",
+      "source": "shun89/opus-mt-ko-zh",
+      "version": "1.0.0-int8",
       "size": "151 MB",
       "sourceLanguage": "ko",
       "targetLanguage": "zh-CN",
       "performance": "短句平均约 0.12 秒，适合频繁更新草稿",
       "strengths": "韩语到简体中文的低延迟定向翻译",
       "requirements": "约 151 MB；语义稳定性低于日语版",
-      "priority": 70
+      "priority": 70,
+      "download": {
+        "directory": "OPUS-MT-ko-zh",
+        "modelScopeRepository": "admin2558/lingualive-opus-mt-ko-zh-int8-onnx",
+        "modelScopeRevision": "master",
+        "files": [
+          { "path": "onnx/encoder_model_quantized.onnx", "sha256": "a526122f378eb09c208ba54d05ace47f31dc8de7070c0e41b39b325eb8d6f2e5" },
+          { "path": "onnx/decoder_model_merged_quantized.onnx", "sha256": "3181b4edce8b2f6e9b94ee89b3e0e6d4ef1c3063966415101fed96bf3d376a8c" },
+          { "path": "config.json", "sha256": "18de0d1370e79dc320f91b63692582e3e2e970a63690c946f70a2d1cba4a7a73" },
+          { "path": "source.spm", "sha256": "84cdae01d9a780fcf2f7bf775665af53b46245b0b9ac5605940094a060507759" },
+          { "path": "target.spm", "sha256": "5307f03c20e377525afb0f30675cc6ff74d092269cf3629f87115f1c336c435f" },
+          { "path": "vocab.json", "sha256": "234b07d769b3888c2c3758f8d80edc1830d0f46aba0f1dae9c7e45b2de1843b0" }
+        ]
+      }
     },
     {
       "id": "Bergamot-ja-en-zh",
@@ -177,7 +362,73 @@
       "performance": "模型体积小、CPU 推理快",
       "strengths": "轻量日语字幕",
       "requirements": "约 105 MB；通过英语中转，语气、主语和动作含义可能损失",
-      "priority": 40
+      "source": "Mozilla Translations model registry",
+      "version": "2026-08",
+      "priority": 40,
+      "download": {
+        "directory": "Bergamot-ja-en-zh",
+        "files": [
+          {
+            "path": "stage1/config.yml",
+            "sha256": "cb57779dc78d1ad86c458fbfa7b4d3aa2c4ceecf9a4037c9f37d9084de0e5cc5",
+            "content": "models:\n  - model.jaen.intgemm.alphas.bin\nvocabs:\n  - vocab.jaen.spm\n  - vocab.jaen.spm\nshortlist:\n  - lex.50.50.jaen.s2t.bin\n  - false\nbeam-size: 1\nnormalize: 1.0\nword-penalty: 0\nmax-length-break: 128\nmini-batch-words: 1024\nworkspace: 128\nmax-length-factor: 2.0\nskip-cost: true\ncpu-threads: 1\nquiet: true\nquiet-translation: true\ngemm-precision: int8shiftAlphaAll\nalignment: soft\n"
+          },
+          {
+            "path": "stage1/model.jaen.intgemm.alphas.bin",
+            "sha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_retrain_base-memory_NLRJLD_pQFyrvgKtbie2nA/exported/model.jaen.intgemm.alphas.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "ae56ffbb5556d8e4240b2f208a7c7a2449a4b627ac9d673981ed29eaadaab79d"
+          },
+          {
+            "path": "stage1/lex.50.50.jaen.s2t.bin",
+            "sha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_retrain_base-memory_NLRJLD_pQFyrvgKtbie2nA/exported/lex.50.50.jaen.s2t.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "438152f5ccd982edb43e88ef51305e3ae7c7b66ee5c20a8fa425e9f1822f9b9b"
+          },
+          {
+            "path": "stage1/vocab.jaen.spm",
+            "sha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_retrain_base-memory_NLRJLD_pQFyrvgKtbie2nA/exported/vocab.jaen.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "12d693f5055525d5cc1e133c8c1b8ed787c77b9bb797400d9a14382ac69c1236"
+          },
+          {
+            "path": "stage2/config.yml",
+            "sha256": "77a3174e2fa967d8f95fc124da09f4379add1f56a59e2e4572a5b9f7613c1d45",
+            "content": "models:\n  - model.enzh.intgemm.alphas.bin\nvocabs:\n  - srcvocab.enzh.spm\n  - trgvocab.enzh.spm\nshortlist:\n  - lex.50.50.enzh.s2t.bin\n  - false\nbeam-size: 1\nnormalize: 1.0\nword-penalty: 0\nmax-length-break: 128\nmini-batch-words: 1024\nworkspace: 128\nmax-length-factor: 2.0\nskip-cost: true\ncpu-threads: 1\nquiet: true\nquiet-translation: true\ngemm-precision: int8shiftAlphaAll\nalignment: soft\n"
+          },
+          {
+            "path": "stage2/model.enzh.intgemm.alphas.bin",
+            "sha256": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/model.enzh.intgemm.alphas.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "7f255403b3bb2502f08ac4d5ca397a8a5a13f899d2f2e987a4934e089d241d16"
+          },
+          {
+            "path": "stage2/lex.50.50.enzh.s2t.bin",
+            "sha256": "8575d8daa10e2dbff316dcdf8e1ce475357bcc2c92bdc63b736a2d5add22f681",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/lex.50.50.enzh.s2t.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "806f75821c0b838f4a8f4afe5bab3db8289cb7e5187753ba04c3bceadd75687a"
+          },
+          {
+            "path": "stage2/srcvocab.enzh.spm",
+            "sha256": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/srcvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "7846e3c236388390f4e5d321f8413d67f34c1bab5f066165eeb673bfd07607cc"
+          },
+          {
+            "path": "stage2/trgvocab.enzh.spm",
+            "sha256": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/trgvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "4d641ce165b1f8478ee2ffb5149d2d46fab3779dc8fa1e9b97f9af1d2206c091"
+          }
+        ]
+      }
     },
     {
       "id": "Bergamot-ko-en-zh",
@@ -193,7 +444,73 @@
       "performance": "模型体积小、CPU 推理快",
       "strengths": "轻量韩语字幕",
       "requirements": "约 104 MB；通过英语中转，语气、主语和动作含义可能损失",
-      "priority": 30
+      "source": "Mozilla Translations model registry",
+      "version": "2026-08",
+      "priority": 30,
+      "download": {
+        "directory": "Bergamot-ko-en-zh",
+        "files": [
+          {
+            "path": "stage1/config.yml",
+            "sha256": "570d418005189978effb7c798ff773c583c3f72bd91c83e4f12eb59b3c13adf0",
+            "content": "models:\n  - model.koen.intgemm.alphas.bin\nvocabs:\n  - vocab.koen.spm\n  - vocab.koen.spm\nshortlist:\n  - lex.50.50.koen.s2t.bin\n  - false\nbeam-size: 1\nnormalize: 1.0\nword-penalty: 0\nmax-length-break: 128\nmini-batch-words: 1024\nworkspace: 128\nmax-length-factor: 2.0\nskip-cost: true\ncpu-threads: 1\nquiet: true\nquiet-translation: true\ngemm-precision: int8shiftAlphaAll\nalignment: soft\n"
+          },
+          {
+            "path": "stage1/model.koen.intgemm.alphas.bin",
+            "sha256": "7cb30cbc0a86e242084756445268a2346136771c92b884d9b4ebb077f67d5507",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_retrain_base-memory_QgYNtG3BTzKBFSV1wl06Pg/exported/model.koen.intgemm.alphas.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "1fa9af76c6a954fce14243d698c02edea38b74b1f3d149ca6a4d7f8f88ba1b92"
+          },
+          {
+            "path": "stage1/lex.50.50.koen.s2t.bin",
+            "sha256": "b26291f063ce216a74239275f0485534a38111203e59d42a2a56ba62d6eeb196",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_retrain_base-memory_QgYNtG3BTzKBFSV1wl06Pg/exported/lex.50.50.koen.s2t.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "92d595d9e7cab334cf4560c4f66d0439bc4b9aeb644852f4eb280ccaf9aed587"
+          },
+          {
+            "path": "stage1/vocab.koen.spm",
+            "sha256": "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_retrain_base-memory_QgYNtG3BTzKBFSV1wl06Pg/exported/vocab.koen.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "3b17fba7f58bde82f4ebd7ea0f51fa96fc22c8c5c20a4e905e0498f6da0ca46c"
+          },
+          {
+            "path": "stage2/config.yml",
+            "sha256": "77a3174e2fa967d8f95fc124da09f4379add1f56a59e2e4572a5b9f7613c1d45",
+            "content": "models:\n  - model.enzh.intgemm.alphas.bin\nvocabs:\n  - srcvocab.enzh.spm\n  - trgvocab.enzh.spm\nshortlist:\n  - lex.50.50.enzh.s2t.bin\n  - false\nbeam-size: 1\nnormalize: 1.0\nword-penalty: 0\nmax-length-break: 128\nmini-batch-words: 1024\nworkspace: 128\nmax-length-factor: 2.0\nskip-cost: true\ncpu-threads: 1\nquiet: true\nquiet-translation: true\ngemm-precision: int8shiftAlphaAll\nalignment: soft\n"
+          },
+          {
+            "path": "stage2/model.enzh.intgemm.alphas.bin",
+            "sha256": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/model.enzh.intgemm.alphas.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "7f255403b3bb2502f08ac4d5ca397a8a5a13f899d2f2e987a4934e089d241d16"
+          },
+          {
+            "path": "stage2/lex.50.50.enzh.s2t.bin",
+            "sha256": "8575d8daa10e2dbff316dcdf8e1ce475357bcc2c92bdc63b736a2d5add22f681",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/lex.50.50.enzh.s2t.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "806f75821c0b838f4a8f4afe5bab3db8289cb7e5187753ba04c3bceadd75687a"
+          },
+          {
+            "path": "stage2/srcvocab.enzh.spm",
+            "sha256": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/srcvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "7846e3c236388390f4e5d321f8413d67f34c1bab5f066165eeb673bfd07607cc"
+          },
+          {
+            "path": "stage2/trgvocab.enzh.spm",
+            "sha256": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/trgvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "4d641ce165b1f8478ee2ffb5149d2d46fab3779dc8fa1e9b97f9af1d2206c091"
+          }
+        ]
+      }
     },
     {
       "id": "Bergamot-en-zh",
@@ -209,7 +526,47 @@
       "performance": "最轻量英语字幕模型",
       "strengths": "固定语言对，适合低存储设备",
       "requirements": "约 52 MB；整体为传统机翻质量",
-      "priority": 20
+      "source": "Mozilla Translations model registry",
+      "version": "2026-08",
+      "priority": 20,
+      "download": {
+        "directory": "Bergamot-en-zh",
+        "files": [
+          {
+            "path": "config.yml",
+            "sha256": "77a3174e2fa967d8f95fc124da09f4379add1f56a59e2e4572a5b9f7613c1d45",
+            "content": "models:\n  - model.enzh.intgemm.alphas.bin\nvocabs:\n  - srcvocab.enzh.spm\n  - trgvocab.enzh.spm\nshortlist:\n  - lex.50.50.enzh.s2t.bin\n  - false\nbeam-size: 1\nnormalize: 1.0\nword-penalty: 0\nmax-length-break: 128\nmini-batch-words: 1024\nworkspace: 128\nmax-length-factor: 2.0\nskip-cost: true\ncpu-threads: 1\nquiet: true\nquiet-translation: true\ngemm-precision: int8shiftAlphaAll\nalignment: soft\n"
+          },
+          {
+            "path": "model.enzh.intgemm.alphas.bin",
+            "sha256": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/model.enzh.intgemm.alphas.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "7f255403b3bb2502f08ac4d5ca397a8a5a13f899d2f2e987a4934e089d241d16"
+          },
+          {
+            "path": "lex.50.50.enzh.s2t.bin",
+            "sha256": "8575d8daa10e2dbff316dcdf8e1ce475357bcc2c92bdc63b736a2d5add22f681",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/lex.50.50.enzh.s2t.bin.gz",
+            "compression": "gzip",
+            "archiveSha256": "806f75821c0b838f4a8f4afe5bab3db8289cb7e5187753ba04c3bceadd75687a"
+          },
+          {
+            "path": "srcvocab.enzh.spm",
+            "sha256": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/srcvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "7846e3c236388390f4e5d321f8413d67f34c1bab5f066165eeb673bfd07607cc"
+          },
+          {
+            "path": "trgvocab.enzh.spm",
+            "sha256": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+            "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/trgvocab.enzh.spm.gz",
+            "compression": "gzip",
+            "archiveSha256": "4d641ce165b1f8478ee2ffb5149d2d46fab3779dc8fa1e9b97f9af1d2206c091"
+          }
+        ]
+      }
     },
     {
       "id": "Hy-MT1.5-1.8B-1.25bit",

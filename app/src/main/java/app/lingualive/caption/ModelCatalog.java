@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,6 +23,7 @@ final class ModelCatalog {
     private static final int MAX_CATALOG_BYTES = 2 * 1024 * 1024;
     private static final int MAX_CATALOG_ENTRIES = 256;
     private static final int MAX_EXTERNAL_FILES = 32;
+    private static final int MAX_INLINE_CONTENT_BYTES = 64 * 1024;
     private static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
     private static final Pattern REPOSITORY = Pattern.compile("[^/\\\\\\s]+/[^/\\\\\\s]+");
 
@@ -129,9 +131,15 @@ final class ModelCatalog {
     }
 
     List<Entry> recommended(String role) {
+        List<Entry> result = available(role);
+        result.removeIf(entry -> !entry.recommended);
+        return result;
+    }
+
+    List<Entry> available(String role) {
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries.values()) {
-            if (entry.recommended && entry.role.equalsIgnoreCase(role)) {
+            if (!entry.retired && entry.role.equalsIgnoreCase(role)) {
                 result.add(entry);
             }
         }
@@ -252,7 +260,7 @@ final class ModelCatalog {
                 if (directory.isEmpty() || files.isEmpty() || entry.isEmpty()
                         || "unknown".equalsIgnoreCase(format)
                         || "unknown".equalsIgnoreCase(engine)
-                        || (modelScope.isEmpty() && huggingFace.isEmpty()) || !entryIncluded) {
+                        || !allFilesObtainable(files, modelScope, huggingFace) || !entryIncluded) {
                     throw new IllegalArgumentException(
                             "recommended model needs complete download metadata: " + id);
                 }
@@ -267,6 +275,41 @@ final class ModelCatalog {
                     readStrings(json.optJSONArray("languages")), json.optBoolean("retired", false),
                     recommended, json.optInt("priority", 0), directory, modelScope, huggingFace,
                     modelScopeRevision, huggingFaceRevision, files);
+        }
+
+        boolean canDownload() {
+            return !directoryName.isEmpty() && !entry.isEmpty() && !files.isEmpty()
+                    && allFilesObtainable(files, modelScopeRepository, huggingFaceRepository);
+        }
+
+        boolean usesOfficialDownloads() {
+            for (DownloadFile file : files) {
+                if (!file.url.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        boolean requiresRepositoryDownloads() {
+            for (DownloadFile file : files) {
+                if (file.url.isEmpty() && file.content.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean allFilesObtainable(List<DownloadFile> files,
+                                                   String modelScope,
+                                                   String huggingFace) {
+            boolean repositoryAvailable = !modelScope.isEmpty() || !huggingFace.isEmpty();
+            for (DownloadFile file : files) {
+                if (!repositoryAvailable && file.url.isEmpty() && file.content.isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static String required(JSONObject json, String key) {
@@ -320,10 +363,19 @@ final class ModelCatalog {
     static final class DownloadFile {
         final String path;
         final String sha256;
+        final String url;
+        final String compression;
+        final String archiveSha256;
+        final String content;
 
-        private DownloadFile(String path, String sha256) {
+        private DownloadFile(String path, String sha256, String url, String compression,
+                             String archiveSha256, String content) {
             this.path = path;
             this.sha256 = sha256;
+            this.url = url;
+            this.compression = compression;
+            this.archiveSha256 = archiveSha256;
+            this.content = content;
         }
 
         private static DownloadFile fromJson(JSONObject json) {
@@ -338,7 +390,42 @@ final class ModelCatalog {
             if (!sha256.isEmpty() && !SHA256.matcher(sha256).matches()) {
                 throw new IllegalArgumentException("invalid SHA-256 for " + path);
             }
-            return new DownloadFile(path, sha256);
+            String url = clean(json.optString("url", ""));
+            if (!url.isEmpty()) {
+                try {
+                    URI parsed = new URI(url);
+                    if (!"https".equalsIgnoreCase(parsed.getScheme())
+                            || parsed.getHost() == null || parsed.getHost().isEmpty()
+                            || parsed.getUserInfo() != null) {
+                        throw new IllegalArgumentException(
+                                "download URL must use HTTPS for " + path);
+                    }
+                } catch (java.net.URISyntaxException error) {
+                    throw new IllegalArgumentException("invalid download URL for " + path, error);
+                }
+            }
+            String compression = clean(json.optString("compression", "")).toLowerCase(Locale.ROOT);
+            if (!compression.isEmpty() && !"gzip".equals(compression)) {
+                throw new IllegalArgumentException("unsupported compression for " + path);
+            }
+            String archiveSha256 = clean(json.optString("archiveSha256", ""));
+            if (!archiveSha256.isEmpty() && !SHA256.matcher(archiveSha256).matches()) {
+                throw new IllegalArgumentException("invalid archive SHA-256 for " + path);
+            }
+            String content = json.has("content") ? json.optString("content", "") : "";
+            if (content.getBytes(StandardCharsets.UTF_8).length > MAX_INLINE_CONTENT_BYTES) {
+                throw new IllegalArgumentException("inline content is too large for " + path);
+            }
+            if (!content.isEmpty() && (!url.isEmpty() || !compression.isEmpty()
+                    || !archiveSha256.isEmpty())) {
+                throw new IllegalArgumentException("inline content cannot also be downloaded: " + path);
+            }
+            if (!compression.isEmpty() && (url.isEmpty() || archiveSha256.isEmpty()
+                    || sha256.isEmpty())) {
+                throw new IllegalArgumentException(
+                        "compressed download needs URL and both SHA-256 values for " + path);
+            }
+            return new DownloadFile(path, sha256, url, compression, archiveSha256, content);
         }
     }
 

@@ -5,12 +5,14 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class SemanticTranslationBufferTest {
     @Test
     public void stableChunkLimitMatchesDeviceTranslationBudget() {
         assertEquals(48, SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS);
+        assertEquals(32, SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS);
     }
 
     @Test
@@ -94,7 +96,7 @@ public final class SemanticTranslationBufferTest {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
         buffer.offerStable("12345678901234567890", false);
 
-        assertEquals("12345678901234567890 abcdefghijklmnopqrstuvwxyz",
+        assertEquals("12345678901234567890 abcdefghijk",
                 buffer.composeDraft("abcdefghijklmnopqrstuvwxyz"));
     }
 
@@ -107,5 +109,23 @@ public final class SemanticTranslationBufferTest {
 
         assertEquals("", buffer.pendingText());
         assertEquals("draft", buffer.composeDraft("draft"));
+    }
+
+    @Test
+    public void maturePendingTextCanBeDrainedWithoutSyntheticPunctuation() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        buffer.offerStable("this is a stable subtitle", false);
+
+        assertTrue(buffer.canDrainPending());
+        assertEquals("this is a stable subtitle", buffer.drainPending());
+        assertEquals("", buffer.pendingText());
+    }
+
+    @Test
+    public void shortPendingTextWaitsForMoreInformation() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        buffer.offerStable("你好世界", false);
+
+        assertFalse(buffer.canDrainPending());
     }
 }

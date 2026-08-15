@@ -77,6 +77,14 @@ public final class SettingsBridge {
         return result == null ? fallback : result.getBoolean(SettingsProvider.EXTRA_VALUE, fallback);
     }
 
+    public static String getString(Context context, String key, String fallback) {
+        Bundle extras = typed("string");
+        extras.putString(SettingsProvider.EXTRA_VALUE, fallback == null ? "" : fallback);
+        Bundle result = context.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_GET, key, extras);
+        return result == null ? fallback : result.getString(SettingsProvider.EXTRA_VALUE, fallback);
+    }
+
     private static Bundle typed(String type) {
         Bundle extras = new Bundle();
         extras.putString(SettingsProvider.EXTRA_TYPE, type);

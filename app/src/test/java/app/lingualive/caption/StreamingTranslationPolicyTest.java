@@ -12,8 +12,14 @@ public final class StreamingTranslationPolicyTest {
     }
 
     @Test
-    public void acceptsEightJapaneseCharacters() {
+    public void acceptsFiveJapaneseCharacters() {
+        assertTrue(StreamingTranslationPolicy.shouldTranslateDraft("動かないで"));
         assertTrue(StreamingTranslationPolicy.shouldTranslateDraft("これはリアル字幕です"));
+    }
+
+    @Test
+    public void rejectsJapaneseInterjectionBeforeEndpointMerging() {
+        assertFalse(StreamingTranslationPolicy.shouldTranslateDraft("あら"));
     }
 
     @Test
@@ -27,9 +33,9 @@ public final class StreamingTranslationPolicyTest {
                 new StreamingTranslationPolicy.DraftGate();
 
         assertTrue(gate.shouldSubmit("これはリアル字幕です", 100L));
-        assertFalse(gate.shouldSubmit("これはリアル字幕です更新しています", 700L));
-        assertFalse(gate.shouldSubmit("これはリアル字幕です更新中", 800L));
-        assertTrue(gate.shouldSubmit("これはリアル字幕です更新しています", 900L));
+        assertFalse(gate.shouldSubmit("これはリアル字幕です更新しています", 900L));
+        assertFalse(gate.shouldSubmit("これはリアル字幕です更新中", 1_299L));
+        assertTrue(gate.shouldSubmit("これはリアル字幕です更新しています", 1_300L));
     }
 
     @Test
@@ -38,7 +44,7 @@ public final class StreamingTranslationPolicyTest {
                 new StreamingTranslationPolicy.DraftGate();
 
         assertTrue(gate.shouldSubmit("これはリアル字幕です", 0L));
-        assertTrue(gate.shouldSubmit("これはリアル字幕です。", 800L));
+        assertTrue(gate.shouldSubmit("これはリアル字幕です。", 1_200L));
     }
 
     @Test

@@ -86,4 +86,17 @@ public final class CpuCoreSelectionTest {
         assertEquals(Math.min(3, CpuCoreSelection.coreCount()),
                 CpuCoreSelection.threadCount(mask));
     }
+
+    @Test
+    public void defaultAsrAndLlamaPoolsAreDisjointWhenEnoughCoresExist() {
+        if (CpuCoreSelection.coreCount() < 6) {
+            return;
+        }
+        long asrMask = CpuCoreSelection.defaultMask(
+                CpuCoreSelection.ROLE_ASR, "onnxruntime");
+        long translationMask = CpuCoreSelection.defaultMask(
+                CpuCoreSelection.ROLE_TRANSLATION, "llama.cpp");
+
+        assertEquals(0L, asrMask & translationMask);
+    }
 }

@@ -24,6 +24,16 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
+    public void requestAfterEndpointIsNotMergedIntoPreviousEndpoint() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("first", 20L, 20, "s:1", true);
+        queue.offerStable("second", 30L, 20, "s:2", false);
+
+        assertEquals("first", queue.poll().text);
+        assertEquals("second", queue.poll().text);
+    }
+
+    @Test
     public void draftsCoalesceToTheLatestValue() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         queue.offerDraft("old", 10L);

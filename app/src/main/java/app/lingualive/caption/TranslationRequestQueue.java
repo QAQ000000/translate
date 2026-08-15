@@ -18,27 +18,34 @@ final class TranslationRequestQueue {
         final long queuedAtMs;
         final String key;
         final int attemptCount;
+        private final boolean mergeBarrier;
 
         Request(String text, boolean stable, long queuedAtMs) {
-            this(text, stable, true, queuedAtMs, "", 0);
+            this(text, stable, true, queuedAtMs, "", 0, false);
         }
 
         Request(String text, boolean stable, long queuedAtMs, String key) {
-            this(text, stable, true, queuedAtMs, key, 0);
+            this(text, stable, true, queuedAtMs, key, 0, false);
         }
 
         Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key) {
-            this(text, stable, endpoint, queuedAtMs, key, 0);
+            this(text, stable, endpoint, queuedAtMs, key, 0, endpoint);
         }
 
         Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key,
                 int attemptCount) {
+            this(text, stable, endpoint, queuedAtMs, key, attemptCount, endpoint);
+        }
+
+        private Request(String text, boolean stable, boolean endpoint, long queuedAtMs, String key,
+                        int attemptCount, boolean mergeBarrier) {
             this.text = text;
             this.stable = stable;
             this.endpoint = endpoint;
             this.queuedAtMs = queuedAtMs;
             this.key = key == null ? "" : key;
             this.attemptCount = Math.max(0, attemptCount);
+            this.mergeBarrier = mergeBarrier;
         }
     }
 
@@ -48,15 +55,20 @@ final class TranslationRequestQueue {
     private final Set<String> acceptedKeys = new HashSet<>();
 
     void offerStable(String value, long nowMs) {
-        offerStable(value, nowMs, MAXIMUM_REQUEST_CHARACTERS);
+        offerStableInternal(value, nowMs, MAXIMUM_REQUEST_CHARACTERS, "", true, false);
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters, String key) {
-        offerStable(value, nowMs, maximumCharacters, key, true);
+        offerStableKey(value, nowMs, maximumCharacters, key, true, false);
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters, String key,
                      boolean endpoint) {
+        offerStableKey(value, nowMs, maximumCharacters, key, endpoint, endpoint);
+    }
+
+    private void offerStableKey(String value, long nowMs, int maximumCharacters, String key,
+                                boolean endpoint, boolean mergeBarrier) {
         String eventKey = key == null ? "" : key;
         if (!eventKey.isEmpty() && acceptedKeys.contains(eventKey)) {
             return;
@@ -65,7 +77,7 @@ final class TranslationRequestQueue {
                 ? null : new ArrayDeque<>(stableRequests);
         Request previousDraft = eventKey.isEmpty() ? null : latestDraft;
         boolean accepted = offerStableInternal(value, nowMs, maximumCharacters, eventKey,
-                endpoint);
+                endpoint, mergeBarrier);
         if (!eventKey.isEmpty()) {
             if (accepted) {
                 acceptedKeys.add(eventKey);
@@ -78,11 +90,11 @@ final class TranslationRequestQueue {
     }
 
     void offerStable(String value, long nowMs, int maximumCharacters) {
-        offerStableInternal(value, nowMs, maximumCharacters, "", true);
+        offerStableInternal(value, nowMs, maximumCharacters, "", true, false);
     }
 
     private boolean offerStableInternal(String value, long nowMs, int maximumCharacters,
-                                        String key, boolean endpoint) {
+                                        String key, boolean endpoint, boolean mergeBarrier) {
         String text = normalize(value);
         if (text.isEmpty()) {
             return false;
@@ -95,7 +107,7 @@ final class TranslationRequestQueue {
             int end = stableChunkEnd(text, start, limit);
             boolean chunkEndpoint = endpoint && end >= text.length();
             accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key,
-                    chunkEndpoint);
+                    chunkEndpoint, mergeBarrier && chunkEndpoint);
             start = end;
             while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
                 start++;
@@ -105,7 +117,7 @@ final class TranslationRequestQueue {
     }
 
     private boolean offerStableChunk(String text, long nowMs, int maximumCharacters, String key,
-                                     boolean endpoint) {
+                                     boolean endpoint, boolean mergeBarrier) {
         if (text.isEmpty()) {
             return true;
         }
@@ -114,14 +126,14 @@ final class TranslationRequestQueue {
                 && (key == null || key.isEmpty())) {
             return true;
         }
-        if (last != null && last.attemptCount == 0) {
+        if (last != null && last.attemptCount == 0 && !last.mergeBarrier) {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {
                 stableRequests.removeLast();
                 stableRequests.offerLast(new Request(combined, true,
                         last.endpoint || endpoint, last.queuedAtMs,
                         last.key.isEmpty() ? key : last.key + "," + key,
-                        Math.max(last.attemptCount, 0)));
+                        Math.max(last.attemptCount, 0), last.mergeBarrier || mergeBarrier));
                 return true;
             }
         }
@@ -130,7 +142,7 @@ final class TranslationRequestQueue {
             // Stable source is lossless: enter catch-up mode, but retain the request.
             overloaded = true;
         }
-        stableRequests.offerLast(new Request(text, true, endpoint, nowMs, key));
+        stableRequests.offerLast(new Request(text, true, endpoint, nowMs, key, 0, mergeBarrier));
         return true;
     }
 
@@ -188,7 +200,8 @@ final class TranslationRequestQueue {
             return;
         }
         stableRequests.offerFirst(new Request(request.text, true, request.endpoint,
-                request.queuedAtMs, request.key, request.attemptCount + 1));
+                request.queuedAtMs, request.key, request.attemptCount + 1,
+                request.mergeBarrier));
     }
 
     void clearDraft() {
@@ -243,7 +256,7 @@ final class TranslationRequestQueue {
     private static String separator(String previous, String current) {
         char left = previous.charAt(previous.length() - 1);
         char right = current.charAt(0);
-        return left < 128 && right < 128 ? " " : "";
+        return UnicodeText.shouldJoinWithSpace(previous, current) ? " " : "";
     }
 
     private static int stableChunkEnd(String text, int start, int maximumCharacters) {
@@ -257,17 +270,10 @@ final class TranslationRequestQueue {
                 return index + 1;
             }
         }
-        if (maximum < text.length() && Character.isLowSurrogate(text.charAt(maximum))) {
-            maximum--;
-        }
-        return Math.max(start + 1, maximum);
+        return Math.max(start + 1, UnicodeText.safeEnd(text, maximum));
     }
 
     private static boolean isBoundary(char value) {
-        return Character.isWhitespace(value) || value == ',' || value == ';' || value == ':'
-                || value == '.' || value == '!' || value == '?'
-                || value == '\u3001' || value == '\uff0c' || value == '\u3002'
-                || value == '\uff01' || value == '\uff1f'
-                || value == '\uff1b' || value == '\uff1a';
+        return UnicodeText.isSoftBoundary(value);
     }
 }

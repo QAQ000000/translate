@@ -37,7 +37,14 @@ final class ModelDownloadSource {
         if (HUGGING_FACE.equals(source)) {
             return new Selection(huggingFace, "", source);
         }
+        if (modelScope.isEmpty()) {
+            return new Selection(huggingFace, "", source);
+        }
         return new Selection(modelScope, huggingFace, source);
+    }
+
+    static Selection direct(String url) {
+        return new Selection(clean(url), "", "direct");
     }
 
     private static String clean(String value) {

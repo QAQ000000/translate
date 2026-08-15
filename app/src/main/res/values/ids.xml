@@ -46,6 +46,9 @@
     <item name="switch_translation" type="id" />
     <item name="switch_overlay_locked" type="id" />
     <item name="switch_text_shadow" type="id" />
+    <item name="switch_diagnostic_log" type="id" />
+    <item name="value_diagnostic_log_path" type="id" />
+    <item name="action_share_diagnostic_log" type="id" />
     <item name="input_preview_subtitle" type="id" />
     <item name="value_session_status" type="id" />
     <item name="value_session_detail" type="id" />

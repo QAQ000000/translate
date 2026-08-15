@@ -59,7 +59,7 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
         model.setDebug(false);
 
         EndpointConfig endpoint = new EndpointConfig(
-                new EndpointRule(false, 1.8f, 0.0f),
+                new EndpointRule(false, 3.0f, 0.0f),
                 new EndpointRule(true, 0.6f, 0.0f),
                 new EndpointRule(false, 0.0f, 12.0f));
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();

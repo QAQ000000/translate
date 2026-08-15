@@ -11,7 +11,9 @@ final class SemanticTranslationBuffer {
     // Keep stable requests below the device's single-thread translation knee.
     // A 72-character request caused multi-second queueing in the on-device run.
     static final int MAXIMUM_CHUNK_CHARACTERS = 48;
-    static final int MAXIMUM_DRAFT_CHARACTERS = 48;
+    static final int MAXIMUM_DRAFT_CHARACTERS = 32;
+    static final int MINIMUM_DRAIN_CODE_POINTS = 14;
+    static final int MINIMUM_DRAIN_WORDS = 5;
     private static final int MINIMUM_SPLIT_CHARACTERS = 36;
 
     private String pending = "";
@@ -53,6 +55,30 @@ final class SemanticTranslationBuffer {
         return pending;
     }
 
+    boolean canDrainPending() {
+        if (pending.isEmpty()) {
+            return false;
+        }
+        boolean hasWhitespace = false;
+        for (int index = 0; index < pending.length();) {
+            int codePoint = pending.codePointAt(index);
+            index += Character.charCount(codePoint);
+            if (Character.isWhitespace(codePoint)) {
+                hasWhitespace = true;
+                break;
+            }
+        }
+        return hasWhitespace
+                ? UnicodeText.wordCount(pending) >= MINIMUM_DRAIN_WORDS
+                : UnicodeText.codePointCount(pending) >= MINIMUM_DRAIN_CODE_POINTS;
+    }
+
+    String drainPending() {
+        String result = pending;
+        pending = "";
+        return result;
+    }
+
     private void append(String value) {
         String text = normalize(value);
         if (!text.isEmpty()) {
@@ -71,8 +97,7 @@ final class SemanticTranslationBuffer {
     private static int firstSentenceBoundary(String value) {
         for (int index = 0; index < value.length(); index++) {
             char item = value.charAt(index);
-            if (item == '.' || item == '!' || item == '?'
-                    || item == '\u3002' || item == '\uff01' || item == '\uff1f') {
+            if (UnicodeText.isTerminal(item)) {
                 return index + 1;
             }
         }
@@ -83,9 +108,7 @@ final class SemanticTranslationBuffer {
         int safeMaximum = safeEnd(value, maximum);
         for (int index = safeMaximum - 1; index >= MINIMUM_SPLIT_CHARACTERS; index--) {
             char item = value.charAt(index);
-            if (Character.isWhitespace(item) || item == ',' || item == ';' || item == ':'
-                    || item == '\u3001' || item == '\uff0c'
-                    || item == '\uff1b' || item == '\uff1a') {
+            if (UnicodeText.isSoftBoundary(item)) {
                 return index + 1;
             }
         }
@@ -94,10 +117,7 @@ final class SemanticTranslationBuffer {
 
     private static int safeEnd(String value, int maximum) {
         int end = Math.min(value.length(), maximum);
-        if (end < value.length() && Character.isLowSurrogate(value.charAt(end))) {
-            end--;
-        }
-        return Math.max(1, end);
+        return UnicodeText.safeEnd(value, maximum);
     }
 
     private static String join(String left, String right) {
@@ -109,10 +129,10 @@ final class SemanticTranslationBuffer {
         }
         char before = left.charAt(left.length() - 1);
         char after = right.charAt(0);
-        return left + (before < 128 && after < 128 ? " " : "") + right;
+        return left + (UnicodeText.shouldJoinWithSpace(left, right) ? " " : "") + right;
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : value.trim().replaceAll("\\s+", " ");
+        return UnicodeText.normalize(value);
     }
 }

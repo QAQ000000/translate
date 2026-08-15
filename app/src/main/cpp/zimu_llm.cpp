@@ -23,7 +23,8 @@
 namespace {
 
 constexpr int32_t kPromptBatchTokens = 128;
-constexpr int32_t kMaximumGenerationTokens = 24;
+constexpr int32_t kMinimumGenerationTokens = 8;
+constexpr int32_t kMaximumGenerationTokens = 64;
 constexpr int64_t kTranslationTimeoutMilliseconds = 30000;
 
 std::once_flag g_backend_once;
@@ -336,7 +337,8 @@ std::string token_to_piece(const llama_vocab * vocabulary, llama_token token) {
 }
 
 std::string translate(TranslationState & state, const std::string & source,
-                      const std::string & target_language) {
+                      const std::string & target_language,
+                      int32_t requested_generation_tokens) {
     state.last_tokens = 0;
     state.last_prompt_duration_milliseconds = 0;
     state.last_decode_duration_milliseconds = 0;
@@ -353,8 +355,10 @@ std::string translate(TranslationState & state, const std::string & source,
     const size_t prompt_tokens = use_hunyuan_prefix_cache
             ? hunyuan_prefix.size() + hunyuan_suffix.size()
             : prompt.size();
+    const int32_t generation_tokens = std::clamp(requested_generation_tokens,
+            kMinimumGenerationTokens, kMaximumGenerationTokens);
     const uint32_t context_size = llama_n_ctx(state.context);
-    if (prompt_tokens == 0 || prompt_tokens + kMaximumGenerationTokens >= context_size) {
+    if (prompt_tokens == 0 || prompt_tokens + generation_tokens >= context_size) {
         throw std::runtime_error("字幕片段超过本地翻译上下文上限");
     }
 
@@ -391,7 +395,7 @@ std::string translate(TranslationState & state, const std::string & source,
 
     std::string result;
     const int64_t decode_started = monotonic_milliseconds();
-    for (int32_t index = 0; index < kMaximumGenerationTokens; ++index) {
+    for (int32_t index = 0; index < generation_tokens; ++index) {
         const llama_token token = llama_sampler_sample(sampler.get(), state.context, -1);
         llama_sampler_accept(sampler.get(), token);
         if (llama_vocab_is_eog(state.vocabulary, token)) {
@@ -510,7 +514,8 @@ Java_app_lingualive_caption_QwenTranslationEngine_nativeOpen(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_app_lingualive_caption_QwenTranslationEngine_nativeTranslate(
-        JNIEnv * env, jclass, jlong handle, jstring source, jstring target_language) {
+        JNIEnv * env, jclass, jlong handle, jstring source, jstring target_language,
+        jint generation_tokens) {
     try {
         TranslationState * state = reinterpret_cast<TranslationState *>(handle);
         if (state == nullptr) {
@@ -523,7 +528,8 @@ Java_app_lingualive_caption_QwenTranslationEngine_nativeTranslate(
                 monotonic_milliseconds() + kTranslationTimeoutMilliseconds,
                 std::memory_order_relaxed);
         const int64_t started = monotonic_milliseconds();
-        const std::string result = translate(*state, source_text, target_language_name(target));
+        const std::string result = translate(*state, source_text, target_language_name(target),
+                                             generation_tokens);
         state->last_duration_milliseconds = monotonic_milliseconds() - started;
         state->deadline_milliseconds.store(0, std::memory_order_relaxed);
         set_last_error("");
