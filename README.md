@@ -2,7 +2,7 @@
 
 原生 Android 实时字幕工具。语音识别和字幕分段在设备端运行，翻译可选择本地模型或用户配置的远程模型；本地模型不打包进 APK，只有用户启用悬浮字幕时才启动前台服务并加载所需资源。
 
-当前版本：`0.3.20 (35)`。
+当前版本：`0.3.21 (36)`。
 
 ## 主要功能
 
@@ -134,7 +134,7 @@ Download/LinguaLive/logs/
 
 默认构建不启用该指令集要求，以兼容不支持 dot-product 的 ARM64 设备。
 
-推送与 `versionName` 一致的 tag（例如 `v0.3.20`）后，GitHub Actions 会按 ABI 独立构建、签名和验证 APK，生成 SHA-256，并创建 GitHub Release。发布签名由仓库 Secrets 提供，不写入源码。当前矩阵只包含 `arm64-v8a`；Bergamot 和其他 native runtime 具备完整的目标 ABI 二进制后，才能扩展矩阵。
+推送与 `versionName` 一致的 tag（例如 `v0.3.21`）后，GitHub Actions 会按 ABI 独立构建、签名和验证 APK，生成 SHA-256，并创建 GitHub Release。发布签名由仓库 Secrets 提供，不写入源码。当前矩阵只包含 `arm64-v8a`；Bergamot 和其他 native runtime 具备完整的目标 ABI 二进制后，才能扩展矩阵。
 
 ## 继续开发
 

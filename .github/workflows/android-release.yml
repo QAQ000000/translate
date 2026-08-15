@@ -92,6 +92,13 @@ jobs:
           test "${#APK_ABIS[@]}" -eq 1
           test "${APK_ABIS[0]}" = "${{ matrix.abi }}"
 
+          SHERPA_CONFIG=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
+            dex code \
+            --class com.k2fsa.sherpa.onnx.OnlineRecognizerConfig \
+            "$APK")
+          grep -Eq '^\.field .* decodingMethod:Ljava/lang/String;$' \
+            <<< "$SHERPA_CONFIG"
+
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
             --verbose --print-certs "$APK"
 

@@ -2,6 +2,13 @@
 
 本文记录 LinguaLive 的用户可见变化。版本号与 `app/build.gradle` 保持一致。
 
+## 0.3.21 (36) - 2026-08-15
+
+### 修复
+
+- 修复正式版启用 Sherpa-ONNX Streaming Zipformer 或 ReazonSpeech 时，R8 重命名 JNI 配置字段导致识别启动失败的问题。
+- GitHub Release 在发布前检查最终 APK 中的 `OnlineRecognizerConfig.decodingMethod` 字段名，阻止 JNI 不兼容构建进入下载页。
+
 ## 0.3.20 (35) - 2026-08-15
 
 ### 改进
