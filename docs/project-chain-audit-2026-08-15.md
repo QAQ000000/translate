@@ -308,7 +308,7 @@ punctuation-only 输出映射为 `EMPTY_OUTPUT/INVALID_OUTPUT` 并走有界恢�
 
 ## 5. 测试与可维护性
 
-当前 JVM 套件有 173 项、28 个 suite，零失败；debug lint 构建成功并报告 47 个 warning、零 error；
+当前 JVM 套件有 179 项、28 个 suite，零失败；debug lint 构建成功并报告 47 个 warning、零 error；
 release 构建成功。覆盖较好的部分是纯 Java buffer、标点、模型 catalog、下载解压、SSE parser、
 恢复策略和字幕历史。
 
@@ -359,3 +359,33 @@ Clean Architecture 或 Compose 会扩大回归面。先把 controller 生命周�
 
 不建议下一步继续换模型、调整 token 数、增加 LLM 断句器、磁盘翻译队列或服务端音频协议。现有证据显示，
 这些都不是当前最高收益点。
+
+## 8. 阶段 A 实施状态
+
+阶段 A 已完成代码实现和第一轮真机验收，保持了最小状态机修复，没有引入新的服务、磁盘队列或架构层：
+
+- ASR 将采集生命周期和推理生命周期分离；用户停止走 graceful drain，异常、销毁和模型切换走幂等 abort。
+- 离线活动段停止时生成 `EndpointReason.STOP`；在线引擎增加 `finishInput()`，由 native owner worker
+  完成输入并解码剩余帧。
+- graceful ASR 最多排空 3 秒，超时后 cancel 并再等待 2 秒；翻译也有独立的 3 秒 best-effort drain。
+- 全局 ASR engine lease 增加 35 秒截止时间，超时只报告错误，不强行释放仍被旧 worker 持有的 native。
+- ASR 和翻译初始化/推理均捕获 `LinkageError`，映射为不可重试的 runtime unavailable。
+- SHOW/START 全量命令携带 Binder token；首次启动切应用和主进程死亡均不再依赖进程枚举猜测状态。
+- `WindowManager.addView/updateViewLayout` 失败会发布 `RUNTIME_ERROR` 并停止 ASR、翻译、
+  MediaProjection 和前台服务，避免没有悬浮窗时继续空跑。
+
+验证结果：
+
+- JVM：28 个 suite、179 项测试全部通过；新增覆盖 STOP endpoint 策略、租约正常获取/提前停止/超时，
+  以及 `UnsatisfiedLinkError` 的永久错误映射。
+- Redmi K20 Pro Premium Edition（Android 真实设备）：首次显示悬浮窗后立即切到桌面，
+  `APPLICATION_OVERLAY` 保持 `mHasSurface=true`、`isVisible=true`。
+- 同一设备使用内部音频、日语 ReazonSpeech 和测试 MP3，在活动段 1 秒 partial 后停止：67 ms 后采集线程
+  提交 1.3 秒 `STOP` 音频，342 ms 后得到 STOP final，80 ms 后进入 stable 翻译队列；远程翻译
+  602 ms 完成，没有触发 3 秒 ASR drain 超时。
+- Activity 前台时悬浮窗为 `mViewVisibility=0x4`；单独结束主进程后，`:caption` 进程保持运行，
+  悬浮窗自动恢复为 `mViewVisibility=0x0`、`mHasSurface=true`。
+
+仍需保留的验证边界：本次 STOP 真机证据来自离线滑窗 sherpa-onnx transducer 路径；在线流式
+Zipformer 的 native `finishInput()` 已通过编译和接口检查，但尚未用对应在线模型做真实设备尾帧验证。
+WindowManager 异常和 native `LinkageError` 也属于注入/JVM 覆盖，尚未在真实系统故障下强行触发。

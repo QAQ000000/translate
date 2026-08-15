@@ -70,4 +70,17 @@ public final class TranslationRecoveryPolicyTest {
         assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(stable, failure));
         assertFalse(TranslationRecoveryPolicy.shouldOpenCircuit(1, failure));
     }
+
+    @Test
+    public void nativeLinkageFailureIsPermanentRuntimeUnavailable() {
+        RealtimeTranslationController.Failure failure =
+                RealtimeTranslationController.failure(
+                        RealtimeTranslationController.FailurePhase.INIT,
+                        new UnsatisfiedLinkError("missing native symbol"), 0L, "");
+
+        assertEquals(RealtimeTranslationController.FailureKind.RUNTIME_UNAVAILABLE,
+                failure.kind);
+        assertFalse(failure.retryable);
+        assertTrue(TranslationRecoveryPolicy.shouldOpenCircuit(1, failure));
+    }
 }

@@ -238,6 +238,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private boolean changingAudioSource;
     private boolean changingSubtitleOrder;
     private boolean appForeground;
+    private boolean overlaySessionRequested;
     private final Binder appForegroundToken = new Binder();
     private int mediaProjectionResultCode;
     private Intent mediaProjectionData;
@@ -1831,22 +1832,29 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void setOverlayAppForeground(boolean foreground) {
-        if (!Boolean.TRUE.equals(captionProcessRunningState())) {
+        if (!Boolean.TRUE.equals(captionProcessRunningState())
+                && !overlaySessionRequested && !isRecognitionRequested()) {
             return;
         }
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(SubtitleOverlayService.ACTION_SET_APP_FOREGROUND);
         intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND, foreground);
-        if (foreground) {
-            Bundle token = new Bundle();
-            token.putBinder(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN,
-                    appForegroundToken);
-            intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN_BUNDLE, token);
-        }
+        attachAppForegroundToken(intent, foreground);
         startService(intent);
     }
 
+    private void attachAppForegroundToken(Intent intent, boolean foreground) {
+        if (!foreground) {
+            return;
+        }
+        Bundle token = new Bundle();
+        token.putBinder(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN,
+                appForegroundToken);
+        intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND_TOKEN_BUNDLE, token);
+    }
+
     private void hideOverlay() {
+        overlaySessionRequested = false;
         pendingRecognitionStart = false;
         pendingCaptureGeneration = -1L;
         mediaProjectionResultCode = 0;
@@ -1947,6 +1955,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 isRecognitionRequested());
         intent.putExtra(SubtitleOverlayService.EXTRA_CAPTURE_GENERATION, captureGeneration);
         intent.putExtra(SubtitleOverlayService.EXTRA_APP_FOREGROUND, appForeground);
+        attachAppForegroundToken(intent, appForeground);
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_MODEL_PATH,
                 asr == null || asr.entryFile == null ? "" : asr.entryFile.getAbsolutePath());
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_MODEL_DIRECTORY,
@@ -1970,6 +1979,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             intent.putExtra(SubtitleOverlayService.EXTRA_MEDIA_PROJECTION_DATA,
                     new Intent(mediaProjectionData));
         }
+        overlaySessionRequested = true;
         startForegroundService(intent);
     }
 

@@ -2,6 +2,8 @@ package app.lingualive.caption;
 
 import org.junit.Test;
 
+import java.util.concurrent.Semaphore;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -65,6 +67,50 @@ public final class PendingRecognitionWindowsTest {
         assertEquals(9, queue.poll(0L).segmentId);
         assertEquals(10, queue.poll(0L).segmentId);
         assertEquals(11, queue.poll(0L).segmentId);
+    }
+
+    @Test
+    public void engineLeaseAcquisitionCanStopWithoutWaitingForTimeout() throws Exception {
+        Semaphore unavailable = new Semaphore(0);
+
+        assertFalse(RealtimeRecognitionController.tryAcquireEngineLease(
+                unavailable, () -> false, 1_000L));
+    }
+
+    @Test
+    public void engineLeaseAcquisitionHasABoundedDeadline() throws Exception {
+        Semaphore unavailable = new Semaphore(0);
+
+        try {
+            RealtimeRecognitionController.tryAcquireEngineLease(
+                    unavailable, () -> true, 20L);
+            throw new AssertionError("Expected lease timeout");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("上一个会话占用"));
+        }
+    }
+
+    @Test
+    public void availableEngineLeaseIsAcquired() throws Exception {
+        Semaphore available = new Semaphore(1);
+
+        assertTrue(RealtimeRecognitionController.tryAcquireEngineLease(
+                available, () -> true, 100L));
+        assertEquals(0, available.availablePermits());
+    }
+
+    @Test
+    public void gracefulStopSubmitsOnlyAnActiveAudioSegment() {
+        assertTrue(RealtimeRecognitionController.shouldSubmitStopEndpoint(
+                true, true, true, true, 1));
+        assertFalse(RealtimeRecognitionController.shouldSubmitStopEndpoint(
+                false, true, true, true, 1));
+        assertFalse(RealtimeRecognitionController.shouldSubmitStopEndpoint(
+                true, true, false, true, 1));
+        assertFalse(RealtimeRecognitionController.shouldSubmitStopEndpoint(
+                true, true, true, false, 1));
+        assertFalse(RealtimeRecognitionController.shouldSubmitStopEndpoint(
+                true, true, true, true, 0));
     }
 
     private static RealtimeRecognitionController.RecognitionWindow window(

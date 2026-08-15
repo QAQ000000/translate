@@ -92,6 +92,21 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
     }
 
     @Override
+    public synchronized Update finishInput() {
+        ensureOpen();
+        stream.inputFinished();
+        int steps = 0;
+        long startedAt = SystemClock.elapsedRealtime();
+        while (recognizer.isReady(stream)) {
+            recognizer.decode(stream);
+            steps++;
+        }
+        String text = recognizer.getResult(stream).getText();
+        return new Update(text, true, steps,
+                SystemClock.elapsedRealtime() - startedAt);
+    }
+
+    @Override
     public synchronized void resetStream() {
         ensureOpen();
         recognizer.reset(stream);

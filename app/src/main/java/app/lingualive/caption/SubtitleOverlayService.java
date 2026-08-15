@@ -122,6 +122,8 @@ public final class SubtitleOverlayService extends Service {
     private static final long TRANSLATION_RESULT_HOLD_MS = 1500L;
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
     private static final long STABLE_PENDING_DRAIN_MS = 1_200L;
+    private static final long GRACEFUL_TRANSLATION_DRAIN_MS = 3_000L;
+    private static final long GRACEFUL_TRANSLATION_POLL_MS = 50L;
     private static final int REMOTE_STABLE_TRANSLATION_CHARACTERS = 120;
     private static final int REMOTE_DRAFT_TRANSLATION_CHARACTERS = 64;
     private static final int TRANSLATION_MAX_LINES = 2;
@@ -152,6 +154,8 @@ public final class SubtitleOverlayService extends Service {
     private SharedPreferences preferences;
     private Handler mainHandler;
     private RealtimeRecognitionController recognitionController;
+    private RealtimeRecognitionController drainingRecognitionController;
+    private Runnable pendingGracefulRecognitionStopCompletion;
     private RealtimeTranslationController translationController;
     private DiagnosticLogCapture diagnosticLogCapture;
     private MediaProjection mediaProjection;
@@ -202,6 +206,7 @@ public final class SubtitleOverlayService extends Service {
     private final StreamingTranslationPolicy.DraftGate draftTranslationGate =
             new StreamingTranslationPolicy.DraftGate();
     private long recognitionGeneration;
+    private long gracefulStopSequence;
     private long activeCaptureGeneration;
     private long translationGeneration;
     private long translationRequestGeneration;
@@ -313,25 +318,29 @@ public final class SubtitleOverlayService extends Service {
                 return START_NOT_STICKY;
             }
             activeCaptureGeneration = commandGeneration;
-            stopRecognition();
-            stopTranslation();
-            stopMediaProjection();
-            activeForegroundCaptureType = 0;
-            publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
-            startOverlayForeground();
-            if (!overlayAttached) {
-                stopForeground(true);
-                stopSelf();
-                return START_NOT_STICKY;
-            }
-            recognitionStatus = "";
-            refreshHeader();
+            requestGracefulRecognitionStop(() -> drainTranslationBeforeStop(() -> {
+                stopMediaProjection();
+                activeForegroundCaptureType = 0;
+                publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
+                startOverlayForeground();
+                if (!overlayAttached) {
+                    stopForeground(true);
+                    stopSelf();
+                    return;
+                }
+                recognitionStatus = "";
+                refreshHeader();
+            }));
             return START_STICKY;
         }
         if (ACTION_SET_APP_FOREGROUND.equals(action)) {
             appForeground = intent != null && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false);
             updateAppForegroundToken(intent);
             applyAppForegroundVisibility();
+            if (!overlayAttached && recognitionController == null) {
+                stopIfIdleStart(startId);
+                return START_NOT_STICKY;
+            }
             return START_STICKY;
         }
         if (ACTION_SET_OVERLAY_LOCK.equals(action)) {
@@ -419,7 +428,9 @@ public final class SubtitleOverlayService extends Service {
                 || (ACTION_UPDATE_CONFIG.equals(action) && captureStartAllowed)) {
             configureRecognition(intent);
         }
-        showOverlay();
+        if (!showOverlay()) {
+            return START_NOT_STICKY;
+        }
         startOverlayForeground();
         return START_STICKY;
     }
@@ -1296,6 +1307,7 @@ public final class SubtitleOverlayService extends Service {
     private void applyIntent(Intent intent) {
         appForeground = intent != null
                 && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, appForeground);
+        updateAppForegroundToken(intent);
         String fallbackText = preferences.getString("preview_text", "现在开始说话，识别结果会显示在这里。");
         String subtitle = intent == null ? fallbackText : intent.getStringExtra(EXTRA_TEXT);
         if (subtitle == null || subtitle.trim().isEmpty()) {
@@ -2027,6 +2039,9 @@ public final class SubtitleOverlayService extends Service {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
                             }
+                            if (drainingRecognitionController != null) {
+                                return;
+                            }
                             recognitionStatus = conciseRecognitionStatus(status);
                             boolean loading = status != null && status.startsWith("正在加载");
                             publishRecognitionRuntime(loading
@@ -2125,6 +2140,8 @@ public final class SubtitleOverlayService extends Service {
                             }
                             boolean semanticEndpoint = endpoint
                                     && endpointReason.isSemanticBoundary();
+                            boolean stopEndpoint = endpoint
+                                    && endpointReason == EndpointReason.STOP;
                             boolean holdEndpoint = semanticEndpoint
                                     && ShortEndpointTranslationPolicy.shouldHold(
                                     completeSource, inputLanguage, endpointReason);
@@ -2143,7 +2160,7 @@ public final class SubtitleOverlayService extends Service {
                             String pendingBefore = semanticTranslationBuffer.pendingText();
                             List<String> ready = semanticTranslationBuffer.offerStable(
                                     stableForTranslation,
-                                    semanticEndpoint && !holdEndpoint,
+                                    (semanticEndpoint && !holdEndpoint) || stopEndpoint,
                                     stableTranslationMaximumCharacters());
                             for (int index = 0; index < ready.size(); index++) {
                                 queueRecognizedTranslation(ready.get(index), true,
@@ -2309,6 +2326,9 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void stopRecognition() {
+        gracefulStopSequence++;
+        pendingGracefulRecognitionStopCompletion = null;
+        drainingRecognitionController = null;
         recognitionGeneration++;
         activeForegroundCaptureType = 0;
         consumedRecognitionEvents.clear();
@@ -2332,6 +2352,62 @@ public final class SubtitleOverlayService extends Service {
         if (controller != null) {
             controller.close();
         }
+    }
+
+    private void requestGracefulRecognitionStop(Runnable completion) {
+        pendingGracefulRecognitionStopCompletion = completion;
+        RealtimeRecognitionController controller = recognitionController;
+        if (controller == null) {
+            runPendingGracefulRecognitionStopCompletion();
+            return;
+        }
+        if (drainingRecognitionController == controller) {
+            return;
+        }
+        drainingRecognitionController = controller;
+        controller.stopGracefully(() -> mainHandler.post(() -> {
+            if (drainingRecognitionController != controller
+                    || recognitionController != controller) {
+                return;
+            }
+            recognitionController = null;
+            drainingRecognitionController = null;
+            recognitionGeneration++;
+            activeForegroundCaptureType = 0;
+            consumedRecognitionEvents.clear();
+            runPendingGracefulRecognitionStopCompletion();
+        }));
+    }
+
+    private void runPendingGracefulRecognitionStopCompletion() {
+        Runnable completion = pendingGracefulRecognitionStopCompletion;
+        pendingGracefulRecognitionStopCompletion = null;
+        if (completion != null) {
+            completion.run();
+        }
+    }
+
+    private void drainTranslationBeforeStop(Runnable completion) {
+        long token = ++gracefulStopSequence;
+        long deadline = SystemClock.elapsedRealtime() + GRACEFUL_TRANSLATION_DRAIN_MS;
+        Runnable poll = new Runnable() {
+            @Override
+            public void run() {
+                if (token != gracefulStopSequence) {
+                    return;
+                }
+                boolean pending = translationInFlight || translationRequests.hasPending()
+                        || !semanticTranslationBuffer.pendingText().isEmpty();
+                if (translationEnabled && pending
+                        && SystemClock.elapsedRealtime() < deadline) {
+                    mainHandler.postDelayed(this, GRACEFUL_TRANSLATION_POLL_MS);
+                    return;
+                }
+                stopTranslation();
+                completion.run();
+            }
+        };
+        mainHandler.post(poll);
     }
 
     private boolean ensureMediaProjection(Intent intent) {
@@ -2823,19 +2899,21 @@ public final class SubtitleOverlayService extends Service {
         return trimmed.length() <= 96 ? trimmed : trimmed.substring(0, 96) + "…";
     }
 
-    private void showOverlay() {
+    private boolean showOverlay() {
         if (!overlayAttached) {
             try {
                 windowManager.addView(overlayRoot, layoutParams);
                 overlayAttached = true;
                 overlayRoot.post(this::reconcileOverlayPosition);
-            } catch (RuntimeException ignored) {
-                stopSelf();
+            } catch (RuntimeException error) {
+                handleOverlayWindowFailure("添加悬浮窗失败", error);
+                return false;
             }
         } else {
             updateLayout();
         }
         applyAppForegroundVisibility();
+        return overlayAttached;
     }
 
     private void reconcileOverlayPosition() {
@@ -2866,18 +2944,35 @@ public final class SubtitleOverlayService extends Service {
         if (overlayAttached) {
             try {
                 windowManager.updateViewLayout(overlayRoot, layoutParams);
-            } catch (RuntimeException ignored) {
-                hideOverlayViewOnly();
+            } catch (RuntimeException error) {
+                handleOverlayWindowFailure("更新悬浮窗失败", error);
             }
         }
     }
 
     private void hideOverlay() {
+        hideOverlayViewOnly();
+        requestGracefulRecognitionStop(() -> drainTranslationBeforeStop(() -> {
+            stopMediaProjection();
+            activeForegroundCaptureType = 0;
+            publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
+            stopForeground(true);
+            stopSelf();
+        }));
+    }
+
+    private void handleOverlayWindowFailure(String message, RuntimeException error) {
+        Log.e(SCHEDULE_TAG, message, error);
+        hideOverlayViewOnly();
+        activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                this, false, MainActivity.RUNTIME_ERROR, message);
         stopRecognition();
         stopTranslation();
         stopMediaProjection();
-        publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
-        hideOverlayViewOnly();
+        activeForegroundCaptureType = 0;
+        recognitionStatus = message;
+        translationStatus = "等待本地识别";
+        publishRecognitionRuntime(MainActivity.RUNTIME_ERROR, message, false);
         stopForeground(true);
         stopSelf();
     }

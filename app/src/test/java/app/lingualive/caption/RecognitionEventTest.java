@@ -41,4 +41,14 @@ public final class RecognitionEventTest {
 
         assertTrue(event.draftTranslationReady);
     }
+
+    @Test
+    public void stopEndpointFinalizesWithoutInventingSentencePunctuation() {
+        RecognitionEvent event = new RecognitionEvent(3L, 4, 6L,
+                "unfinished tail", true, true, EndpointReason.STOP);
+
+        assertEquals(EndpointReason.STOP, event.endpointReason);
+        assertTrue(event.endpoint);
+        assertFalse(event.endpointReason.isSemanticBoundary());
+    }
 }

@@ -196,6 +196,13 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 running.set(false);
                 closeEngine();
                 worker.shutdown();
+            } catch (LinkageError error) {
+                if (running.get()) {
+                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
+                }
+                running.set(false);
+                closeEngine();
+                worker.shutdown();
             } catch (Exception error) {
                 if (running.get()) {
                     listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
@@ -388,6 +395,20 @@ public final class RealtimeTranslationController implements AutoCloseable {
                     running.set(false);
                     closeEngine();
                     worker.shutdown();
+                } catch (LinkageError error) {
+                    long requestId;
+                    String source;
+                    synchronized (requestLock) {
+                        requestId = latestRequestId;
+                        source = latestSource;
+                    }
+                    if (running.get()) {
+                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
+                                requestId, source));
+                    }
+                    running.set(false);
+                    closeEngine();
+                    worker.shutdown();
                 } catch (Exception error) {
                     long requestId;
                     String source;
@@ -501,6 +522,9 @@ public final class RealtimeTranslationController implements AutoCloseable {
             retryable = false;
         } else if (error instanceof OutOfMemoryError) {
             kind = FailureKind.OUT_OF_MEMORY;
+            retryable = false;
+        } else if (error instanceof LinkageError) {
+            kind = FailureKind.RUNTIME_UNAVAILABLE;
             retryable = false;
         } else if (error instanceof RemoteTranslationEngine.RemoteApiException
                 && ((RemoteTranslationEngine.RemoteApiException) error).statusCode >= 400

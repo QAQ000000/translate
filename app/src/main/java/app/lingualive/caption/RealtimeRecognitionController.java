@@ -16,7 +16,6 @@ import android.util.Log;
 
 import java.io.File;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -24,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 
 /** Captures PCM, prioritizes speech, and keeps one local ASR inference active at a time. */
 public final class RealtimeRecognitionController implements AutoCloseable {
@@ -50,6 +50,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private static final int MAXIMUM_PENDING_WINDOWS = 3;
     private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
     private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
+    private static final long ENGINE_LEASE_TIMEOUT_MS = 35_000L;
+    private static final long GRACEFUL_INFERENCE_DRAIN_MS = 3_000L;
+    private static final long ABORT_INFERENCE_WAIT_MS = 2_000L;
     private static final Semaphore ENGINE_LEASE = new Semaphore(1, true);
     private static final AtomicLong NEXT_SESSION_ID = new AtomicLong();
 
@@ -82,10 +85,16 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private final MediaProjection mediaProjection;
     private final Listener listener;
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean acceptingAudio = new AtomicBoolean(false);
+    private final AtomicBoolean gracefulStopRequested = new AtomicBoolean(false);
+    private final AtomicBoolean captureFinished = new AtomicBoolean(false);
+    private final AtomicBoolean abortStarted = new AtomicBoolean(false);
+    private final AtomicBoolean errorReported = new AtomicBoolean(false);
+    private final AtomicBoolean stopNotified = new AtomicBoolean(false);
+    private final AtomicReference<Runnable> gracefulStopCallback = new AtomicReference<>();
     private final AtomicBoolean inferenceInFlight = new AtomicBoolean(false);
     private volatile int offlineInferenceSegmentId = -1;
     private final AtomicBoolean inferenceWorkerStarted = new AtomicBoolean(false);
-    private final CountDownLatch inferenceWorkerStopped = new CountDownLatch(1);
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
     private final PendingRecognitionWindows inferenceQueue =
             new PendingRecognitionWindows(MAXIMUM_PENDING_WINDOWS);
@@ -94,7 +103,6 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
     private final AtomicReference<AudioRecord> recorder = new AtomicReference<>();
     private volatile SpeechRecognitionEngine engine;
-    private volatile Thread captureThread;
     private boolean ownsEngineLease;
     private long sessionId;
     private long eventSequence;
@@ -144,10 +152,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             return;
         }
         running.set(true);
+        acceptingAudio.set(true);
         sessionId = NEXT_SESSION_ID.incrementAndGet();
         eventSequence = 0L;
-        captureThread = new Thread(this::captureLoop, "asr-capture");
-        captureThread.start();
+        new Thread(this::captureLoop, "asr-capture").start();
     }
 
     public boolean isRunning() {
@@ -193,7 +201,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     + SILENCE_ENDPOINT_READS * READ_SAMPLES * 1000L / SAMPLE_RATE);
             SpeechRecognitionEngine openedEngine = SpeechRecognitionEngine.open(
                     engineName, format, modelDirectory, modelFile, inputLanguage, cpuMask);
-            if (!running.get()) {
+            if (!running.get() || !acceptingAudio.get()) {
                 openedEngine.close();
                 return;
             }
@@ -217,15 +225,22 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         inferenceLoop();
                     }
                 } finally {
-                    inferenceWorkerStopped.countDown();
                     // The inference worker owns native cleanup. A slow sherpa decode must not
                     // race release() from the capture or service thread.
-                    closeEngine();
-                    releaseEngineLease();
+                    try {
+                        closeEngineSafely();
+                    } finally {
+                        releaseEngineLease();
+                    }
                 }
             };
-            inferenceExecutor.execute(inferenceWorker);
             inferenceWorkerStarted.set(true);
+            try {
+                inferenceExecutor.execute(inferenceWorker);
+            } catch (RuntimeException error) {
+                inferenceWorkerStarted.set(false);
+                throw error;
+            }
             int minimumBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minimumBuffer <= 0) {
@@ -237,12 +252,12 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 openedRecorder.release();
                 throw new IllegalStateException("无法初始化" + sourceLabel() + "采集");
             }
-            if (!running.get()) {
+            if (!running.get() || !acceptingAudio.get()) {
                 openedRecorder.release();
                 return;
             }
             recorder.set(openedRecorder);
-            if (!running.get()) {
+            if (!running.get() || !acceptingAudio.get()) {
                 releaseRecorder();
                 return;
             }
@@ -272,10 +287,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             int pausesAt400Ms = 0;
             int pausesAt500Ms = 0;
             int pausesAt600Ms = 0;
-            while (running.get()) {
+            while (acceptingAudio.get()) {
                 int read = openedRecorder.read(readBuffer, 0, readBuffer.length);
                 if (read < 0) {
-                    if (!running.get()) {
+                    if (!acceptingAudio.get()) {
                         break;
                     }
                     throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
@@ -394,23 +409,37 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     idlePreRoll.clear();
                 }
             }
-        } catch (Exception error) {
-            if (running.get()) {
-                Log.e(TAG, "recognition pipeline stopped", error);
-                listener.onError(conciseError(error));
+            if (shouldSubmitStopEndpoint(gracefulStopRequested.get(), running.get(),
+                    speechActive, activeSegmentAudio != null, segmentSamples)) {
+                Log.d(TAG, "segment=" + activeSegmentId
+                        + " endpoint_reason=" + EndpointReason.STOP
+                        + " segment_audio_ms=" + segmentSamples * 1000L / SAMPLE_RATE);
+                submitWindow(activeSegmentAudio.snapshotAll(), activeSegmentId,
+                        segmentStartedAt, true, true, EndpointReason.STOP);
             }
+        } catch (Exception error) {
+            failPipeline(error);
+        } catch (LinkageError error) {
+            failPipeline(error);
         } finally {
-            running.set(false);
+            acceptingAudio.set(false);
             releaseRecorder();
+            captureFinished.set(true);
+            inferenceQueue.signal();
             inferenceExecutor.shutdown();
             awaitInferenceShutdown();
             if (!inferenceWorkerStarted.get()) {
-                closeEngine();
-                releaseEngineLease();
+                try {
+                    closeEngineSafely();
+                } finally {
+                    releaseEngineLease();
+                }
             }
+            running.set(false);
             if (vad != null) {
                 vad.close();
             }
+            notifyGracefulStopComplete();
         }
     }
 
@@ -421,10 +450,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
     private void captureOnlineAudio(AudioRecord openedRecorder) throws Exception {
         short[] readBuffer = new short[READ_SAMPLES];
-        while (running.get()) {
+        while (acceptingAudio.get()) {
             int read = openedRecorder.read(readBuffer, 0, readBuffer.length);
             if (read < 0) {
-                if (!running.get()) {
+                if (!acceptingAudio.get()) {
                     return;
                 }
                 throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
@@ -441,7 +470,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private void submitOnlineChunk(OnlineAudioChunk chunk) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + ONLINE_BACKPRESSURE_TIMEOUT_MS;
         boolean reportedBackpressure = false;
-        while (running.get()) {
+        while (acceptingAudio.get()) {
             if (onlineInferenceQueue.offer(chunk, 100, TimeUnit.MILLISECONDS)) {
                 return;
             }
@@ -473,9 +502,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
         PendingRecognitionWindows.OfferResult result = inferenceQueue.offer(window);
         if (result == PendingRecognitionWindows.OfferResult.OVERLOADED) {
-            listener.onError("识别速度低于实时速度，已停止采集以保护字幕顺序");
-            running.set(false);
-            releaseRecorder();
+            failPipeline(new IllegalStateException(
+                    "识别速度低于实时速度，已停止采集以保护字幕顺序"));
             return;
         }
         if (result == PendingRecognitionWindows.OfferResult.REPLACED
@@ -494,6 +522,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             try {
                 RecognitionWindow window = inferenceQueue.poll(200L);
                 if (window == null) {
+                    if (shouldCompleteGracefulDrain(inferenceQueue.isEmpty())) {
+                        running.set(false);
+                        return;
+                    }
                     continue;
                 }
                 if (window.segmentId != activeSegmentId) {
@@ -559,9 +591,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception error) {
-                if (running.get()) {
-                    listener.onError(conciseError(error));
-                }
+                failPipeline(error);
+                return;
+            } catch (LinkageError error) {
+                failPipeline(error);
+                return;
             }
         }
     }
@@ -581,6 +615,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             try {
                 OnlineAudioChunk chunk = onlineInferenceQueue.poll(200, TimeUnit.MILLISECONDS);
                 if (chunk == null) {
+                    if (shouldCompleteGracefulDrain(onlineInferenceQueue.isEmpty())) {
+                        finishOnlineInput(assembler, segmentId, hasSegmentText);
+                        running.set(false);
+                        return;
+                    }
                     continue;
                 }
                 SpeechRecognitionEngine activeEngine = engine;
@@ -689,14 +728,39 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception error) {
-                if (running.getAndSet(false)) {
-                    Log.e(TAG, "online recognition pipeline stopped", error);
-                    listener.onError(conciseError(error));
-                    releaseRecorder();
-                }
+                failPipeline(error);
+                return;
+            } catch (LinkageError error) {
+                failPipeline(error);
                 return;
             }
         }
+    }
+
+    private void finishOnlineInput(StreamingTranscriptAssembler assembler, int segmentId,
+                                   boolean hasSegmentText) {
+        SpeechRecognitionEngine activeEngine = engine;
+        if (!(activeEngine instanceof StreamingSpeechRecognitionEngine)) {
+            return;
+        }
+        try {
+            StreamingSpeechRecognitionEngine.Update recognitionUpdate =
+                    ((StreamingSpeechRecognitionEngine) activeEngine).finishInput();
+            StreamingTranscriptAssembler.Update transcriptUpdate = assembler.accept(
+                    recognitionUpdate.text, true, true);
+            if (!transcriptUpdate.stableText.isEmpty() || hasSegmentText
+                    || !recognitionUpdate.text.isEmpty()) {
+                publishTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
+                        ++eventSequence, transcriptUpdate.stableText, true, true,
+                        EndpointReason.STOP));
+            }
+        } catch (Exception | LinkageError error) {
+            Log.w(TAG, "Unable to finalize online ASR during graceful stop", error);
+        }
+    }
+
+    private boolean shouldCompleteGracefulDrain(boolean queueEmpty) {
+        return gracefulStopRequested.get() && captureFinished.get() && queueEmpty;
     }
 
     static final class RecognitionWindow {
@@ -731,6 +795,12 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     static boolean shouldDropBusyPartial(boolean finalCorrection, boolean inferenceBusy,
                                          int segmentId, int inferenceSegmentId) {
         return !finalCorrection && inferenceBusy && segmentId == inferenceSegmentId;
+    }
+
+    static boolean shouldSubmitStopEndpoint(boolean graceful, boolean pipelineRunning,
+                                            boolean speechActive, boolean hasAudio,
+                                            int sampleCount) {
+        return graceful && pipelineRunning && speechActive && hasAudio && sampleCount > 0;
     }
 
     static final class PendingRecognitionWindows {
@@ -853,6 +923,12 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 lock.notifyAll();
             }
         }
+
+        void signal() {
+            synchronized (lock) {
+                lock.notifyAll();
+            }
+        }
     }
 
     private static final class OnlineAudioChunk {
@@ -947,27 +1023,81 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (!running.getAndSet(false)) {
+        gracefulStopCallback.set(null);
+        abortPipeline();
+    }
+
+    public synchronized void stopGracefully(Runnable completion) {
+        if (completion != null) {
+            gracefulStopCallback.set(completion);
+        }
+        if (!running.get()) {
+            notifyGracefulStopComplete();
             return;
         }
+        if (abortStarted.get()) {
+            return;
+        }
+        gracefulStopRequested.set(true);
+        acceptingAudio.set(false);
+        releaseRecorder();
+    }
+
+    private void abortPipeline() {
+        if (!abortStarted.compareAndSet(false, true)) {
+            return;
+        }
+        acceptingAudio.set(false);
+        running.set(false);
         inferenceQueue.clear();
         onlineInferenceQueue.clear();
         SpeechRecognitionEngine activeEngine = engine;
         if (activeEngine != null) {
             try {
                 activeEngine.cancel();
-            } catch (RuntimeException error) {
+            } catch (RuntimeException | LinkageError error) {
                 Log.w(TAG, "ASR native cancel unavailable; waiting for worker completion", error);
             }
         }
         releaseRecorder();
     }
 
+    private void failPipeline(Throwable error) {
+        if (!gracefulStopRequested.get() && errorReported.compareAndSet(false, true)) {
+            Log.e(TAG, "recognition pipeline stopped", error);
+            listener.onError(conciseError(error));
+        }
+        abortPipeline();
+    }
+
+    private void notifyGracefulStopComplete() {
+        Runnable callback = gracefulStopCallback.getAndSet(null);
+        if (callback == null || !stopNotified.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            callback.run();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Graceful ASR stop callback failed", error);
+        }
+    }
+
     private void awaitInferenceShutdown() {
         try {
-            if (!inferenceExecutor.awaitTermination(30, TimeUnit.SECONDS)) {
-                Log.w(TAG, "ASR inference worker did not stop within 30s; native release deferred");
+            long waitMs = gracefulStopRequested.get()
+                    ? GRACEFUL_INFERENCE_DRAIN_MS : TimeUnit.SECONDS.toMillis(30L);
+            if (inferenceExecutor.awaitTermination(waitMs, TimeUnit.MILLISECONDS)) {
+                return;
             }
+            if (gracefulStopRequested.get()) {
+                Log.w(TAG, "ASR graceful drain exceeded 3s; switching to abort");
+                abortPipeline();
+                if (inferenceExecutor.awaitTermination(
+                        ABORT_INFERENCE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    return;
+                }
+            }
+            Log.w(TAG, "ASR inference worker did not stop; native release deferred");
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
             Log.w(TAG, "Interrupted while waiting for ASR inference worker; native release deferred");
@@ -975,13 +1105,31 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     }
 
     private boolean acquireEngineLease() throws InterruptedException {
-        while (running.get()) {
-            if (ENGINE_LEASE.tryAcquire(100, TimeUnit.MILLISECONDS)) {
-                if (!running.get()) {
-                    ENGINE_LEASE.release();
-                    return false;
-                }
-                ownsEngineLease = true;
+        boolean acquired = tryAcquireEngineLease(ENGINE_LEASE,
+                () -> running.get() && acceptingAudio.get(), ENGINE_LEASE_TIMEOUT_MS);
+        if (!acquired) {
+            return false;
+        }
+        if (!running.get() || !acceptingAudio.get()) {
+            ENGINE_LEASE.release();
+            return false;
+        }
+        ownsEngineLease = true;
+        return true;
+    }
+
+    static boolean tryAcquireEngineLease(Semaphore lease, BooleanSupplier keepWaiting,
+                                         long timeoutMs) throws InterruptedException {
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(1L, timeoutMs));
+        long deadline = System.nanoTime() + timeoutNanos;
+        while (keepWaiting.getAsBoolean()) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0L) {
+                throw new IllegalStateException(
+                        "识别引擎仍被上一个会话占用，请重启字幕服务后再试");
+            }
+            long waitNanos = Math.min(TimeUnit.MILLISECONDS.toNanos(100L), remaining);
+            if (lease.tryAcquire(waitNanos, TimeUnit.NANOSECONDS)) {
                 return true;
             }
         }
@@ -1004,7 +1152,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             activeRecorder.stop();
         } catch (IllegalStateException ignored) {
         }
-        activeRecorder.release();
+        try {
+            activeRecorder.release();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Unable to release audio recorder cleanly", error);
+        }
     }
 
     private void closeEngine() {
@@ -1015,7 +1167,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
     }
 
-    private static String conciseError(Exception error) {
+    private void closeEngineSafely() {
+        try {
+            closeEngine();
+        } catch (RuntimeException | LinkageError error) {
+            Log.w(TAG, "Unable to close ASR engine cleanly", error);
+        }
+    }
+
+    private static String conciseError(Throwable error) {
         String message = error.getMessage();
         return message == null || message.trim().isEmpty()
                 ? error.getClass().getSimpleName() : message.trim();

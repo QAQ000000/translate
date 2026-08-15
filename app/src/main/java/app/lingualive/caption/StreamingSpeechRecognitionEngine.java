@@ -4,6 +4,8 @@ package app.lingualive.caption;
 interface StreamingSpeechRecognitionEngine extends SpeechRecognitionEngine {
     Update acceptAudio(short[] pcm, int sampleCount) throws Exception;
 
+    Update finishInput() throws Exception;
+
     void resetStream();
 
     final class Update {
