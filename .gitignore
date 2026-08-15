@@ -15,3 +15,6 @@ outputs/
 mp3/
 .codex-*.png
 captures/
+/*-summary.txt
+/*.xml
+/*.png

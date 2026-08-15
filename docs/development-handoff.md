@@ -1,0 +1,193 @@
+# LinguaLive 开发交接
+
+本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档基线为
+`3e91126 Add remote streaming translation and stabilize offline ASR`；如果当前 `HEAD`
+已经变化，先检查该提交之后的差异，再更新本文中的状态。
+
+## 1. 新会话先做什么
+
+在修改代码前依次执行：
+
+```powershell
+git status --short --branch
+git log -5 --oneline --decorate
+git diff --stat
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+然后阅读：
+
+1. 本文：当前链路、模块边界和待办。
+2. 根目录 `README.md`：用户功能、模型目录和构建入口。
+3. 根目录 `CHANGELOG.md`：当前版本的用户可见变化。
+4. 与任务直接相关的历史方案；不要把历史方案中的“待实施”直接当成当前事实。
+
+工作区可能包含用户尚未提交的修改。不得为了得到干净状态而运行
+`git reset --hard`、`git checkout --` 或删除未确认文件。
+
+## 2. 当前基线
+
+| 项目 | 当前值 |
+| --- | --- |
+| 应用 ID | `app.lingualive.caption` |
+| 版本 | `0.3.19 (34)` |
+| 最低 Android | API 29 |
+| 目标 Android | API 35 |
+| 编译 SDK | API 36 |
+| Java | 17 |
+| ABI | `arm64-v8a` |
+| NDK | `28.2.13676358` |
+| CMake | `3.22.1` |
+| 主进程 | 设置、模型管理和页面 UI |
+| `:caption` 进程 | 音频、ASR、翻译、诊断和悬浮字幕 |
+
+本地 ASR 和本地翻译模型不打包进 APK。模型位于应用外部文件目录的
+`models/asr` 和 `models/translation`，目录元数据独立放在 `models/catalog`。
+
+## 3. 当前实时链路
+
+```text
+麦克风 / Playback Capture
+  -> 16 kHz 单声道 PCM 与 VAD
+  -> ASR partial / stable / endpoint
+  -> StreamingTranscriptAssembler 与 StableSourceBuffer
+  -> 断句、标点和语义翻译缓冲
+  -> 本地翻译引擎或 Anthropic 兼容远程翻译
+  -> committed/draft 双缓冲
+  -> 可拖动、缩放和锁定穿透的悬浮字幕
+```
+
+### 识别
+
+- SenseVoice 是滑窗离线识别：1 秒 partial 窗口、600 ms partial 间隔、4 秒校正窗口、
+  500 ms 静音 endpoint、8 秒强制物理分段。
+- SenseVoice 中非 endpoint 的 final 只用于校正草稿；endpoint final 是该段的权威稳定
+  结果，避免中间 stable 与最终识别互相重复或覆盖。
+- `MAX_DURATION` 是技术边界，不是自然句尾，不应无条件补标点或清空跨段语义。
+- Streaming Zipformer 和 ReazonSpeech 使用状态化在线解码。模型能力、语言和文件结构
+  以 `app/src/main/assets/model-catalog.json` 为准。
+- 离线推理窗口队列有界且 endpoint 优先，避免慢设备无限积压旧字幕。
+
+### 翻译
+
+- 本地引擎：Marian/OPUS-MT ONNX、Bergamot、llama.cpp GGUF/HY-MT1.5。
+- 远程引擎：用户配置 HTTPS Anthropic Messages 兼容端点、模型名和 API Key；默认示例
+  是 DeepSeek Anthropic 端点与 `deepseek-v4-flash`，应用不附带密钥。
+- 远程翻译只发送识别文字和必要上下文，不发送音频；SSE 增量译文会更新当前 draft，
+  最终结果再提交为正式字幕。
+- 远程 stable/draft 单次输入上限分别为 120/64 字符；本地语义模型仍使用较短的
+  48/32 字符策略。
+- stable 请求优先且可重试，draft 可替换；旧代次和旧请求的结果不得覆盖新字幕。
+- 纯标点请求不会送入翻译模型。
+
+### 两种远程能力
+
+| 能力 | 状态 | 传输内容 | 协议 |
+| --- | --- | --- | --- |
+| 远程文字翻译 | 已接入 APK | ASR 文字和上下文 | HTTPS Anthropic Messages + SSE |
+| 远程音频字幕服务 | 设计草案 | 实时 PCM、原文和译文事件 | `docs/remote-extension/` WebSocket v1 |
+
+两者不得共用状态描述。除非明确实施远程音频模式，否则不要修改
+`docs/remote-extension` Schema 来适配当前文字翻译。
+
+## 4. 核心模块
+
+| 文件 | 职责 |
+| --- | --- |
+| `MainActivity.java` | 页面、权限、偏好、模型选择、下载/导入、CPU 核心与远程翻译配置 |
+| `SubtitleOverlayService.java` | 前台服务生命周期、悬浮窗、链路编排、稳定/草稿字幕和翻译队列 |
+| `RealtimeRecognitionController.java` | AudioRecord、VAD、离线窗口调度、在线 ASR 输入与 endpoint |
+| `StreamingTranscriptAssembler.java` | partial/final/endpoint 的段内修订和稳定文本装配 |
+| `StableSourceBuffer.java` | 已提交原文与可变尾部，防止修订清空历史 |
+| `SemanticTranslationBuffer.java` | 跨 ASR 段积累翻译语义并控制提交边界 |
+| `RealtimeTranslationController.java` | 本地/远程引擎生命周期、请求合并、流式回调和失败分类 |
+| `RemoteTranslationEngine.java` | 最小 Anthropic Messages SSE 客户端与网络阶段指标 |
+| `TranslationRequestQueue.java` | stable 优先、draft 可替换的有界翻译队列 |
+| `DiagnosticLogCapture.java` / `DiagnosticTrace.java` | 总链路、ASR 和翻译诊断日志 |
+| `ModelCatalog.java` / `ModelRepository.java` | 内置/外部目录解析、动态模型发现和完整性判断 |
+| `ModelDownloader.java` | ModelScope/Hugging Face 下载、续传和 SHA-256 校验 |
+
+所有 Java 主代码当前集中在 `app.lingualive.caption` 包。增加新类前先确认能否归入现有
+链路；不要仅为了分层而重写包结构。
+
+## 5. 构建与验证
+
+准备 JDK 17、Android SDK 36、NDK `28.2.13676358` 和 CMake `3.22.1`。首次导入
+Android Studio 后等待 Gradle 与 native 依赖同步。
+
+```powershell
+# JVM 单元测试
+.\gradlew.bat :app:testDebugUnitTest
+
+# 兼容 ARM64 调试包
+.\gradlew.bat :app:assembleDebug
+
+# 仅用于明确支持 ARMv8.2 dot-product 的设备
+.\gradlew.bat :app:assembleDebug -PlingualiveArmDotprod=true
+
+# 安装现有调试包；使用 -r 保留应用数据和已下载模型
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+设备验证至少覆盖：
+
+1. 停止状态不持有音频、ASR 或翻译模型。
+2. 麦克风与内部播放捕获都能开始、停止并释放资源。
+3. partial 可修订，endpoint 不重复、不漏段，前一页字幕不会被新 draft 清空。
+4. 本地翻译与远程 SSE 翻译分别验证；远程模式同时检查无效密钥、超时和重试。
+5. 悬浮窗拖动、四边和四角缩放、锁定点击穿透、原文/译文上下切换。
+6. 开启诊断后确认总日志、ASR 日志、翻译日志均生成，关闭后不继续写入。
+
+诊断文件位于 `Download/LinguaLive/logs/`。日志可能包含音频识别文字、译文、模型名
+和本地路径，分享前必须检查隐私；API Key 不应出现在日志中。
+
+## 6. 最近验证基线
+
+提交 `3e91126` 完成后，JVM 单元测试共 160 项通过。Redmi K20 Pro 使用真实播放内容的
+最近一次 A/B 结果：
+
+| 指标 | 修改前 | 修改后 |
+| --- | ---: | ---: |
+| endpoint 推理 P90 | 4.90 s | 2.13 s |
+| ASR 队列 P90 | 3.46 s | 0.64 s |
+| 说完到字幕等待 P50 | 3.38 s | 1.80 s |
+
+这些数字只作为回归基线，不代表所有模型、设备和片源。比较优化前后时必须使用相同
+音频、模型、CPU 核心和构建参数，并优先看 token 速度、首字延迟、队列等待和端到端
+字幕延迟，不再把温度或 RAM 当作主要结论。
+
+## 7. 当前限制和下一优先级
+
+### P0：交接与安全
+
+- 当前远程 API Key 保存在应用私有 `SharedPreferences`，尚未使用 Android Keystore
+  支持的加密存储；共享设备和生产密钥需要谨慎。
+- 每次行为变化必须同时更新 README、CHANGELOG 和本文，避免历史方案再次覆盖当前事实。
+- 合并或发布前确认本地提交已经推送，且 `git status` 中没有误加入 QA 截图或 UI XML。
+
+### P1：链路验证
+
+- 为远程 SSE 增加可控的本地假服务集成测试，覆盖分片边界、错误事件、空增量、取消和
+  非 2xx 响应。现有单元测试主要验证事件解析。
+- 继续用固定日语音频比较 SenseVoice、Streaming Zipformer 和 ReazonSpeech；分别记录
+  ASR 准确率、endpoint 延迟和翻译首字延迟，不以单次主观观察替代对比。
+- 补做用户主动停止时的尾句冲刷验证。历史优化文档中的 graceful stop 仍不能视为已验收。
+
+### P2：可选扩展
+
+- 只有确定实施服务端 ASR 后，才开始 `docs/remote-extension/` 的 WebSocket 客户端和服务端。
+- 不引入额外断句模型、通用 LLM 断句或复杂动态调度，除非现有日志证明规则链路已经成为
+  主要瓶颈。
+
+## 8. 文档状态
+
+- `README.md`：当前用户能力、模型与构建入口，应始终与发布版本一致。
+- `CHANGELOG.md`：当前版本的用户可见变化。
+- 本文：开发接续的事实来源。
+- `realtime-chain-optimization-plan.md`：历史实施方案，部分决策已经被后续实测替代。
+- `project-review-2026-08-12.md`：历史审查与修复记录，不能直接当作未解决问题清单。
+- `material3-ui-redesign.md`：UI 设计依据和阶段记录。
+- `remote-extension/`：尚未实现的远程音频服务协议草案。
+
+开始新任务时，如果文档与代码冲突，以当前代码、测试和设备日志为证据，并在同一任务中
+修正文档。

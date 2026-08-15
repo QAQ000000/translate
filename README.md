@@ -1,13 +1,13 @@
 # LinguaLive 实时字幕
 
-原生 Android 实时字幕工具。语音识别、字幕分段与翻译均在设备端运行；模型不打包进 APK，只有用户启用悬浮字幕时才启动前台服务并加载模型。
+原生 Android 实时字幕工具。语音识别和字幕分段在设备端运行，翻译可选择本地模型或用户配置的远程模型；本地模型不打包进 APK，只有用户启用悬浮字幕时才启动前台服务并加载所需资源。
 
 当前版本：`0.3.19 (34)`。
 
 ## 主要功能
 
 - 从麦克风或 Android 内部播放捕获持续接收音频。
-- 流式显示可修正的识别草稿，并将稳定原文送入本地翻译模型。
+- 流式显示可修正的识别草稿，并将稳定原文送入本地或远程翻译模型。
 - 悬浮字幕支持拖动、从边和角调整大小；锁定后点击穿透，不影响视频操作。
 - 支持原文/译文上下顺序、字号、鲜艳预设色、调色板和可关闭文字阴影。
 - ASR 与翻译模型分目录保存，可从内置目录下载，也可导入自定义模型和目录元数据。
@@ -73,13 +73,21 @@ HY-MT1.5 直连多语言模型使用 `engine: "llama.cpp"`、`format: "gguf"`。
 | Multilingual Streaming Zipformer | 真正的在线流式识别；支持日英中等八种语言 | 约 324 MiB，当前为实验模型 |
 | ReazonSpeech Zipformer JA INT8 | 日语新闻和技术内容；持续在线解码 | 约 162 MiB，仅支持日语 |
 
-SenseVoice 当前使用 1 秒 partial 窗口、600 ms partial 间隔、4 秒校正窗口和 500 ms 静音 endpoint，并保留 12 秒物理分段上限。Streaming Zipformer 使用 3 秒无 token、600 ms 尾静音和 12 秒最长语音的 endpoint 规则。具体支持语言、文件大小和设备要求以内置模型目录为准。
+SenseVoice 当前使用 1 秒 partial 窗口、600 ms partial 间隔、4 秒校正窗口和 500 ms 静音 endpoint，并保留 8 秒物理分段上限。Streaming Zipformer 使用 3 秒无 token、600 ms 尾静音和 12 秒最长语音的 endpoint 规则。具体支持语言、文件大小和设备要求以内置模型目录为准。
 
 ## 模型下载源
 
 模型下载页提供三档下载源：`自动（魔搭优先）`、`魔搭社区` 和 `Hugging Face`。自动模式在魔搭失败后才回退 Hugging Face；明确选择单一来源时不会静默切换。模型没有对应仓库时，界面不会提供无效的来源选项。
 
 SenseVoice 当前只有与运行时文件结构匹配的魔搭包，因此不提供 Hugging Face 选项。HY-MT1.5 的两个仓库命名空间不同：魔搭使用 `Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF`，Hugging Face 使用 `tencent/HY-MT1.5-1.8B-GGUF`。
+
+## 远程翻译
+
+翻译模型选择器提供“远程模型（Anthropic API）”。用户需要填写 HTTPS API 地址、模型名和 API Key；默认示例为 DeepSeek Anthropic 兼容端点和 `deepseek-v4-flash`，应用不附带 API Key。
+
+远程模式仍在设备端完成音频捕获和 ASR，只把待翻译文字及必要上下文发送到用户配置的接口。客户端使用 Anthropic Messages 请求格式和 SSE 增量响应，译文可在服务端生成完成前逐步显示。API Key 当前保存在应用私有 `SharedPreferences` 中，不会写入诊断日志，但尚未使用硬件密钥库加密；不要在共享设备上保存生产密钥。
+
+这项功能与 [`docs/remote-extension/`](docs/remote-extension/README.md) 中规划的远程音频识别服务不同：前者已经接入 APK 且只传文字，后者仍是 WebSocket 音频协议草案。
 
 ## 实时诊断日志
 
@@ -100,8 +108,16 @@ Download/LinguaLive/logs/
 
 ## 构建
 
+开发环境要求：JDK 17、Android SDK 36、Android NDK `28.2.13676358`、CMake `3.22.1`。项目仅构建 `arm64-v8a`。
+
 ```powershell
 .\gradlew.bat :app:assembleDebug
+```
+
+运行 JVM 单元测试：
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
 ```
 
 为明确支持 ARMv8.2 dot-product 的测试设备构建优化版：
@@ -112,9 +128,13 @@ Download/LinguaLive/logs/
 
 默认构建不启用该指令集要求，以兼容不支持 dot-product 的 ARM64 设备。
 
-## 可选远程扩展
+## 可选远程音频扩展
 
-后续可选的远程 ASR 与翻译服务采用独立协议，不改变当前本地模式。协议草案、
-JSON Schema、错误码和 Android 断线状态机见
-[`docs/remote-extension/`](docs/remote-extension/README.md)。该扩展尚未接入 APK，
-当前构建和运行均不依赖远程服务。
+后续可选的远程 ASR 与翻译服务会把实时音频发送到自托管服务端，采用独立的
+WebSocket 协议。协议草案、JSON Schema、错误码和 Android 断线状态机见
+[`docs/remote-extension/`](docs/remote-extension/README.md)。该音频扩展尚未接入 APK，
+也不是当前本地模式或远程文字翻译模式的运行依赖。
+
+## 继续开发
+
+新会话开始前先阅读 [`docs/development-handoff.md`](docs/development-handoff.md)。该文档记录当前基线、核心链路、模块职责、验证命令、已知限制和接续检查清单；历史方案文档不能替代当前状态说明。
