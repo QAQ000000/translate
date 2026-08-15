@@ -40,7 +40,7 @@ public final class ModelCatalogTest {
         assertEquals(2, catalog.recommended("translation").size());
         assertEquals("HY-MT1.5-1.8B-Q4_K_M",
                 catalog.recommended("translation").get(0).id);
-        assertEquals(3, catalog.available("asr").size());
+        assertEquals(4, catalog.available("asr").size());
         assertEquals(11, catalog.available("translation").size());
         assertTrue(catalog.find("OPUS-MT-en-zh").canDownload());
         assertTrue(catalog.find("OPUS-MT-zh-en").canDownload());
@@ -55,6 +55,16 @@ public final class ModelCatalogTest {
         assertTrue(catalog.find("sherpa-online-zipformer-multilingual-2025-02-10")
                 .canDownload());
         assertTrue(catalog.find("ReazonSpeech-Zipformer-ja-int8").canDownload());
+        ModelCatalog.Entry parakeet = catalog.find("Parakeet-TDT-CTC-ja-0.6B-int8");
+        assertNotNull(parakeet);
+        assertTrue(parakeet.canDownload());
+        assertFalse(parakeet.recommended);
+        assertEquals("nemo-ctc", parakeet.format);
+        assertEquals("admin2558/lingualive-parakeet-ja-06b-int8",
+                parakeet.modelScopeRepository);
+        assertEquals("csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8",
+                parakeet.huggingFaceRepository);
+        assertEquals(2, parakeet.files.size());
         assertTrue(catalog.find("Bergamot-en-zh").canDownload());
         assertTrue(catalog.find("Bergamot-ja-en-zh").canDownload());
         assertTrue(catalog.find("Bergamot-ko-en-zh").canDownload());

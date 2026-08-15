@@ -17,7 +17,8 @@ public interface SpeechRecognitionEngine extends AutoCloseable {
         return ("onnxruntime".equalsIgnoreCase(engine) && "onnx".equalsIgnoreCase(format))
                 || ("sherpa-onnx".equalsIgnoreCase(engine)
                 && ("transducer".equalsIgnoreCase(format)
-                || "online-transducer".equalsIgnoreCase(format)));
+                || "online-transducer".equalsIgnoreCase(format)
+                || "nemo-ctc".equalsIgnoreCase(format)));
     }
 
     static SpeechRecognitionEngine open(String engine, String format, File modelDirectory,
@@ -33,6 +34,10 @@ public interface SpeechRecognitionEngine extends AutoCloseable {
         if ("sherpa-onnx".equalsIgnoreCase(engine)
                 && "online-transducer".equalsIgnoreCase(format)) {
             return new OnlineZipformerEngine(modelDirectory, modelFile, cpuMask);
+        }
+        if ("sherpa-onnx".equalsIgnoreCase(engine)
+                && "nemo-ctc".equalsIgnoreCase(format)) {
+            return new NemoCtcSpeechEngine(modelDirectory, modelFile, cpuMask);
         }
         throw new IllegalArgumentException("不支持的识别模型引擎：" + engine + "/" + format);
     }

@@ -91,6 +91,35 @@
       }
     },
     {
+      "id": "Parakeet-TDT-CTC-ja-0.6B-int8",
+      "displayName": "Parakeet TDT-CTC 日语 0.6B INT8",
+      "summary": "质量优先 · 日语长句与标点 · 约 625 MiB · 建议 3 个性能核",
+      "role": "asr",
+      "format": "nemo-ctc",
+      "engine": "sherpa-onnx",
+      "entry": "model.int8.onnx",
+      "source": "nvidia/parakeet-tdt_ctc-0.6b-ja",
+      "version": "35000-int8",
+      "size": "约 625 MiB",
+      "sourceLanguage": "ja",
+      "languages": ["ja"],
+      "performance": "K20 Pro 实测 1 秒窗 P50 约 133 ms、RTF 约 0.17；偶有超过 1 秒的延迟长尾",
+      "strengths": "日语新闻长句和自动标点；完整句质量较好，短窗边界仍可能错词",
+      "requirements": "约 625 MiB；建议 3 个性能核；仅支持日语；质量优先的非默认选项",
+      "priority": 105,
+      "download": {
+        "directory": "Parakeet-TDT-CTC-ja-0.6B-int8",
+        "modelScopeRepository": "admin2558/lingualive-parakeet-ja-06b-int8",
+        "modelScopeRevision": "master",
+        "huggingFaceRepository": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8",
+        "huggingFaceRevision": "bef18eb066808c90bd0f5df5be685767b0732de8",
+        "files": [
+          { "path": "model.int8.onnx", "sha256": "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e" },
+          { "path": "tokens.txt", "sha256": "732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a" }
+        ]
+      }
+    },
+    {
       "id": "HY-MT1.5-1.8B-Q4_K_M",
       "displayName": "HY-MT1.5 1.8B Q4_K_M",
       "summary": "质量优先 · 多语言直译简中 · 实际字幕 P50 约 1.35 秒 · 1.06 GiB",
