@@ -122,6 +122,8 @@ public final class SubtitleOverlayService extends Service {
     private static final long TRANSLATION_RESULT_HOLD_MS = 1500L;
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
     private static final long STABLE_PENDING_DRAIN_MS = 1_200L;
+    private static final int REMOTE_STABLE_TRANSLATION_CHARACTERS = 120;
+    private static final int REMOTE_DRAFT_TRANSLATION_CHARACTERS = 64;
     private static final int TRANSLATION_MAX_LINES = 2;
     private static final int RESIZE_NONE = OverlayResizePolicy.NONE;
     private static final int RESIZE_LEFT = OverlayResizePolicy.LEFT;
@@ -1510,6 +1512,12 @@ public final class SubtitleOverlayService extends Service {
             updateTranslationView();
             return;
         }
+        String engineName = intent.getStringExtra(EXTRA_TRANSLATION_ENGINE);
+        boolean remote = "anthropic-remote".equalsIgnoreCase(engineName);
+        if (remote) {
+            configureRemoteTranslation();
+            return;
+        }
         String modelPath = intent == null ? null : intent.getStringExtra(EXTRA_TRANSLATION_MODEL_PATH);
         if (modelPath == null || modelPath.trim().isEmpty()) {
             stopTranslation();
@@ -1521,7 +1529,6 @@ public final class SubtitleOverlayService extends Service {
         File modelFile = new File(modelPath);
         String directoryPath = intent.getStringExtra(EXTRA_TRANSLATION_MODEL_DIRECTORY);
         File modelDirectory = directoryPath == null ? null : new File(directoryPath);
-        String engineName = intent.getStringExtra(EXTRA_TRANSLATION_ENGINE);
         String format = intent.getStringExtra(EXTRA_TRANSLATION_FORMAT);
         String fixedSource = intent.getStringExtra(EXTRA_TRANSLATION_SOURCE_LANGUAGE);
         String fixedTarget = intent.getStringExtra(EXTRA_TRANSLATION_TARGET_LANGUAGE);
@@ -1593,6 +1600,44 @@ public final class SubtitleOverlayService extends Service {
         createTranslationController();
     }
 
+    private void configureRemoteTranslation() {
+        String apiUrl = SettingsBridge.getString(this,
+                MainActivity.PREF_REMOTE_TRANSLATION_API_URL,
+                MainActivity.DEFAULT_REMOTE_TRANSLATION_API_URL);
+        String model = SettingsBridge.getString(this,
+                MainActivity.PREF_REMOTE_TRANSLATION_MODEL,
+                MainActivity.DEFAULT_REMOTE_TRANSLATION_MODEL);
+        String apiKey = SettingsBridge.getString(this,
+                MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
+        apiUrl = apiUrl == null ? "" : apiUrl.trim();
+        model = model == null ? "" : model.trim();
+        apiKey = apiKey == null ? "" : apiKey.trim();
+        if (!apiUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")
+                || model.isEmpty() || apiKey.isEmpty()) {
+            stopTranslation();
+            clearTranslationHistory();
+            translationStatus = "远程模型配置不完整";
+            updateTranslationView();
+            return;
+        }
+        if (translationController != null && translationController.isRunning()
+                && translationController.usesRemote(apiUrl, model, apiKey,
+                inputLanguage, targetLanguage)) {
+            return;
+        }
+        stopTranslation();
+        semanticStableBatching = true;
+        semanticDraftEnabled = true;
+        clearTranslationHistory();
+        translationControllerConfig = TranslationControllerConfig.remote(
+                apiUrl, model, apiKey, inputLanguage, targetLanguage);
+        consecutiveTranslationFailures = 0;
+        translationCircuitOpenUntilMs = 0L;
+        translationStatus = "连接远程模型";
+        updateTranslationView();
+        createTranslationController();
+    }
+
     private void createTranslationController() {
         TranslationControllerConfig config = translationControllerConfig;
         if (config == null || !translationEnabled) {
@@ -1600,9 +1645,7 @@ public final class SubtitleOverlayService extends Service {
         }
         final long controllerGeneration = translationGeneration;
         final long controllerEpoch = ++translationControllerEpoch;
-        translationController = new RealtimeTranslationController(config.modelDirectory,
-                config.modelFile, config.engineName, config.targetLanguage,
-                config.modelTargetLanguage, config.cpuMask,
+        RealtimeTranslationController.Listener listener =
                 new RealtimeTranslationController.Listener() {
                     @Override
                     public void onStatus(String status) {
@@ -1631,6 +1674,14 @@ public final class SubtitleOverlayService extends Service {
                     }
 
                     @Override
+                    public void onTranslationPartial(long requestId, String source,
+                                                     String translation) {
+                        mainHandler.post(() -> applyRemoteTranslationPartial(
+                                controllerGeneration, controllerEpoch,
+                                requestId, source, translation));
+                    }
+
+                    @Override
                     public void onTranslation(long requestId, String source, String translation) {
                         mainHandler.post(() -> {
                             if (!TranslationResultGate.matches(controllerGeneration,
@@ -1647,13 +1698,21 @@ public final class SubtitleOverlayService extends Service {
                             String displayedTranslation = stable && activeTranslationEndpoint
                                     ? SubtitlePunctuation.atEndpoint(translation, targetLanguage)
                                     : (translation == null ? "" : translation.trim());
+                            boolean punctuationOnly = !UnicodeText.hasWordContent(
+                                    displayedTranslation);
                             DiagnosticTrace.translationApplied(requestId, stable,
                                     supersededDraft, displayedTranslation);
                             activeTranslationSource = "";
                             activeTranslationStable = false;
                             activeTranslationEndpoint = false;
                             translationResultReady = true;
-                            if (supersededDraft) {
+                            if (punctuationOnly) {
+                                Log.d(SCHEDULE_TAG, "discard kind="
+                                        + (stable ? "stable" : "draft")
+                                        + " reason=punctuation_only");
+                                draftTranslationText = "";
+                                lastTranslationText = committedTranslationText;
+                            } else if (supersededDraft) {
                                 Log.d(SCHEDULE_TAG, "discard kind=draft reason=stable_pending");
                             } else if (stable) {
                                 previousFinalClause = compactClause(source);
@@ -1698,8 +1757,38 @@ public final class SubtitleOverlayService extends Service {
                         mainHandler.post(() -> handleTranslationFailure(controllerGeneration,
                                 controllerEpoch, failure));
                     }
-                });
+                };
+        translationController = config.remote
+                ? new RealtimeTranslationController(config.remoteApiUrl,
+                config.remoteModel, config.remoteApiKey, config.inputLanguage,
+                config.targetLanguage, listener)
+                : new RealtimeTranslationController(config.modelDirectory,
+                config.modelFile, config.engineName, config.targetLanguage,
+                config.modelTargetLanguage, config.cpuMask, listener);
         translationController.start();
+    }
+
+    private void applyRemoteTranslationPartial(long controllerGeneration, long controllerEpoch,
+                                               long requestId, String source,
+                                               String translation) {
+        if (!TranslationResultGate.matches(controllerGeneration,
+                translationGeneration, activeTranslationSource, source)
+                || controllerEpoch != translationControllerEpoch
+                || requestId != activeTranslationControllerRequestId
+                || activeTranslationRequestGeneration != translationRequestGeneration) {
+            return;
+        }
+        String partial = translation == null ? "" : translation.trim();
+        if (!UnicodeText.hasWordContent(partial)) {
+            return;
+        }
+        draftTranslationText = partial;
+        lastTranslationText = StreamingTranslationHistory.compose(
+                committedTranslationText, draftTranslationText,
+                this::translationFitsPage);
+        translationStatus = "正在接收译文";
+        updateTranslationView();
+        updateLayout();
     }
 
     private void handleTranslationFailure(long controllerGeneration, long controllerEpoch,
@@ -1974,10 +2063,11 @@ public final class SubtitleOverlayService extends Service {
                                 // Stable text continues to accumulate during controller recovery;
                                 // replaceable drafts are intentionally paused.
                             } else if (semanticDraftEnabled
-                                    && !translationController.supportsContext()) {
+                                    && translationController.allowsDraftSubmissions()) {
                                 String requestText = semanticStableBatching
                                         ? semanticTranslationBuffer.composeDraft(
-                                        stableSourceBuffer.mutableTail(text)) : text;
+                                        stableSourceBuffer.mutableTail(text),
+                                        draftTranslationMaximumCharacters()) : text;
                                 queueRecognizedTranslation(requestText, false, eventKey);
                             }
                             updateLayout();
@@ -2049,7 +2139,8 @@ public final class SubtitleOverlayService extends Service {
                             String pendingBefore = semanticTranslationBuffer.pendingText();
                             List<String> ready = semanticTranslationBuffer.offerStable(
                                     stableForTranslation,
-                                    semanticEndpoint && !holdEndpoint);
+                                    semanticEndpoint && !holdEndpoint,
+                                    stableTranslationMaximumCharacters());
                             for (int index = 0; index < ready.size(); index++) {
                                 queueRecognizedTranslation(ready.get(index), true,
                                         eventKey.isEmpty() ? "" : eventKey + ":" + index,
@@ -2366,7 +2457,7 @@ public final class SubtitleOverlayService extends Service {
 
     private void queueRecognizedTranslation(String text, boolean stable, String eventKey,
                                              boolean endpoint) {
-        if (text == null || text.trim().isEmpty()) {
+        if (text == null || !UnicodeText.hasWordContent(text)) {
             return;
         }
         String normalized = text.trim();
@@ -2382,13 +2473,11 @@ public final class SubtitleOverlayService extends Service {
                 return;
             }
             translationRequests.offerStable(normalized, nowMs,
-                    semanticStableBatching
-                            ? SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS : 20,
+                    semanticStableBatching ? stableTranslationMaximumCharacters() : 20,
                     eventKey, endpoint);
         } else {
             translationRequests.offerDraft(normalized, nowMs,
-                    semanticStableBatching
-                            ? SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS : 20,
+                    semanticStableBatching ? draftTranslationMaximumCharacters() : 20,
                     eventKey);
         }
         if (translationRequests.consumeOverload()) {
@@ -2412,6 +2501,18 @@ public final class SubtitleOverlayService extends Service {
             activeTranslationRequest = next;
             beginTranslation(next.text, false, next.stable, next.endpoint, next.queuedAtMs);
         }
+    }
+
+    private int stableTranslationMaximumCharacters() {
+        return translationControllerConfig != null && translationControllerConfig.remote
+                ? REMOTE_STABLE_TRANSLATION_CHARACTERS
+                : SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS;
+    }
+
+    private int draftTranslationMaximumCharacters() {
+        return translationControllerConfig != null && translationControllerConfig.remote
+                ? REMOTE_DRAFT_TRANSLATION_CHARACTERS
+                : SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS;
     }
 
     private void beginTranslation(String text, boolean replaceSubtitle, boolean stable,
@@ -2504,6 +2605,11 @@ public final class SubtitleOverlayService extends Service {
         final String targetLanguage;
         final String modelTargetLanguage;
         final long cpuMask;
+        final boolean remote;
+        final String remoteApiUrl;
+        final String remoteModel;
+        final String remoteApiKey;
+        final String inputLanguage;
 
         TranslationControllerConfig(File modelDirectory, File modelFile, String engineName,
                                     String targetLanguage, String modelTargetLanguage,
@@ -2514,6 +2620,34 @@ public final class SubtitleOverlayService extends Service {
             this.targetLanguage = targetLanguage;
             this.modelTargetLanguage = modelTargetLanguage;
             this.cpuMask = cpuMask;
+            this.remote = false;
+            this.remoteApiUrl = "";
+            this.remoteModel = "";
+            this.remoteApiKey = "";
+            this.inputLanguage = "auto";
+        }
+
+        private TranslationControllerConfig(String remoteApiUrl, String remoteModel,
+                                            String remoteApiKey, String inputLanguage,
+                                            String targetLanguage) {
+            this.modelDirectory = null;
+            this.modelFile = null;
+            this.engineName = "anthropic-remote";
+            this.targetLanguage = targetLanguage;
+            this.modelTargetLanguage = "";
+            this.cpuMask = 0L;
+            this.remote = true;
+            this.remoteApiUrl = remoteApiUrl;
+            this.remoteModel = remoteModel;
+            this.remoteApiKey = remoteApiKey;
+            this.inputLanguage = inputLanguage;
+        }
+
+        static TranslationControllerConfig remote(String remoteApiUrl, String remoteModel,
+                                                  String remoteApiKey, String inputLanguage,
+                                                  String targetLanguage) {
+            return new TranslationControllerConfig(remoteApiUrl, remoteModel,
+                    remoteApiKey, inputLanguage, targetLanguage);
         }
     }
 

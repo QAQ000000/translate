@@ -19,14 +19,19 @@ final class SemanticTranslationBuffer {
     private String pending = "";
 
     List<String> offerStable(String value, boolean endpoint) {
+        return offerStable(value, endpoint, MAXIMUM_CHUNK_CHARACTERS);
+    }
+
+    List<String> offerStable(String value, boolean endpoint, int maximumCharacters) {
+        int limit = Math.max(1, maximumCharacters);
         append(value);
         if (pending.isEmpty()) {
             return Collections.emptyList();
         }
         List<String> ready = new ArrayList<>();
         drainCompleteSentences(ready);
-        while (pending.length() >= MAXIMUM_CHUNK_CHARACTERS) {
-            int end = preferredSplit(pending, MAXIMUM_CHUNK_CHARACTERS);
+        while (pending.length() >= limit) {
+            int end = preferredSplit(pending, limit);
             ready.add(pending.substring(0, end).trim());
             pending = pending.substring(end).trim();
             drainCompleteSentences(ready);
@@ -39,11 +44,16 @@ final class SemanticTranslationBuffer {
     }
 
     String composeDraft(String value) {
+        return composeDraft(value, MAXIMUM_DRAFT_CHARACTERS);
+    }
+
+    String composeDraft(String value, int maximumCharacters) {
         String combined = join(pending, normalize(value));
-        if (combined.length() <= MAXIMUM_DRAFT_CHARACTERS) {
+        int limit = Math.max(1, maximumCharacters);
+        if (combined.length() <= limit) {
             return combined;
         }
-        int end = safeEnd(combined, MAXIMUM_DRAFT_CHARACTERS);
+        int end = safeEnd(combined, limit);
         return combined.substring(0, end).trim();
     }
 

@@ -46,6 +46,20 @@ final class UnicodeText {
                 || type == Character.ENCLOSING_MARK;
     }
 
+    static boolean hasWordContent(String value) {
+        if (value == null) {
+            return false;
+        }
+        for (int index = 0; index < value.length();) {
+            int codePoint = value.codePointAt(index);
+            index += Character.charCount(codePoint);
+            if (Character.isLetterOrDigit(codePoint)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean isCjkCodePoint(int codePoint) {
         Character.UnicodeBlock block = Character.UnicodeBlock.of(codePoint);
         return block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS

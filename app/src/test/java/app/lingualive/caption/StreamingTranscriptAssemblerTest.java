@@ -6,6 +6,22 @@ import static org.junit.Assert.assertEquals;
 
 public final class StreamingTranscriptAssemblerTest {
     @Test
+    public void offlineWindowsRemainMutableUntilAuthoritativeEndpoint() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler(false);
+
+        StreamingTranscriptAssembler.Update growing = assembler.accept(
+                "昨日の審判は十七歳の松本", false, false);
+        assembler.accept("昨日の審判は十七歳の松本京子です", false, false);
+        assembler.accept("昨日の審判は十七歳の松本京子さんです", true, false);
+        StreamingTranscriptAssembler.Update endpoint = assembler.accept(
+                "昨日の審判は47歳の松本京子さんです", true, true);
+
+        assertEquals("", growing.stableText);
+        assertEquals("昨日の審判は47歳の松本京子さんです", endpoint.stableText);
+        assertEquals("昨日の審判は47歳の松本京子さんです", endpoint.displayText);
+    }
+
+    @Test
     public void finalCorrectionRemainsMutableUntilEndpoint() {
         StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
 

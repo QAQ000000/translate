@@ -4,7 +4,7 @@ package app.lingualive.caption;
 final class VoiceActivityPolicy {
     static final float START_THRESHOLD = 0.58f;
     static final float CONTINUE_THRESHOLD = 0.42f;
-    static final int MAXIMUM_SEGMENT_SAMPLES = 16000 * 12;
+    static final int MAXIMUM_SEGMENT_SAMPLES = 16000 * 8;
 
     private VoiceActivityPolicy() {
     }

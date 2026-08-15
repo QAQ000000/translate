@@ -8,7 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Runs one local text-generation request at a time and keeps only the newest caption. */
+/** Runs one translation request at a time and keeps only the newest caption. */
 public final class RealtimeTranslationController implements AutoCloseable {
     private static final String TAG = "LinguaLive.Translate";
 
@@ -56,6 +56,9 @@ public final class RealtimeTranslationController implements AutoCloseable {
             onTranslation(source, translation);
         }
 
+        default void onTranslationPartial(long requestId, String source, String translation) {
+        }
+
         void onError(String message);
 
         default void onFailure(Failure failure) {
@@ -68,6 +71,10 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private final String engineName;
     private final String targetLanguage;
     private final String modelTargetLanguage;
+    private final String inputLanguage;
+    private final String remoteApiUrl;
+    private final String remoteModel;
+    private final String remoteApiKey;
     private final long cpuMask;
     private final Listener listener;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -78,6 +85,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private volatile QwenTranslationEngine engine;
     private volatile MarianTranslationEngine marianEngine;
     private volatile BergamotTranslationEngine bergamotEngine;
+    private volatile RemoteTranslationEngine remoteEngine;
     private long latestRequestId;
     private long completedRequestId;
     private String latestSource = "";
@@ -99,9 +107,29 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.engineName = engineName == null ? "" : engineName;
         this.targetLanguage = targetLanguage;
         this.modelTargetLanguage = modelTargetLanguage == null ? "" : modelTargetLanguage;
+        this.inputLanguage = "auto";
+        this.remoteApiUrl = "";
+        this.remoteModel = "";
+        this.remoteApiKey = "";
         this.cpuMask = CpuCoreSelection.sanitize(cpuMask,
                 CpuCoreSelection.defaultMask(
                         CpuCoreSelection.ROLE_TRANSLATION, this.engineName));
+        this.listener = listener;
+    }
+
+    public RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                         String inputLanguage, String targetLanguage,
+                                         Listener listener) {
+        this.modelDirectory = null;
+        this.modelFile = null;
+        this.engineName = "anthropic-remote";
+        this.targetLanguage = targetLanguage == null ? "" : targetLanguage;
+        this.modelTargetLanguage = "";
+        this.inputLanguage = inputLanguage == null ? "auto" : inputLanguage;
+        this.remoteApiUrl = apiUrl == null ? "" : apiUrl.trim();
+        this.remoteModel = model == null ? "" : model.trim();
+        this.remoteApiKey = apiKey == null ? "" : apiKey.trim();
+        this.cpuMask = 0L;
         this.listener = listener;
     }
 
@@ -111,9 +139,13 @@ public final class RealtimeTranslationController implements AutoCloseable {
         }
         worker.execute(() -> {
             try {
-                Log.d(TAG, "cpu_cores=" + CpuCoreSelection.coreList(cpuMask)
-                        + " threads=" + CpuCoreSelection.threadCount(cpuMask));
-                if (isQwen()) {
+                if (isRemote()) {
+                    listener.onStatus("正在连接远程翻译…");
+                    remoteEngine = new RemoteTranslationEngine(
+                            remoteApiUrl, remoteModel, remoteApiKey);
+                } else if (isQwen()) {
+                    Log.d(TAG, "cpu_cores=" + CpuCoreSelection.coreList(cpuMask)
+                            + " threads=" + CpuCoreSelection.threadCount(cpuMask));
                     listener.onStatus("正在加载 GGUF 翻译模型…");
                     QwenTranslationEngine opened = new QwenTranslationEngine(
                             modelFile, () -> !running.get(), cpuMask);
@@ -186,6 +218,16 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 CpuCoreSelection.defaultMask(CpuCoreSelection.ROLE_TRANSLATION, engineName));
     }
 
+    public boolean usesRemote(String apiUrl, String model, String apiKey,
+                              String sourceLanguage, String language) {
+        return isRemote()
+                && remoteApiUrl.equals(apiUrl == null ? "" : apiUrl.trim())
+                && remoteModel.equals(model == null ? "" : model.trim())
+                && remoteApiKey.equals(apiKey == null ? "" : apiKey.trim())
+                && inputLanguage.equals(sourceLanguage == null ? "auto" : sourceLanguage)
+                && targetLanguage.equals(language == null ? "" : language);
+    }
+
     public long submit(String source) {
         return submit(source, source);
     }
@@ -212,13 +254,20 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     public boolean supportsContext() {
+        if (isRemote()) {
+            return true;
+        }
         QwenTranslationEngine active = engine;
         return active != null && active.supportsContext();
     }
 
+    public boolean allowsDraftSubmissions() {
+        return isRemote() || !supportsContext();
+    }
+
     private void scheduleDrain() {
         if (!running.get() || (engine == null && marianEngine == null
-                && bergamotEngine == null)
+                && bergamotEngine == null && remoteEngine == null)
                 || !drainQueued.compareAndSet(false, true)) {
             return;
         }
@@ -239,7 +288,29 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         }
                         listener.onStatus("正在翻译…");
                         String translation;
-                        if (engine != null) {
+                        if (remoteEngine != null) {
+                            RemoteTranslationEngine activeRemote = remoteEngine;
+                            RemoteTranslationEngine.Result result =
+                                    activeRemote.translateWithMetrics(prompt, inputLanguage,
+                                    targetLanguage, partial -> {
+                                        boolean isLatestPartial;
+                                        synchronized (requestLock) {
+                                            isLatestPartial = requestId == latestRequestId;
+                                        }
+                                        if (isLatestPartial && running.get()) {
+                                            listener.onTranslationPartial(
+                                                    requestId, source, partial);
+                                        }
+                                    });
+                            translation = result.text;
+                            Log.d(TAG, "remote headers_ms=" + result.headersMs
+                                    + " first_delta_ms=" + result.firstDeltaMs
+                                    + " stream_ms=" + result.streamMs
+                                    + " total_ms=" + result.totalMs
+                                    + " delta_count=" + result.deltaCount
+                                    + " input_chars=" + result.inputCharacters
+                                    + " output_chars=" + result.outputCharacters);
+                        } else if (engine != null) {
                             QwenTranslationEngine.Result result =
                                     engine.translateWithMetrics(prompt, targetLanguage);
                             translation = result.text;
@@ -358,6 +429,10 @@ public final class RealtimeTranslationController implements AutoCloseable {
         if (bergamot != null) {
             bergamot.cancel();
         }
+        RemoteTranslationEngine remote = remoteEngine;
+        if (remote != null) {
+            remote.close();
+        }
         try {
             // Closing is queued after any in-flight native call, so native state is never freed concurrently.
             worker.execute(() -> {
@@ -385,6 +460,15 @@ public final class RealtimeTranslationController implements AutoCloseable {
         if (bergamot != null) {
             bergamot.close();
         }
+        RemoteTranslationEngine remote = remoteEngine;
+        remoteEngine = null;
+        if (remote != null) {
+            remote.close();
+        }
+    }
+
+    private boolean isRemote() {
+        return "anthropic-remote".equalsIgnoreCase(engineName);
     }
 
     private boolean isQwen() {
@@ -404,6 +488,13 @@ public final class RealtimeTranslationController implements AutoCloseable {
         boolean retryable;
         if (error instanceof OutOfMemoryError) {
             kind = FailureKind.OUT_OF_MEMORY;
+            retryable = false;
+        } else if (error instanceof RemoteTranslationEngine.RemoteApiException
+                && ((RemoteTranslationEngine.RemoteApiException) error).statusCode >= 400
+                && ((RemoteTranslationEngine.RemoteApiException) error).statusCode < 500
+                && ((RemoteTranslationEngine.RemoteApiException) error).statusCode != 408
+                && ((RemoteTranslationEngine.RemoteApiException) error).statusCode != 429) {
+            kind = FailureKind.CONFIGURATION;
             retryable = false;
         } else if (error instanceof java.util.concurrent.CancellationException
                 || error instanceof InterruptedException

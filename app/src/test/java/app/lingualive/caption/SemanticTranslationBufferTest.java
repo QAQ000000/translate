@@ -16,6 +16,22 @@ public final class SemanticTranslationBufferTest {
     }
 
     @Test
+    public void remoteLimitKeepsACompleteLongJapaneseClauseTogether() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        String clause = "女性が登用されたことはなく今回初めて女性審判が試合を担当することになりました。";
+
+        assertEquals(List.of(clause), buffer.offerStable(clause, true, 120));
+    }
+
+    @Test
+    public void remoteDraftUsesItsOwnRuntimeLimit() {
+        SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
+        String draft = "123456789012345678901234567890123456789012345678901234567890tail";
+
+        assertEquals(64, buffer.composeDraft(draft, 64).length());
+    }
+
+    @Test
     public void stableFragmentsWaitForAnEndpoint() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
 

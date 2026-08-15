@@ -14,9 +14,9 @@ public final class VoiceActivityPolicyTest {
     }
 
     @Test
-    public void forcesAnEndpointAtTwelveSeconds() {
-        assertFalse(VoiceActivityPolicy.shouldForceEndpoint(16000 * 12 - 1));
-        assertTrue(VoiceActivityPolicy.shouldForceEndpoint(16000 * 12));
+    public void forcesAnEndpointAtEightSeconds() {
+        assertFalse(VoiceActivityPolicy.shouldForceEndpoint(16000 * 8 - 1));
+        assertTrue(VoiceActivityPolicy.shouldForceEndpoint(16000 * 8));
     }
 
     @Test

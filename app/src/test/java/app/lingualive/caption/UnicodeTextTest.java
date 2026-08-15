@@ -7,6 +7,13 @@ import static org.junit.Assert.assertTrue;
 
 public final class UnicodeTextTest {
     @Test
+    public void wordContentRejectsPunctuationOnlyText() {
+        assertTrue(!UnicodeText.hasWordContent("。！？…"));
+        assertTrue(UnicodeText.hasWordContent("せ。"));
+        assertTrue(UnicodeText.hasWordContent("47岁"));
+    }
+
+    @Test
     public void countsUnicodeWordsAndCombiningMarks() {
         assertEquals(2, UnicodeText.wordCount("cafe\u0301 арабский"));
         assertTrue(UnicodeText.isWordCodePoint('\u0301'));

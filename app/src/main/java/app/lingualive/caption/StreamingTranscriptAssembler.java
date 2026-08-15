@@ -10,6 +10,8 @@ final class StreamingTranscriptAssembler {
     private static final int LATIN_MUTABLE_TAIL_CHARACTERS = 12;
     private static final int MINIMUM_STABLE_ADVANCE_CHARACTERS = 4;
 
+    private final boolean promoteBeforeEndpoint;
+
     static final class Update {
         final String displayText;
         final String stableText;
@@ -28,6 +30,14 @@ final class StreamingTranscriptAssembler {
     private String stablePrefix = "";
     private boolean hasFinalCorrection;
 
+    StreamingTranscriptAssembler() {
+        this(true);
+    }
+
+    StreamingTranscriptAssembler(boolean promoteBeforeEndpoint) {
+        this.promoteBeforeEndpoint = promoteBeforeEndpoint;
+    }
+
     Update accept(String recognizedWindow, boolean endpoint) {
         return accept(recognizedWindow, false, endpoint);
     }
@@ -39,8 +49,9 @@ final class StreamingTranscriptAssembler {
         if (!current.isEmpty() && !current.equals(lastWindowText)) {
             lastWindowText = current;
             if (finalCorrection) {
-                rollingText = hasFinalCorrection
-                        ? reviseFinal(rollingText, current) : current;
+                rollingText = endpoint && !promoteBeforeEndpoint
+                        ? current
+                        : (hasFinalCorrection ? reviseFinal(rollingText, current) : current);
                 hasFinalCorrection = true;
             } else {
                 alignedObservation = merge(current);
@@ -52,7 +63,7 @@ final class StreamingTranscriptAssembler {
         }
         String display = rollingText;
         String stable = endpoint ? commitRemainingText()
-                : promoteStablePrefix(alignedObservation);
+                : (promoteBeforeEndpoint ? promoteStablePrefix(alignedObservation) : "");
         if (!display.isEmpty()) {
             previousHypothesis = display;
         }

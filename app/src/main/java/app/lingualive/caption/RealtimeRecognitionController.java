@@ -34,9 +34,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     // submits the complete segment. A 4 s window trims repeated ASR work while
     // retaining enough surrounding speech for phrase-level corrections.
     private static final int FINAL_WINDOW_SAMPLES = SAMPLE_RATE * 4;
-    // Includes the 500 ms pre-roll so a forced 12 s endpoint keeps the full segment.
-    private static final int MAXIMUM_SEGMENT_SAMPLES = SAMPLE_RATE * 13;
     private static final int PRE_ROLL_SAMPLES = SAMPLE_RATE / 2;
+    // Retain the complete technical segment plus its 500 ms speech-start pre-roll.
+    private static final int MAXIMUM_SEGMENT_SAMPLES =
+            VoiceActivityPolicy.MAXIMUM_SEGMENT_SAMPLES + PRE_ROLL_SAMPLES;
     private static final int PARTIAL_WINDOW_SAMPLES = SAMPLE_RATE;
     private static final int PARTIAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3 / 5;
     private static final int FINAL_INTERVAL_SAMPLES = SAMPLE_RATE * 3;
@@ -486,7 +487,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     }
 
     private void inferenceLoop() {
-        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
+        // Offline sliding-window hypotheses stay replaceable until the complete endpoint result.
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler(false);
         int activeSegmentId = -1;
         while (running.get()) {
             try {

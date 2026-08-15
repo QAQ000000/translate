@@ -32,6 +32,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -92,6 +93,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final String STATE_SELECTED_MAIN_PAGE = "selected_main_page";
     private static final String PREF_ASR_MODEL = "asr_model_id";
     private static final String PREF_TRANSLATION_MODEL = "translation_model_id";
+    static final String REMOTE_TRANSLATION_MODEL_ID = "remote_anthropic";
+    static final String PREF_REMOTE_TRANSLATION_API_URL = "remote_translation_api_url";
+    static final String PREF_REMOTE_TRANSLATION_MODEL = "remote_translation_model";
+    static final String PREF_REMOTE_TRANSLATION_API_KEY = "remote_translation_api_key";
+    static final String DEFAULT_REMOTE_TRANSLATION_API_URL =
+            "https://api.deepseek.com/anthropic/v1/messages";
+    static final String DEFAULT_REMOTE_TRANSLATION_MODEL = "deepseek-v4-flash";
     private static final String PREF_TRANSLATION_ENABLED = "translation_enabled";
     private static final String PREF_INPUT_LANGUAGE = "input_language";
     private static final String PREF_TARGET_LANGUAGE = "target_language";
@@ -196,6 +204,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private TextView translationCpuCoreSummary;
     private LinearLayout asrModelAdvancedSection;
     private LinearLayout translationModelAdvancedSection;
+    private LinearLayout remoteTranslationSettings;
+    private EditText remoteTranslationApiUrlInput;
+    private EditText remoteTranslationModelInput;
+    private EditText remoteTranslationApiKeyInput;
     private Button asrModelAdvancedButton;
     private Button translationModelAdvancedButton;
     private RadioGroup audioSourceGroup;
@@ -582,6 +594,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         translationModelPicker = createModelPicker(
                 R.id.picker_translation_model, "选择翻译模型");
         modelsContent.addView(translationModelPicker);
+        remoteTranslationSettings = createRemoteTranslationSettings();
+        modelsContent.addView(remoteTranslationSettings,
+                margins(0, ui.spacingCompact, 0, 0));
         translationModelAdvancedButton = textButton("显示性能与高级设置");
         translationModelAdvancedButton.setId(R.id.action_translation_model_advanced);
         translationModelAdvancedButton.setOnClickListener(
@@ -1133,6 +1148,119 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 pickerBackground,
                 roundedBackground(ui.surface, 8, 0, Color.TRANSPARENT)));
         return picker;
+    }
+
+    private LinearLayout createRemoteTranslationSettings() {
+        LinearLayout section = new LinearLayout(this);
+        section.setId(R.id.remote_translation_settings);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(ui.spacingItem, ui.spacingCompact,
+                ui.spacingItem, ui.spacingItem);
+        section.setBackground(roundedBackground(ui.surface, 8, dp(1), ui.outline));
+
+        TextView description = sectionDescription(
+                "使用 Anthropic 兼容的流式接口。配置只保存在本机应用私有存储中。");
+        section.addView(description);
+
+        section.addView(fieldLabel("API 地址"), margins(0, ui.spacingCompact, 0, 0));
+        remoteTranslationApiUrlInput = remoteConfigInput(
+                R.id.input_remote_translation_api_url,
+                "https://example.com/anthropic/v1/messages",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        remoteTranslationApiUrlInput.setText(preferences.getString(
+                PREF_REMOTE_TRANSLATION_API_URL, DEFAULT_REMOTE_TRANSLATION_API_URL));
+        section.addView(remoteTranslationApiUrlInput);
+
+        section.addView(fieldLabel("模型名"), margins(0, ui.spacingCompact, 0, 0));
+        remoteTranslationModelInput = remoteConfigInput(
+                R.id.input_remote_translation_model, "模型名称",
+                InputType.TYPE_CLASS_TEXT);
+        remoteTranslationModelInput.setText(preferences.getString(
+                PREF_REMOTE_TRANSLATION_MODEL, DEFAULT_REMOTE_TRANSLATION_MODEL));
+        section.addView(remoteTranslationModelInput);
+
+        section.addView(fieldLabel("API Key"), margins(0, ui.spacingCompact, 0, 0));
+        remoteTranslationApiKeyInput = remoteConfigInput(
+                R.id.input_remote_translation_api_key, "输入 API Key",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        remoteTranslationApiKeyInput.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        remoteTranslationApiKeyInput.setText(preferences.getString(
+                PREF_REMOTE_TRANSLATION_API_KEY, ""));
+        section.addView(remoteTranslationApiKeyInput);
+
+        Button save = compactOutlinedButton("保存远程配置");
+        save.setId(R.id.action_save_remote_translation);
+        save.setOnClickListener(view -> saveRemoteTranslationSettings());
+        section.addView(save, margins(0, ui.spacingItem, 0, 0));
+        section.setVisibility(View.GONE);
+        return section;
+    }
+
+    private EditText remoteConfigInput(int id, String hint, int inputType) {
+        EditText input = new EditText(this);
+        input.setId(id);
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setInputType(inputType);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setTextColor(ui.contentPrimary);
+        input.setHintTextColor(ui.contentSecondary);
+        input.setMinHeight(ui.touchTargetMinimum);
+        input.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+        input.setBackground(cardBackground());
+        return input;
+    }
+
+    private void saveRemoteTranslationSettings() {
+        String apiUrl = textValue(remoteTranslationApiUrlInput);
+        String model = textValue(remoteTranslationModelInput);
+        String apiKey = textValue(remoteTranslationApiKeyInput);
+        String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        preferences.edit()
+                .putString(PREF_REMOTE_TRANSLATION_API_URL, apiUrl)
+                .putString(PREF_REMOTE_TRANSLATION_MODEL, model)
+                .putString(PREF_REMOTE_TRANSLATION_API_KEY, apiKey)
+                .apply();
+        Toast.makeText(this, "远程模型配置已保存", Toast.LENGTH_SHORT).show();
+        onConfigurationChanged();
+    }
+
+    private static String textValue(EditText input) {
+        return input == null ? "" : input.getText().toString().trim();
+    }
+
+    private static String remoteTranslationConfigurationError(
+            String apiUrl, String model, String apiKey) {
+        if (apiUrl.isEmpty()) {
+            return "请输入远程 API 地址";
+        }
+        Uri uri = Uri.parse(apiUrl);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || TextUtils.isEmpty(uri.getHost())) {
+            return "远程 API 必须使用有效的 HTTPS 地址";
+        }
+        if (model.isEmpty()) {
+            return "请输入远程模型名";
+        }
+        if (apiKey.isEmpty()) {
+            return "请输入远程 API Key";
+        }
+        return null;
+    }
+
+    private boolean isRemoteTranslationSelected() {
+        return REMOTE_TRANSLATION_MODEL_ID.equals(
+                preferences.getString(PREF_TRANSLATION_MODEL, ""));
+    }
+
+    private void updateRemoteTranslationSettingsVisibility() {
+        if (remoteTranslationSettings != null) {
+            remoteTranslationSettings.setVisibility(
+                    isRemoteTranslationSelected() ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void toggleModelAdvancedSection(boolean translation) {
@@ -1777,6 +1905,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelRepository.ModelInfo asr = selectedModel(asrModels, PREF_ASR_MODEL);
         ModelRepository.ModelInfo translation = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
+        boolean remoteTranslation = isRemoteTranslationSelected();
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(action);
         intent.putExtra(SubtitleOverlayService.EXTRA_TEXT, subtitleInput.getText().toString());
@@ -1791,14 +1920,18 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false));
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_MODEL, asr == null ? "" : asr.name);
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL,
-                translation == null ? "" : translation.name);
+                remoteTranslation
+                        ? preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
+                        DEFAULT_REMOTE_TRANSLATION_MODEL)
+                        : (translation == null ? "" : translation.name));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL_PATH,
                 translation == null || translation.entryFile == null
                         ? "" : translation.entryFile.getAbsolutePath());
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL_DIRECTORY,
                 translation == null ? "" : translation.directory.getAbsolutePath());
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_ENGINE,
-                translation == null ? "" : translation.engine);
+                remoteTranslation ? "anthropic-remote"
+                        : (translation == null ? "" : translation.engine));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_FORMAT,
                 translation == null ? "" : translation.format);
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_SOURCE_LANGUAGE,
@@ -2605,6 +2738,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (isRemoteTranslationSelected()) {
+            probeRemoteTranslationModel(handle);
+            return;
+        }
         ModelRepository.ModelInfo model = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
         if (model == null) {
@@ -2723,6 +2860,51 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                         handle, successful, finalStatus, finalColor);
             }
         }, "translation-probe").start();
+    }
+
+    private void probeRemoteTranslationModel(ModelOperationCoordinator.Handle handle) {
+        String apiUrl = preferences.getString(PREF_REMOTE_TRANSLATION_API_URL,
+                DEFAULT_REMOTE_TRANSLATION_API_URL).trim();
+        String model = preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
+                DEFAULT_REMOTE_TRANSLATION_MODEL).trim();
+        String apiKey = preferences.getString(PREF_REMOTE_TRANSLATION_API_KEY, "").trim();
+        String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
+        if (error != null) {
+            ModelOperationCoordinator.complete(handle, false, error, ui.stateWarning);
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        ModelOperationCoordinator.publishStatus(handle,
+                "正在连接远程模型并执行流式翻译…", ui.actionPrimary);
+        String inputLanguage = selectedInputLanguage();
+        String targetLanguage = selectedTargetLanguage();
+        new Thread(() -> {
+            long startedAt = SystemClock.elapsedRealtime();
+            boolean successful = false;
+            String finalStatus;
+            int finalColor = ui.stateWarning;
+            try (RemoteTranslationEngine engine =
+                         new RemoteTranslationEngine(apiUrl, model, apiKey)) {
+                String source = "ja".equals(inputLanguage)
+                        ? "リアルタイム字幕は素早く安定して翻訳されるべきです。"
+                        : "Real-time subtitles should be translated quickly and reliably.";
+                String result = engine.translate(
+                        source, inputLanguage, targetLanguage, null);
+                long totalMs = SystemClock.elapsedRealtime() - startedAt;
+                if (result.isEmpty()) {
+                    throw new IllegalStateException("远程模型返回了空结果");
+                }
+                successful = true;
+                finalColor = ui.stateSuccess;
+                finalStatus = "远程翻译可用：" + model
+                        + "\n测试结果：" + result
+                        + "\n总延迟：" + totalMs + " ms";
+            } catch (Exception exception) {
+                finalStatus = "远程翻译检查失败：" + conciseError(exception);
+            }
+            ModelOperationCoordinator.complete(
+                    handle, successful, finalStatus, finalColor);
+        }, "remote-translation-probe").start();
     }
 
     private LinearLayout createCpuCoreSection(String role) {
@@ -2865,7 +3047,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (picker == null) {
             return;
         }
-        if (models.isEmpty()) {
+        boolean allowsRemote = PREF_TRANSLATION_MODEL.equals(preferenceKey);
+        if (models.isEmpty() && !allowsRemote) {
             picker.setText(emptyLabel);
             picker.setContentDescription(emptyLabel);
             picker.setEnabled(false);
@@ -2873,18 +3056,29 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return;
         }
         String wanted = preferences.getString(preferenceKey, "");
-        int selection = defaultModelSelection(models);
-        for (int index = 0; index < models.size(); index++) {
-            if (wanted.equals(models.get(index).id)) {
-                selection = index;
-                break;
+        if (allowsRemote && REMOTE_TRANSLATION_MODEL_ID.equals(wanted)) {
+            renderRemoteTranslationPicker();
+        } else if (!models.isEmpty()) {
+            int selection = defaultModelSelection(models);
+            for (int index = 0; index < models.size(); index++) {
+                if (wanted.equals(models.get(index).id)) {
+                    selection = index;
+                    break;
+                }
             }
+            preferences.edit().putString(preferenceKey, models.get(selection).id).apply();
+            renderModelPicker(picker, models.get(selection));
+        } else {
+            picker.setText("选择翻译模型");
+            picker.setContentDescription("尚未选择翻译模型。点击选择远程模型");
+            setStateDescription(picker, "未选择");
         }
-        preferences.edit().putString(preferenceKey, models.get(selection).id).apply();
-        renderModelPicker(picker, models.get(selection));
         picker.setEnabled(true);
         picker.setOnClickListener(view -> showModelPickerDialog(
                 models, preferenceKey, dialogTitle));
+        if (allowsRemote) {
+            updateRemoteTranslationSettingsVisibility();
+        }
     }
 
     private void renderModelPicker(TextView picker, ModelRepository.ModelInfo model) {
@@ -2896,9 +3090,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         setStateDescription(picker, "已就绪，当前已选择");
     }
 
+    private void renderRemoteTranslationPicker() {
+        if (translationModelPicker == null) {
+            return;
+        }
+        translationModelPicker.setText(styledModelChoice(
+                "远程模型\nAnthropic 兼容流式 API · 质量与速度取决于服务商"));
+        translationModelPicker.setContentDescription(
+                "当前翻译模型：远程模型。点击更换模型");
+        setStateDescription(translationModelPicker, "已配置，当前已选择");
+    }
+
     private void showModelPickerDialog(List<ModelRepository.ModelInfo> models,
                                        String preferenceKey, String titleValue) {
-        if (models.isEmpty()) {
+        boolean allowsRemote = PREF_TRANSLATION_MODEL.equals(preferenceKey);
+        if (models.isEmpty() && !allowsRemote) {
             Toast.makeText(this, "未发现可用模型", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -2962,7 +3168,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             }
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setGravity(Gravity.BOTTOM);
-            int height = models.size() > 5
+            int height = models.size() + (allowsRemote ? 1 : 0) > 5
                     ? (int) (getResources().getDisplayMetrics().heightPixels * 0.78f)
                     : ViewGroup.LayoutParams.WRAP_CONTENT;
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height);
@@ -2977,6 +3183,37 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         choices.removeAllViews();
         String selectedId = preferences.getString(preferenceKey, "");
         int matchCount = 0;
+        boolean allowsRemote = PREF_TRANSLATION_MODEL.equals(preferenceKey);
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(
+                java.util.Locale.ROOT);
+        if (allowsRemote && (normalizedQuery.isEmpty()
+                || "远程模型 anthropic api".contains(normalizedQuery))) {
+            matchCount++;
+            RadioButton remoteChoice = new RadioButton(this);
+            remoteChoice.setText(styledModelChoice(
+                    "远程模型\nAnthropic 兼容流式 API · 用户自定义地址、模型和 Key"));
+            remoteChoice.setChecked(REMOTE_TRANSLATION_MODEL_ID.equals(selectedId));
+            remoteChoice.setButtonTintList(new ColorStateList(
+                    new int[][]{
+                            new int[]{android.R.attr.state_checked},
+                            new int[]{}
+                    },
+                    new int[]{ui.actionPrimary, ui.contentSecondary}));
+            configureModelChoiceText(remoteChoice, true);
+            remoteChoice.setBackground(rippleBackground(
+                    roundedBackground(remoteChoice.isChecked() ? ui.actionPrimaryContainer
+                            : Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
+                    8, ui.ripple));
+            remoteChoice.setContentDescription("远程模型"
+                    + (remoteChoice.isChecked() ? "，当前已选择" : ""));
+            setStateDescription(remoteChoice,
+                    remoteChoice.isChecked() ? "已选择" : "未选择");
+            remoteChoice.setOnClickListener(view -> {
+                selectRemoteTranslationModel();
+                dialog.dismiss();
+            });
+            choices.addView(remoteChoice, margins(0, dp(6), 0, 0));
+        }
         for (ModelRepository.ModelInfo model : models) {
             if (!ModelProfile.matchesSearch(model, query)) {
                 continue;
@@ -3021,9 +3258,22 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         preferences.edit().putString(preferenceKey, model.id).apply();
         renderModelPicker(PREF_ASR_MODEL.equals(preferenceKey)
                 ? asrModelPicker : translationModelPicker, model);
+        if (PREF_TRANSLATION_MODEL.equals(preferenceKey)) {
+            updateRemoteTranslationSettingsVisibility();
+        }
         updateModelProfileHints();
         refreshCpuCoreControls(PREF_ASR_MODEL.equals(preferenceKey)
                 ? CpuCoreSelection.ROLE_ASR : CpuCoreSelection.ROLE_TRANSLATION);
+        onConfigurationChanged();
+    }
+
+    private void selectRemoteTranslationModel() {
+        preferences.edit().putString(
+                PREF_TRANSLATION_MODEL, REMOTE_TRANSLATION_MODEL_ID).apply();
+        renderRemoteTranslationPicker();
+        updateRemoteTranslationSettingsVisibility();
+        updateModelProfileHints();
+        refreshCpuCoreControls(CpuCoreSelection.ROLE_TRANSLATION);
         onConfigurationChanged();
     }
 
@@ -3040,8 +3290,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private void updateModelProfileHints() {
         updateModelProfileHint(asrModelProfileValue,
                 selectedModel(asrModels, PREF_ASR_MODEL));
-        updateModelProfileHint(translationModelProfileValue,
-                selectedModel(translationModels, PREF_TRANSLATION_MODEL));
+        if (isRemoteTranslationSelected() && translationModelProfileValue != null) {
+            translationModelProfileValue.setText(
+                    "远程流式翻译 · 不占用本地模型内存 · 需要网络并由服务商计费");
+            translationModelProfileValue.setVisibility(View.VISIBLE);
+        } else {
+            updateModelProfileHint(translationModelProfileValue,
+                    selectedModel(translationModels, PREF_TRANSLATION_MODEL));
+        }
     }
 
     private static void updateModelProfileHint(TextView view,
@@ -3141,7 +3397,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     TARGET_LANGUAGE_CODES[fixedTargetIndex]).apply();
         }
         if (translationModelPicker != null) {
-            translationModelPicker.setEnabled(!translationModels.isEmpty());
+            translationModelPicker.setEnabled(true);
         }
         if (inputLanguageSpinner != null) {
             inputLanguageSpinner.setEnabled(!enabled || fixedSource.isEmpty()
@@ -3172,6 +3428,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (translationControls != null) {
             translationControls.setVisibility(enabled ? View.VISIBLE : View.GONE);
         }
+        updateRemoteTranslationSettingsVisibility();
     }
 
     private void updateConfigurationSummary() {
@@ -3186,12 +3443,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String asrCpuText = asr == null
                 ? "未选择" : CpuCoreSelection.coreList(asrCpuMask);
         String translationCpuText = translation == null
-                ? "未选择" : CpuCoreSelection.coreList(translationCpuMask);
+                ? (isRemoteTranslationSelected() ? "云端" : "未选择")
+                : CpuCoreSelection.coreList(translationCpuMask);
         boolean translationEnabled = preferences.getBoolean(PREF_TRANSLATION_ENABLED, false);
         String asrText = asr == null ? "未选择" : asr.name + "（" + asr.format + " / " + asr.engine + "）";
         String translationText;
         if (!translationEnabled) {
             translationText = "已关闭";
+        } else if (isRemoteTranslationSelected()) {
+            String remoteModel = preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
+                    DEFAULT_REMOTE_TRANSLATION_MODEL);
+            translationText = "远程模型（" + remoteModel + " / Anthropic 流式 API）";
         } else if (translation == null) {
             translationText = "已开启，但未发现可用翻译模型";
         } else {
@@ -3343,6 +3605,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 : preferences.getBoolean(PREF_TRANSLATION_ENABLED, false);
         if (!enabled) {
             return null;
+        }
+        if (isRemoteTranslationSelected()) {
+            return remoteTranslationConfigurationError(
+                    preferences.getString(PREF_REMOTE_TRANSLATION_API_URL,
+                            DEFAULT_REMOTE_TRANSLATION_API_URL).trim(),
+                    preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
+                            DEFAULT_REMOTE_TRANSLATION_MODEL).trim(),
+                    preferences.getString(PREF_REMOTE_TRANSLATION_API_KEY, "").trim());
         }
         ModelRepository.ModelInfo model = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
