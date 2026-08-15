@@ -25,6 +25,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
         CANCELLED,
         TRANSIENT_RUNTIME,
         EMPTY_OUTPUT,
+        OUTPUT_TRUNCATED,
         OUT_OF_MEMORY
     }
 
@@ -335,6 +336,10 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                     + " output_tps=" + tokensPerSecond);
                         } else {
                             MarianTranslationEngine.Result result = marianEngine.translate(prompt);
+                            if (result.capHit) {
+                                throw new MarianTranslationEngine.OutputTruncatedException(
+                                        result.generationBudget);
+                            }
                             translation = result.text;
                             float tokensPerSecond = result.totalMs <= 0 ? 0f
                                     : result.tokens * 1000f / result.totalMs;
@@ -345,6 +350,9 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                     + " decoder_ms=" + result.decoderMs
                                     + " total_ms=" + result.totalMs
                                     + " tokens=" + result.tokens
+                                    + " budget=" + result.generationBudget
+                                    + " eos=" + result.eosReached
+                                    + " cap_hit=" + result.capHit
                                     + " output_tps=" + tokensPerSecond
                                     + " decoder_tps=" + decoderTokensPerSecond);
                         }
@@ -481,12 +489,17 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 && modelFile.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".yml");
     }
 
-    private static Failure failure(FailurePhase phase, Throwable error,
-                                   long requestId, String source) {
+    static Failure failure(FailurePhase phase, Throwable error,
+                           long requestId, String source) {
         String message = conciseError(error);
         FailureKind kind;
         boolean retryable;
-        if (error instanceof OutOfMemoryError) {
+        FailurePhase resolvedPhase = phase;
+        if (error instanceof MarianTranslationEngine.OutputTruncatedException) {
+            resolvedPhase = FailurePhase.OUTPUT;
+            kind = FailureKind.OUTPUT_TRUNCATED;
+            retryable = false;
+        } else if (error instanceof OutOfMemoryError) {
             kind = FailureKind.OUT_OF_MEMORY;
             retryable = false;
         } else if (error instanceof RemoteTranslationEngine.RemoteApiException
@@ -514,7 +527,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
             kind = FailureKind.TRANSIENT_RUNTIME;
             retryable = true;
         }
-        return new Failure(phase, kind, retryable, requestId, source, message);
+        return new Failure(resolvedPhase, kind, retryable, requestId, source, message);
     }
 
     private static String conciseError(Throwable error) {

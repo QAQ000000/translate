@@ -208,6 +208,9 @@ final class TranslationBenchmarkProbe {
         json.put("decoder_ms", result.decoderMs);
         json.put("total_ms", result.totalMs);
         json.put("tokens", result.tokens);
+        json.put("generation_budget", result.generationBudget);
+        json.put("eos_reached", result.eosReached);
+        json.put("cap_hit", result.capHit);
         return json;
     }
 
@@ -387,7 +390,7 @@ final class TranslationBenchmarkProbe {
 
         void add(MarianTranslationEngine.Result result) {
             add(result.totalMs, result.tokens, result.decoderMs);
-            if (result.tokens >= 32) {
+            if (result.capHit) {
                 cappedOutputs++;
             }
         }

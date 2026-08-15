@@ -16,13 +16,19 @@ final class TranslationRecoveryPolicy {
         return BACKOFF_MS[index];
     }
 
-    static boolean shouldRetryRequest(TranslationRequestQueue.Request request) {
+    static boolean shouldRetryRequest(TranslationRequestQueue.Request request,
+                                      RealtimeTranslationController.Failure failure) {
         return request != null && request.stable
+                && failure != null && failure.retryable
                 && request.attemptCount < MAXIMUM_REQUEST_ATTEMPTS;
     }
 
     static boolean shouldOpenCircuit(int consecutiveFailures,
                                      RealtimeTranslationController.Failure failure) {
+        if (failure != null
+                && failure.kind == RealtimeTranslationController.FailureKind.OUTPUT_TRUNCATED) {
+            return false;
+        }
         return failure == null || !failure.retryable
                 || failure.kind == RealtimeTranslationController.FailureKind.OUT_OF_MEMORY
                 || consecutiveFailures >= MAXIMUM_CONTROLLER_FAILURES;

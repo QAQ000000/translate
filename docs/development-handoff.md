@@ -1,7 +1,7 @@
 # LinguaLive 开发交接
 
 本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档基线为
-`3e91126 Add remote streaming translation and stabilize offline ASR`；如果当前 `HEAD`
+`2018371 Remove self-hosted remote caption plans`；如果当前 `HEAD`
 已经变化，先检查该提交之后的差异，再更新本文中的状态。
 
 ## 1. 新会话先做什么
@@ -21,6 +21,7 @@ git diff --stat
 2. 根目录 `README.md`：用户功能、模型目录和构建入口。
 3. 根目录 `CHANGELOG.md`：当前版本的用户可见变化。
 4. 与任务直接相关的历史方案；不要把历史方案中的“待实施”直接当成当前事实。
+5. `realtime-pipeline-hardening-2026-08-15.md`：当前全链路审查结论和实施顺序。
 
 工作区可能包含用户尚未提交的修改。不得为了得到干净状态而运行
 `git reset --hard`、`git checkout --` 或删除未确认文件。
@@ -95,7 +96,7 @@ WebSocket 字幕协议或自托管服务端。
 | `SemanticTranslationBuffer.java` | 跨 ASR 段积累翻译语义并控制提交边界 |
 | `RealtimeTranslationController.java` | 本地/远程引擎生命周期、请求合并、流式回调和失败分类 |
 | `RemoteTranslationEngine.java` | 最小 Anthropic Messages SSE 客户端与网络阶段指标 |
-| `TranslationRequestQueue.java` | stable 优先、draft 可替换的有界翻译队列 |
+| `TranslationRequestQueue.java` | stable 优先、draft 可替换；当前 stable 上限只报警，尚未真正有界 |
 | `DiagnosticLogCapture.java` / `DiagnosticTrace.java` | 总链路、ASR 和翻译诊断日志 |
 | `ModelCatalog.java` / `ModelRepository.java` | 内置/外部目录解析、动态模型发现和完整性判断 |
 | `ModelDownloader.java` | ModelScope/Hugging Face 下载、续传和 SHA-256 校验 |
@@ -160,6 +161,9 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ### P1：链路验证
 
+- `realtime-pipeline-hardening-2026-08-15.md` 的阶段一已经完成；K20 Pro 的短句、动漫片段和
+  43-45 字符日语长句均未 cap-hit。下一步进入 graceful stop 状态机，远程流继续保留实际
+  网络中断恢复验证。
 - 为远程 SSE 增加可控的本地假服务集成测试，覆盖分片边界、错误事件、空增量、取消和
   非 2xx 响应。现有单元测试主要验证事件解析。
 - 继续用固定日语音频比较 SenseVoice、Streaming Zipformer 和 ReazonSpeech；分别记录
@@ -177,6 +181,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 - `CHANGELOG.md`：当前版本的用户可见变化。
 - 本文：开发接续的事实来源。
 - `realtime-chain-optimization-plan.md`：历史实施方案，部分决策已经被后续实测替代。
+- `realtime-pipeline-hardening-2026-08-15.md`：当前待实施的全链路正确性与性能加固计划。
 - `project-review-2026-08-12.md`：历史审查与修复记录，不能直接当作未解决问题清单。
 - `material3-ui-redesign.md`：UI 设计依据和阶段记录。
 

@@ -25,10 +25,15 @@ public final class TranslationRecoveryPolicyTest {
                 "stable", true, true, 10L, "key", 3);
         TranslationRequestQueue.Request draft = new TranslationRequestQueue.Request(
                 "draft", false, false, 10L, "", 0);
+        RealtimeTranslationController.Failure transientFailure =
+                new RealtimeTranslationController.Failure(
+                        RealtimeTranslationController.FailurePhase.INFERENCE,
+                        RealtimeTranslationController.FailureKind.TRANSIENT_RUNTIME,
+                        true, 1L, "source", "runtime");
 
-        assertTrue(TranslationRecoveryPolicy.shouldRetryRequest(stable));
-        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(exhausted));
-        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(draft));
+        assertTrue(TranslationRecoveryPolicy.shouldRetryRequest(stable, transientFailure));
+        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(exhausted, transientFailure));
+        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(draft, transientFailure));
     }
 
     @Test
@@ -47,5 +52,22 @@ public final class TranslationRecoveryPolicyTest {
         assertTrue(TranslationRecoveryPolicy.shouldOpenCircuit(1, permanent));
         assertFalse(TranslationRecoveryPolicy.shouldOpenCircuit(1, transientFailure));
         assertTrue(TranslationRecoveryPolicy.shouldOpenCircuit(5, transientFailure));
+    }
+
+    @Test
+    public void truncatedOutputIsNotRetriedOrTreatedAsPermanentConfigurationFailure() {
+        TranslationRequestQueue.Request stable = new TranslationRequestQueue.Request(
+                "stable", true, true, 10L, "key", 0);
+        RealtimeTranslationController.Failure failure =
+                RealtimeTranslationController.failure(
+                        RealtimeTranslationController.FailurePhase.INFERENCE,
+                        new MarianTranslationEngine.OutputTruncatedException(96),
+                        7L, "stable");
+
+        assertEquals(RealtimeTranslationController.FailurePhase.OUTPUT, failure.phase);
+        assertEquals(RealtimeTranslationController.FailureKind.OUTPUT_TRUNCATED, failure.kind);
+        assertFalse(failure.retryable);
+        assertFalse(TranslationRecoveryPolicy.shouldRetryRequest(stable, failure));
+        assertFalse(TranslationRecoveryPolicy.shouldOpenCircuit(1, failure));
     }
 }

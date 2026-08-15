@@ -1,11 +1,38 @@
 package app.lingualive.caption;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.StringReader;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+
 public final class RemoteTranslationEngineTest {
+    @Test
+    public void rejectsPlainHttpEndpoint() {
+        try {
+            new RemoteTranslationEngine("http://example.test/messages", "test-model", "test-key");
+            fail("Expected HTTPS validation failure");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("HTTPS"));
+        }
+    }
+
     @Test
     public void extractsAnthropicTextDelta() throws Exception {
         JSONObject event = new JSONObject()
@@ -37,5 +64,170 @@ public final class RemoteTranslationEngineTest {
                         .put("text", "开始"));
 
         assertEquals("开始", RemoteTranslationEngine.textDelta(event));
+    }
+
+    @Test
+    public void rejectsDeltaWhenStreamEndsBeforeTerminalEvent() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"半截\"}}\n\n";
+
+        try {
+            readStream(stream);
+            fail("Expected EOFException");
+        } catch (EOFException expected) {
+            assertTrue(expected.getMessage().contains("完成事件前断开"));
+        }
+    }
+
+    @Test
+    public void acceptsMessageStopAsTerminalEvent() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"完整\"}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n\n";
+
+        RemoteTranslationEngine.StreamResult result = readStream(stream);
+
+        assertEquals("完整", result.text);
+        assertEquals(1, result.deltaCount);
+    }
+
+    @Test
+    public void acceptsDoneMarkerAsTerminalEvent() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"兼容\"}}\n\n"
+                + "data: [DONE]\n\n";
+
+        assertEquals("兼容", readStream(stream).text);
+    }
+
+    @Test
+    public void errorEventFailsWithoutReturningAccumulatedText() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"草稿\"}}\n\n"
+                + "data: {\"type\":\"error\",\"error\":{\"message\":\"denied\"}}\n\n";
+
+        try {
+            readStream(stream);
+            fail("Expected stream error");
+        } catch (IllegalStateException expected) {
+            assertEquals("denied", expected.getMessage());
+        }
+    }
+
+    @Test
+    public void requestDeadlineUnblocksAStreamThatNeverTerminates() throws Exception {
+        BlockingInputStream input = new BlockingInputStream();
+        FakeConnection connection = new FakeConnection(input);
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key",
+                ignored -> connection, RemoteTranslationEngineTest::nowMs,
+                scheduler, 100L);
+        try {
+            engine.translate("source", "en", "zh", null);
+            fail("Expected request deadline");
+        } catch (SocketTimeoutException expected) {
+            assertTrue(expected.getMessage().contains("总时限"));
+        } finally {
+            engine.close();
+        }
+        assertTrue(connection.disconnectCount >= 1);
+    }
+
+    @Test
+    public void completedRequestCancelsItsWatchdog() throws Exception {
+        String stream = "data: {\"type\":\"message_stop\"}\n\n";
+        FakeConnection connection = new FakeConnection(new ByteArrayInputStream(
+                stream.getBytes(StandardCharsets.UTF_8)));
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key",
+                ignored -> connection, RemoteTranslationEngineTest::nowMs,
+                scheduler, 100L);
+        try {
+            engine.translate("source", "en", "zh", null);
+            Thread.sleep(180L);
+            assertEquals(1, connection.disconnectCount);
+        } finally {
+            engine.close();
+        }
+    }
+
+    private static RemoteTranslationEngine.StreamResult readStream(String value) throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader(value))) {
+            return RemoteTranslationEngine.readEventStream(
+                    reader, null, RemoteTranslationEngineTest::nowMs);
+        }
+    }
+
+    private static long nowMs() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    private static final class FakeConnection extends HttpURLConnection {
+        private final InputStream input;
+        private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int disconnectCount;
+
+        FakeConnection(InputStream input) throws Exception {
+            super(new URL("https://example.test/messages"));
+            this.input = input;
+        }
+
+        @Override
+        public void disconnect() {
+            disconnectCount++;
+            try {
+                input.close();
+            } catch (IOException ignored) {
+            }
+        }
+
+        @Override
+        public boolean usingProxy() {
+            return false;
+        }
+
+        @Override
+        public void connect() {
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return output;
+        }
+
+        @Override
+        public int getResponseCode() {
+            return HTTP_OK;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return input;
+        }
+    }
+
+    private static final class BlockingInputStream extends InputStream {
+        private boolean closed;
+
+        @Override
+        public synchronized int read() throws IOException {
+            while (!closed) {
+                try {
+                    wait();
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("interrupted", error);
+                }
+            }
+            return -1;
+        }
+
+        @Override
+        public synchronized void close() {
+            closed = true;
+            notifyAll();
+        }
     }
 }

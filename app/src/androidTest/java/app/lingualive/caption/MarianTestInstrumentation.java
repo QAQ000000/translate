@@ -12,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -88,6 +89,12 @@ public final class MarianTestInstrumentation extends Instrumentation {
                 finish(Activity.RESULT_OK, resultBundle);
                 return;
             }
+            if (arguments != null
+                    && "offline_asr_benchmark".equals(arguments.getString("mode"))) {
+                OfflineAsrBenchmarkProbe.run(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
             File modelDirectory = new File(target.getExternalFilesDir(null),
                     "models/translation/OPUS-MT-en-zh");
             String source = "This is a long rolling recognition result from a foreign video, "
@@ -95,6 +102,9 @@ public final class MarianTestInstrumentation extends Instrumentation {
 
             try (MarianTranslationEngine engine = new MarianTranslationEngine(modelDirectory)) {
                 MarianTranslationEngine.Result result = engine.translate(source);
+                if (result.capHit) {
+                    throw new AssertionError("Marian reached generation cap without EOS");
+                }
                 if (result.text == null || result.text.trim().isEmpty()) {
                     throw new AssertionError("Marian returned an empty translation");
                 }
@@ -283,10 +293,16 @@ public final class MarianTestInstrumentation extends Instrumentation {
             long firstTokenMs = 0L;
             long decoderMs = 0L;
             int tokens = 0;
+            int capHits = 0;
+            int generationBudget = 0;
             String lastTranslation = "";
             StringBuilder translations = new StringBuilder();
+            List<Long> sampleTotalMs = new ArrayList<>();
             for (String sample : samples) {
                 MarianTranslationEngine.Result result = engine.translate(sample);
+                if (result.capHit) {
+                    capHits++;
+                }
                 if (result.text.isEmpty()) {
                     throw new AssertionError("Marian returned an empty translation");
                 }
@@ -295,6 +311,8 @@ public final class MarianTestInstrumentation extends Instrumentation {
                 firstTokenMs += result.firstDecoderMs;
                 decoderMs += result.decoderMs;
                 tokens += result.tokens;
+                generationBudget = result.generationBudget;
+                sampleTotalMs.add(result.totalMs);
                 lastTranslation = result.text;
                 if (translations.length() > 0) {
                     translations.append('\n');
@@ -309,11 +327,27 @@ public final class MarianTestInstrumentation extends Instrumentation {
             resultBundle.putLong("mean_first_token_ms", firstTokenMs / samples.length);
             resultBundle.putFloat("decoder_tokens_per_second", decoderMs <= 0 ? 0f
                     : tokens * 1000f / decoderMs);
+            Collections.sort(sampleTotalMs);
+            resultBundle.putLong("p50_total_ms", percentile(sampleTotalMs, 0.50));
+            resultBundle.putLong("p95_total_ms", percentile(sampleTotalMs, 0.95));
+            resultBundle.putLong("maximum_total_ms",
+                    sampleTotalMs.get(sampleTotalMs.size() - 1));
+            resultBundle.putInt("generation_budget", generationBudget);
+            resultBundle.putInt("cap_hits", capHits);
             resultBundle.putString("model_id", modelId);
             resultBundle.putString("source_language", language);
             resultBundle.putString("translations", translations.toString());
             resultBundle.putString("last_translation", lastTranslation);
+            if (capHits > 0) {
+                throw new AssertionError("Marian reached generation cap without EOS");
+            }
         }
+    }
+
+    private static long percentile(List<Long> sorted, double quantile) {
+        int index = Math.max(0, Math.min(sorted.size() - 1,
+                (int) Math.ceil(quantile * sorted.size()) - 1));
+        return sorted.get(index);
     }
 
     private static String[] readTranslationCorpus(Context target, String corpusName)

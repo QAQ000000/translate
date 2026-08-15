@@ -130,4 +130,4 @@ Download/LinguaLive/logs/
 
 ## 继续开发
 
-新会话开始前先阅读 [`docs/development-handoff.md`](docs/development-handoff.md)。该文档记录当前基线、核心链路、模块职责、验证命令、已知限制和接续检查清单；历史方案文档不能替代当前状态说明。
+新会话开始前先阅读 [`docs/development-handoff.md`](docs/development-handoff.md)。该文档记录当前基线、核心链路、模块职责、验证命令、已知限制和接续检查清单；历史方案文档不能替代当前状态说明。当前全链路加固任务见 [`docs/realtime-pipeline-hardening-2026-08-15.md`](docs/realtime-pipeline-hardening-2026-08-15.md)。

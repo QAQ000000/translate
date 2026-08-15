@@ -1,0 +1,457 @@
+{
+  "schema": 1,
+  "engine": "sherpa-onnx",
+  "format": "transducer",
+  "model": "ReazonSpeech-Zipformer-ja-int8",
+  "entry": "encoder-epoch-99-avg-1.int8.onnx",
+  "audio": "nhk-0815-120s-180s.pcm",
+  "sample_rate": 16000,
+  "window_ms": 1000,
+  "source_language": "ja",
+  "cpu_mask": "0x70",
+  "threads": 3,
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "Redmi K20 Pro Premium Edition",
+    "device": "raphael",
+    "android_release": "11",
+    "api": 30,
+    "supported_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "armeabi"
+    ]
+  },
+  "cold_load_ms": 6228,
+  "metrics": {
+    "audio_duration_ms": 60000,
+    "inference_ms": 8329,
+    "inference_realtime_factor": 0.13881666666666667,
+    "windows": 60,
+    "window_p50_ms": 142,
+    "window_p95_ms": 178,
+    "window_max_ms": 188
+  },
+  "window_results": [
+    {
+      "index": 1,
+      "start_audio_ms": 0,
+      "end_audio_ms": 1000,
+      "inference_ms": 105,
+      "text": "あ"
+    },
+    {
+      "index": 2,
+      "start_audio_ms": 1000,
+      "end_audio_ms": 2000,
+      "inference_ms": 133,
+      "text": "千葉市"
+    },
+    {
+      "index": 3,
+      "start_audio_ms": 2000,
+      "end_audio_ms": 3000,
+      "inference_ms": 134,
+      "text": "千葉県"
+    },
+    {
+      "index": 4,
+      "start_audio_ms": 3000,
+      "end_audio_ms": 4000,
+      "inference_ms": 178,
+      "text": "園長です"
+    },
+    {
+      "index": 5,
+      "start_audio_ms": 4000,
+      "end_audio_ms": 5000,
+      "inference_ms": 154,
+      "text": "きのうの"
+    },
+    {
+      "index": 6,
+      "start_audio_ms": 5000,
+      "end_audio_ms": 6000,
+      "inference_ms": 174,
+      "text": "夜七時に"
+    },
+    {
+      "index": 7,
+      "start_audio_ms": 6000,
+      "end_audio_ms": 7000,
+      "inference_ms": 164,
+      "text": "これ"
+    },
+    {
+      "index": 8,
+      "start_audio_ms": 7000,
+      "end_audio_ms": 8000,
+      "inference_ms": 160,
+      "text": "一時滞在施設"
+    },
+    {
+      "index": 9,
+      "start_audio_ms": 8000,
+      "end_audio_ms": 9000,
+      "inference_ms": 135,
+      "text": "オープン"
+    },
+    {
+      "index": 10,
+      "start_audio_ms": 9000,
+      "end_audio_ms": 10000,
+      "inference_ms": 119,
+      "text": "え"
+    },
+    {
+      "index": 11,
+      "start_audio_ms": 10000,
+      "end_audio_ms": 11000,
+      "inference_ms": 159,
+      "text": "この建物"
+    },
+    {
+      "index": 12,
+      "start_audio_ms": 11000,
+      "end_audio_ms": 12000,
+      "inference_ms": 187,
+      "text": "県庁前"
+    },
+    {
+      "index": 13,
+      "start_audio_ms": 12000,
+      "end_audio_ms": 13000,
+      "inference_ms": 113,
+      "text": "千八百"
+    },
+    {
+      "index": 14,
+      "start_audio_ms": 13000,
+      "end_audio_ms": 14000,
+      "inference_ms": 161,
+      "text": "六人の方が"
+    },
+    {
+      "index": 15,
+      "start_audio_ms": 14000,
+      "end_audio_ms": 15000,
+      "inference_ms": 147,
+      "text": "はい"
+    },
+    {
+      "index": 16,
+      "start_audio_ms": 15000,
+      "end_audio_ms": 16000,
+      "inference_ms": 137,
+      "text": "このB"
+    },
+    {
+      "index": 17,
+      "start_audio_ms": 16000,
+      "end_audio_ms": 17000,
+      "inference_ms": 122,
+      "text": "階段"
+    },
+    {
+      "index": 18,
+      "start_audio_ms": 17000,
+      "end_audio_ms": 18000,
+      "inference_ms": 149,
+      "text": "ロビー"
+    },
+    {
+      "index": 19,
+      "start_audio_ms": 18000,
+      "end_audio_ms": 19000,
+      "inference_ms": 151,
+      "text": "ADにもですね"
+    },
+    {
+      "index": 20,
+      "start_audio_ms": 19000,
+      "end_audio_ms": 20000,
+      "inference_ms": 156,
+      "text": "最大で"
+    },
+    {
+      "index": 21,
+      "start_audio_ms": 20000,
+      "end_audio_ms": 21000,
+      "inference_ms": 155,
+      "text": "五十人の方"
+    },
+    {
+      "index": 22,
+      "start_audio_ms": 21000,
+      "end_audio_ms": 22000,
+      "inference_ms": 116,
+      "text": "身を寄せ"
+    },
+    {
+      "index": 23,
+      "start_audio_ms": 22000,
+      "end_audio_ms": 23000,
+      "inference_ms": 149,
+      "text": "えっ"
+    },
+    {
+      "index": 24,
+      "start_audio_ms": 23000,
+      "end_audio_ms": 24000,
+      "inference_ms": 112,
+      "text": "身を捨てた"
+    },
+    {
+      "index": 25,
+      "start_audio_ms": 24000,
+      "end_audio_ms": 25000,
+      "inference_ms": 185,
+      "text": "はい"
+    },
+    {
+      "index": 26,
+      "start_audio_ms": 25000,
+      "end_audio_ms": 26000,
+      "inference_ms": 93,
+      "text": "水と"
+    },
+    {
+      "index": 27,
+      "start_audio_ms": 26000,
+      "end_audio_ms": 27000,
+      "inference_ms": 128,
+      "text": "タオル"
+    },
+    {
+      "index": 28,
+      "start_audio_ms": 27000,
+      "end_audio_ms": 28000,
+      "inference_ms": 149,
+      "text": "配られました"
+    },
+    {
+      "index": 29,
+      "start_audio_ms": 28000,
+      "end_audio_ms": 29000,
+      "inference_ms": 169,
+      "text": "さらに"
+    },
+    {
+      "index": 30,
+      "start_audio_ms": 29000,
+      "end_audio_ms": 30000,
+      "inference_ms": 113,
+      "text": "はい"
+    },
+    {
+      "index": 31,
+      "start_audio_ms": 30000,
+      "end_audio_ms": 31000,
+      "inference_ms": 172,
+      "text": "ないように"
+    },
+    {
+      "index": 32,
+      "start_audio_ms": 31000,
+      "end_audio_ms": 32000,
+      "inference_ms": 128,
+      "text": "アルミ"
+    },
+    {
+      "index": 33,
+      "start_audio_ms": 32000,
+      "end_audio_ms": 33000,
+      "inference_ms": 108,
+      "text": "鳳ノ"
+    },
+    {
+      "index": 34,
+      "start_audio_ms": 33000,
+      "end_audio_ms": 34000,
+      "inference_ms": 87,
+      "text": "毛布も"
+    },
+    {
+      "index": 35,
+      "start_audio_ms": 34000,
+      "end_audio_ms": 35000,
+      "inference_ms": 118,
+      "text": "配られました"
+    },
+    {
+      "index": 36,
+      "start_audio_ms": 35000,
+      "end_audio_ms": 36000,
+      "inference_ms": 152,
+      "text": "え"
+    },
+    {
+      "index": 37,
+      "start_audio_ms": 36000,
+      "end_audio_ms": 37000,
+      "inference_ms": 147,
+      "text": "一夜明かす"
+    },
+    {
+      "index": 38,
+      "start_audio_ms": 37000,
+      "end_audio_ms": 38000,
+      "inference_ms": 139,
+      "text": "大学生"
+    },
+    {
+      "index": 39,
+      "start_audio_ms": 38000,
+      "end_audio_ms": 39000,
+      "inference_ms": 99,
+      "text": "お話を聞きました"
+    },
+    {
+      "index": 40,
+      "start_audio_ms": 39000,
+      "end_audio_ms": 40000,
+      "inference_ms": 96,
+      "text": "富山から"
+    },
+    {
+      "index": 41,
+      "start_audio_ms": 40000,
+      "end_audio_ms": 41000,
+      "inference_ms": 160,
+      "text": "途中"
+    },
+    {
+      "index": 42,
+      "start_audio_ms": 41000,
+      "end_audio_ms": 42000,
+      "inference_ms": 136,
+      "text": "この最寄りの"
+    },
+    {
+      "index": 43,
+      "start_audio_ms": 42000,
+      "end_audio_ms": 43000,
+      "inference_ms": 106,
+      "text": "本千葉駅"
+    },
+    {
+      "index": 44,
+      "start_audio_ms": 43000,
+      "end_audio_ms": 44000,
+      "inference_ms": 145,
+      "text": "止まって"
+    },
+    {
+      "index": 45,
+      "start_audio_ms": 44000,
+      "end_audio_ms": 45000,
+      "inference_ms": 115,
+      "text": "しまった"
+    },
+    {
+      "index": 46,
+      "start_audio_ms": 45000,
+      "end_audio_ms": 46000,
+      "inference_ms": 136,
+      "text": "そしてここ"
+    },
+    {
+      "index": 47,
+      "start_audio_ms": 46000,
+      "end_audio_ms": 47000,
+      "inference_ms": 142,
+      "text": "一を沸かす"
+    },
+    {
+      "index": 48,
+      "start_audio_ms": 47000,
+      "end_audio_ms": 48000,
+      "inference_ms": 145,
+      "text": "た"
+    },
+    {
+      "index": 49,
+      "start_audio_ms": 48000,
+      "end_audio_ms": 49000,
+      "inference_ms": 151,
+      "text": "そういうことでした"
+    },
+    {
+      "index": 50,
+      "start_audio_ms": 49000,
+      "end_audio_ms": 50000,
+      "inference_ms": 158,
+      "text": "彼はですね"
+    },
+    {
+      "index": 51,
+      "start_audio_ms": 50000,
+      "end_audio_ms": 51000,
+      "inference_ms": 103,
+      "text": "この辺り"
+    },
+    {
+      "index": 52,
+      "start_audio_ms": 51000,
+      "end_audio_ms": 52000,
+      "inference_ms": 108,
+      "text": "ここから南"
+    },
+    {
+      "index": 53,
+      "start_audio_ms": 52000,
+      "end_audio_ms": 53000,
+      "inference_ms": 188,
+      "text": "三十五．九"
+    },
+    {
+      "index": 54,
+      "start_audio_ms": 53000,
+      "end_audio_ms": 54000,
+      "inference_ms": 144,
+      "text": "ところにある"
+    },
+    {
+      "index": 55,
+      "start_audio_ms": 54000,
+      "end_audio_ms": 55000,
+      "inference_ms": 149,
+      "text": "帰るんです"
+    },
+    {
+      "index": 56,
+      "start_audio_ms": 55000,
+      "end_audio_ms": 56000,
+      "inference_ms": 157,
+      "text": "今笑"
+    },
+    {
+      "index": 57,
+      "start_audio_ms": 56000,
+      "end_audio_ms": 57000,
+      "inference_ms": 119,
+      "text": "迎えに"
+    },
+    {
+      "index": 58,
+      "start_audio_ms": 57000,
+      "end_audio_ms": 58000,
+      "inference_ms": 134,
+      "text": "はい"
+    },
+    {
+      "index": 59,
+      "start_audio_ms": 58000,
+      "end_audio_ms": 59000,
+      "inference_ms": 149,
+      "text": "へえ"
+    },
+    {
+      "index": 60,
+      "start_audio_ms": 59000,
+      "end_audio_ms": 60000,
+      "inference_ms": 131,
+      "text": "この一"
+    }
+  ]
+}

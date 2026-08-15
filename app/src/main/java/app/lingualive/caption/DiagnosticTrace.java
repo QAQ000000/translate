@@ -28,6 +28,7 @@ final class DiagnosticTrace {
                 + " state=" + state
                 + " endpoint=" + event.endpoint
                 + " endpoint_reason=" + event.endpointReason
+                + " draft_translation_ready=" + event.draftTranslationReady
                 + " text=\"" + escaped(event.text) + "\"");
     }
 

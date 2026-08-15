@@ -25,7 +25,7 @@ import java.util.Iterator;
 
 /** Quantized Marian/OPUS-MT encoder-decoder runtime for device probes and translation. */
 public final class MarianTranslationEngine implements AutoCloseable {
-    private static final int MAXIMUM_GENERATION_TOKENS = 32;
+    static final int MAXIMUM_GENERATION_TOKENS = 96;
 
     private final OrtEnvironment environment;
     private final OrtSession encoder;
@@ -115,7 +115,8 @@ public final class MarianTranslationEngine implements AutoCloseable {
         ensureOpen();
         String normalized = source == null ? "" : source.trim();
         if (normalized.isEmpty()) {
-            return new Result("", 0L, 0L, 0L, 0L, 0);
+            return new Result("", 0L, 0L, 0L, 0L, 0,
+                    MAXIMUM_GENERATION_TOKENS, true);
         }
         long started = android.os.SystemClock.elapsedRealtimeNanos();
         String[] sourcePieces = sourceTokenizer.encodePieces(normalized);
@@ -143,6 +144,7 @@ public final class MarianTranslationEngine implements AutoCloseable {
             long firstDecoderNanoseconds = 0L;
             long decoderNanoseconds = 0L;
             boolean firstStep = true;
+            boolean eosReached = false;
             Map<String, OnnxTensor> cacheInputs = new HashMap<>();
 
             for (int step = 0; step < MAXIMUM_GENERATION_TOKENS; step++) {
@@ -187,6 +189,7 @@ public final class MarianTranslationEngine implements AutoCloseable {
                         }
                         firstStep = false;
                         if (token == eosTokenId) {
+                            eosReached = true;
                             break;
                         }
                         generated.add(token);
@@ -203,7 +206,8 @@ public final class MarianTranslationEngine implements AutoCloseable {
             long finished = android.os.SystemClock.elapsedRealtimeNanos();
             return new Result(translated, toMilliseconds(encodedAt - started),
                     toMilliseconds(firstDecoderNanoseconds), toMilliseconds(decoderNanoseconds),
-                    toMilliseconds(finished - started), generated.size());
+                    toMilliseconds(finished - started), generated.size(),
+                    MAXIMUM_GENERATION_TOKENS, eosReached);
         } finally {
             activeRunOptions = null;
             runOptions.close();
@@ -363,15 +367,30 @@ public final class MarianTranslationEngine implements AutoCloseable {
         public final long decoderMs;
         public final long totalMs;
         public final int tokens;
+        public final int generationBudget;
+        public final boolean eosReached;
+        public final boolean capHit;
 
         private Result(String text, long encoderMs, long firstDecoderMs, long decoderMs,
-                long totalMs, int tokens) {
+                       long totalMs, int tokens, int generationBudget, boolean eosReached) {
             this.text = text;
             this.encoderMs = encoderMs;
             this.firstDecoderMs = firstDecoderMs;
             this.decoderMs = decoderMs;
             this.totalMs = totalMs;
             this.tokens = tokens;
+            this.generationBudget = generationBudget;
+            this.eosReached = eosReached;
+            this.capHit = !eosReached && tokens >= generationBudget;
+        }
+    }
+
+    static final class OutputTruncatedException extends Exception {
+        final int generationBudget;
+
+        OutputTruncatedException(int generationBudget) {
+            super("OPUS-MT 输出达到 " + generationBudget + " token 上限且未生成 EOS");
+            this.generationBudget = generationBudget;
         }
     }
 }

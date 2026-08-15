@@ -1,0 +1,24 @@
+INSTRUMENTATION_RESULT: cap_hits=0
+INSTRUMENTATION_RESULT: decoder_tokens_per_second=13.489437
+INSTRUMENTATION_RESULT: generation_budget=96
+INSTRUMENTATION_RESULT: last_translation=在这儿等着 他一定会来的
+INSTRUMENTATION_RESULT: load_ms=2512
+INSTRUMENTATION_RESULT: maximum_total_ms=866
+INSTRUMENTATION_RESULT: mean_encoder_ms=42
+INSTRUMENTATION_RESULT: mean_first_token_ms=84
+INSTRUMENTATION_RESULT: model_id=OPUS-MT-en-zh
+INSTRUMENTATION_RESULT: p50_total_ms=589
+INSTRUMENTATION_RESULT: p95_total_ms=866
+INSTRUMENTATION_RESULT: samples=8
+INSTRUMENTATION_RESULT: source_language=en
+INSTRUMENTATION_RESULT: tokens=53
+INSTRUMENTATION_RESULT: translation_ms=4680
+INSTRUMENTATION_RESULT: translations=火车马上就要开了,快点
+没关系,我陪你住这
+如果你打开这扇门,你就不能回来
+你真的记得昨天发生的事吗?
+安静,有人接近了
+去吧,我待会再找你
+我不敢相信这故事
+在这儿等着 他一定会来的
+INSTRUMENTATION_CODE: -1

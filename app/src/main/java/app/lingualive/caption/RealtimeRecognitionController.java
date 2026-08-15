@@ -533,7 +533,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     if (running.get() && update.changed && !update.displayText.isEmpty()) {
                         publishTranscriptEvent(new RecognitionEvent(sessionId,
                                 window.segmentId, ++eventSequence, update.displayText,
-                                false, false));
+                                false, false, EndpointReason.NONE,
+                                window.finalCorrection && !window.endpoint));
                     }
                     if (running.get() && (!update.stableText.isEmpty() || window.endpoint)) {
                         Log.d(TAG, "segment=" + window.segmentId
@@ -625,7 +626,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 if (running.get() && transcriptUpdate.changed
                         && !transcriptUpdate.displayText.isEmpty()) {
                     publishTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
-                            ++eventSequence, transcriptUpdate.displayText, false, false));
+                            ++eventSequence, transcriptUpdate.displayText, false, false,
+                            EndpointReason.NONE, !recognitionUpdate.endpoint));
                 }
                 if (running.get() && (!transcriptUpdate.stableText.isEmpty()
                         || (recognitionUpdate.endpoint && hasSegmentText))) {

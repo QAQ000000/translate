@@ -1804,7 +1804,9 @@ public final class SubtitleOverlayService extends Service {
                 && failure.requestId != activeTranslationControllerRequestId) {
             return;
         }
-        if (TranslationRecoveryPolicy.shouldRetryRequest(failedRequest)) {
+        draftTranslationText = "";
+        lastTranslationText = committedTranslationText;
+        if (TranslationRecoveryPolicy.shouldRetryRequest(failedRequest, failure)) {
             translationRequests.requeueFirst(failedRequest);
             Log.w(SCHEDULE_TAG, "requeue kind=stable attempt="
                     + (failedRequest.attemptCount + 1)
@@ -2014,7 +2016,8 @@ public final class SubtitleOverlayService extends Service {
                             handleRecognitionStable(event.text, event.endpoint,
                                     event.endpointReason, event.key());
                         } else {
-                            handleRecognitionPartial(event.text, event.key());
+                            handleRecognitionPartial(event.text, event.key(),
+                                    event.draftTranslationReady);
                         }
                     }
 
@@ -2037,10 +2040,11 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onPartialText(String text) {
-                        handleRecognitionPartial(text, "");
+                        handleRecognitionPartial(text, "", true);
                     }
 
-                    private void handleRecognitionPartial(String text, String eventKey) {
+                    private void handleRecognitionPartial(String text, String eventKey,
+                                                          boolean draftTranslationReady) {
                         mainHandler.post(() -> {
                             if (controllerGeneration != recognitionGeneration) {
                                 return;
@@ -2062,7 +2066,7 @@ public final class SubtitleOverlayService extends Service {
                                     || !translationController.isRunning()) {
                                 // Stable text continues to accumulate during controller recovery;
                                 // replaceable drafts are intentionally paused.
-                            } else if (semanticDraftEnabled
+                            } else if (draftTranslationReady && semanticDraftEnabled
                                     && translationController.allowsDraftSubmissions()) {
                                 String requestText = semanticStableBatching
                                         ? semanticTranslationBuffer.composeDraft(

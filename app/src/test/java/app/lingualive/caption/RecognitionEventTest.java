@@ -3,6 +3,8 @@ package app.lingualive.caption;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public final class RecognitionEventTest {
     @Test
@@ -20,5 +22,23 @@ public final class RecognitionEventTest {
                 "natural pause", true, true);
 
         assertEquals(EndpointReason.SILENCE, event.endpointReason);
+        assertFalse(event.draftTranslationReady);
+    }
+
+    @Test
+    public void shortOfflinePartialCanBeExcludedFromDraftTranslation() {
+        RecognitionEvent event = new RecognitionEvent(2L, 3, 4L,
+                "千葉市", false, false, EndpointReason.NONE, false);
+
+        assertFalse(event.draftTranslationReady);
+    }
+
+    @Test
+    public void contextCorrectionCanEnableDraftTranslation() {
+        RecognitionEvent event = new RecognitionEvent(2L, 3, 5L,
+                "千葉市中央区にある千葉県庁です", false, false,
+                EndpointReason.NONE, true);
+
+        assertTrue(event.draftTranslationReady);
     }
 }

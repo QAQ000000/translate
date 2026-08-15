@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "engine": "onnxruntime-sensevoice-fixed-window",
+  "model": "SenseVoice-small",
+  "entry": "model_quant.onnx",
+  "audio": "nhk-0815-120s-180s.pcm",
+  "sample_rate": 16000,
+  "window_ms": 4000,
+  "source_language": "ja",
+  "cpu_mask": "0x70",
+  "threads": 3,
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "Redmi K20 Pro Premium Edition",
+    "device": "raphael",
+    "android_release": "11",
+    "api": 30,
+    "supported_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "armeabi"
+    ]
+  },
+  "cold_load_ms": 5709,
+  "metrics": {
+    "audio_duration_ms": 60000,
+    "inference_ms": 4251,
+    "inference_realtime_factor": 0.07085,
+    "windows": 15,
+    "window_p50_ms": 275,
+    "window_p95_ms": 404,
+    "window_max_ms": 404
+  },
+  "window_results": [
+    {
+      "index": 1,
+      "start_audio_ms": 0,
+      "end_audio_ms": 4000,
+      "inference_ms": 404,
+      "text": "千葉市中央区にある千葉県庁です"
+    },
+    {
+      "index": 2,
+      "start_audio_ms": 4000,
+      "end_audio_ms": 8000,
+      "inference_ms": 276,
+      "text": "ここは昨日の夜七時に帰宅困難者のための一時滞在"
+    },
+    {
+      "index": 3,
+      "start_audio_ms": 8000,
+      "end_audio_ms": 12000,
+      "inference_ms": 277,
+      "text": "としてオープンしましたこの建物をはじめ県庁"
+    },
+    {
+      "index": 4,
+      "start_audio_ms": 12000,
+      "end_audio_ms": 16000,
+      "inference_ms": 274,
+      "text": "引体で千八百人の方が見寄世だということですこの"
+    },
+    {
+      "index": 5,
+      "start_audio_ms": 16000,
+      "end_audio_ms": 20000,
+      "inference_ms": 281,
+      "text": "階段の上にあるロビーにもですね最大で"
+    },
+    {
+      "index": 6,
+      "start_audio_ms": 20000,
+      "end_audio_ms": 24000,
+      "inference_ms": 275,
+      "text": "五十人の方が身を寄せましたこの身を寄せた"
+    },
+    {
+      "index": 7,
+      "start_audio_ms": 24000,
+      "end_audio_ms": 28000,
+      "inference_ms": 275,
+      "text": "方たちにはですね水とタオルが配られました"
+    },
+    {
+      "index": 8,
+      "start_audio_ms": 28000,
+      "end_audio_ms": 32000,
+      "inference_ms": 270,
+      "text": "さらに希望者には体を冷やさないように歩る"
+    },
+    {
+      "index": 9,
+      "start_audio_ms": 32000,
+      "end_audio_ms": 36000,
+      "inference_ms": 268,
+      "text": "制の保温のシートや毛布も配られました"
+    },
+    {
+      "index": 10,
+      "start_audio_ms": 36000,
+      "end_audio_ms": 40000,
+      "inference_ms": 271,
+      "text": "えここで一位を沸かしたという男子大学生にお話を聞きました富山から"
+    },
+    {
+      "index": 11,
+      "start_audio_ms": 40000,
+      "end_audio_ms": 44000,
+      "inference_ms": 280,
+      "text": "規制する途中この最寄りの本千葉駅で電車が止まって"
+    },
+    {
+      "index": 12,
+      "start_audio_ms": 44000,
+      "end_audio_ms": 48000,
+      "inference_ms": 276,
+      "text": "動かなくなってしまったそしてここで一を明かすことを決めたと"
+    },
+    {
+      "index": 13,
+      "start_audio_ms": 48000,
+      "end_audio_ms": 52000,
+      "inference_ms": 272,
+      "text": "いうことでした彼はですねこの後ここからみ"
+    },
+    {
+      "index": 14,
+      "start_audio_ms": 52000,
+      "end_audio_ms": 56000,
+      "inference_ms": 271,
+      "text": "ちみに三十五キロほど行ったところにある気津まで帰るんですけども今"
+    },
+    {
+      "index": 15,
+      "start_audio_ms": 56000,
+      "end_audio_ms": 60000,
+      "inference_ms": 281,
+      "text": "親御さんが迎えに来ているということです"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "engine": "sherpa-onnx-online-transducer",
+  "model": "Streaming-Zipformer-multilingual-int8",
+  "entry": "encoder-epoch-75-avg-11-chunk-16-left-128.int8.onnx",
+  "audio": "nhk-0815-120s-180s.pcm",
+  "audio_bytes": 1920000,
+  "sample_rate": 16000,
+  "chunk_ms": 100,
+  "cpu_mask": "0x70",
+  "threads": 3,
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "Redmi K20 Pro Premium Edition",
+    "device": "raphael",
+    "android_release": "11",
+    "api": 30,
+    "supported_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "armeabi"
+    ]
+  },
+  "started_at_epoch_ms": 1786790165017,
+  "cold_load_ms": 8020,
+  "metrics": {
+    "audio_duration_ms": 60000,
+    "processing_ms": 21503,
+    "decode_ms": 21219,
+    "realtime_factor": 0.35838333333333333,
+    "decode_realtime_factor": 0.35365,
+    "decode_steps": 187,
+    "decode_steps_per_second": 8.812856402280975,
+    "first_partial_audio_ms": 2100,
+    "first_partial_wall_ms": 655,
+    "partial_changes": 37,
+    "endpoints": 16,
+    "non_empty_endpoints": 5,
+    "empty_endpoints": 11,
+    "chunk_decode_p50_ms": 0,
+    "chunk_decode_p95_ms": 135,
+    "chunk_decode_max_ms": 218
+  },
+  "endpoint_results": [
+    {
+      "index": 1,
+      "audio_ms": 5000,
+      "wall_ms": 1843,
+      "text": "千葉市中央区にある千葉県庁です"
+    },
+    {
+      "index": 2,
+      "audio_ms": 10800,
+      "wall_ms": 3953,
+      "text": "滞在施設としてオープンしました"
+    },
+    {
+      "index": 3,
+      "audio_ms": 14000,
+      "wall_ms": 4983,
+      "text": ""
+    },
+    {
+      "index": 4,
+      "audio_ms": 17200,
+      "wall_ms": 6088,
+      "text": ""
+    },
+    {
+      "index": 5,
+      "audio_ms": 20400,
+      "wall_ms": 7207,
+      "text": ""
+    },
+    {
+      "index": 6,
+      "audio_ms": 23600,
+      "wall_ms": 8219,
+      "text": ""
+    },
+    {
+      "index": 7,
+      "audio_ms": 26800,
+      "wall_ms": 9261,
+      "text": ""
+    },
+    {
+      "index": 8,
+      "audio_ms": 30000,
+      "wall_ms": 10312,
+      "text": ""
+    },
+    {
+      "index": 9,
+      "audio_ms": 33200,
+      "wall_ms": 11283,
+      "text": ""
+    },
+    {
+      "index": 10,
+      "audio_ms": 36400,
+      "wall_ms": 12674,
+      "text": "毛布も配られました"
+    },
+    {
+      "index": 11,
+      "audio_ms": 39600,
+      "wall_ms": 13758,
+      "text": ""
+    },
+    {
+      "index": 12,
+      "audio_ms": 42800,
+      "wall_ms": 14853,
+      "text": ""
+    },
+    {
+      "index": 13,
+      "audio_ms": 46000,
+      "wall_ms": 15899,
+      "text": ""
+    },
+    {
+      "index": 14,
+      "audio_ms": 49800,
+      "wall_ms": 17254,
+      "text": "ということでした"
+    },
+    {
+      "index": 15,
+      "audio_ms": 53000,
+      "wall_ms": 18469,
+      "text": ""
+    },
+    {
+      "index": 16,
+      "audio_ms": 59700,
+      "wall_ms": 21385,
+      "text": "ところにある木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+    }
+  ],
+  "finished_at_epoch_ms": 1786790194596
+}

@@ -148,7 +148,7 @@ public final class TranslationRequestQueueTest {
         TranslationRequestQueue.Request retried = queue.poll();
         assertEquals("first", retried.text);
         assertEquals(1, retried.attemptCount);
-        assertEquals("s:1", retried.key);
+        assertEquals("s:1#0", retried.key);
         assertTrue(retried.endpoint);
     }
 
@@ -162,6 +162,56 @@ public final class TranslationRequestQueueTest {
         queue.requeueFirst(request);
 
         assertEquals("first", queue.poll().text);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void failedFirstChunkIsRequeuedAheadOfTheRemainingChunk() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        String source = "12345678901234567890abcdefghijklmnopqrst";
+        queue.offerStable(source, 1L, 20, "session:1:1");
+        TranslationRequestQueue.Request failed = queue.poll();
+
+        queue.requeueFirst(failed);
+
+        TranslationRequestQueue.Request retried = queue.poll();
+        TranslationRequestQueue.Request remaining = queue.poll();
+        assertEquals("12345678901234567890", retried.text);
+        assertEquals("abcdefghijklmnopqrst", remaining.text);
+        assertEquals("session:1:1#0", retried.key);
+        assertEquals("session:1:1#1", remaining.key);
+        assertEquals(1, retried.attemptCount);
+        assertEquals(0, remaining.attemptCount);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void duplicateFailureCallbackDoesNotDuplicateFirstChunk() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        String source = "12345678901234567890abcdefghijklmnopqrst";
+        queue.offerStable(source, 1L, 20, "session:1:1");
+        TranslationRequestQueue.Request failed = queue.poll();
+
+        queue.requeueFirst(failed);
+        queue.requeueFirst(failed);
+
+        assertEquals("12345678901234567890", queue.poll().text);
+        assertEquals("abcdefghijklmnopqrst", queue.poll().text);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void identicalChunksFromOneEventKeepDistinctRequestIdentities() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                1L, 20, "session:1:1");
+
+        TranslationRequestQueue.Request first = queue.poll();
+        TranslationRequestQueue.Request second = queue.poll();
+        assertEquals("aaaaaaaaaaaaaaaaaaaa", first.text);
+        assertEquals(first.text, second.text);
+        assertEquals("session:1:1#0", first.key);
+        assertEquals("session:1:1#1", second.key);
         assertNull(queue.poll());
     }
 

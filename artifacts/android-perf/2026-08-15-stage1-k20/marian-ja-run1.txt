@@ -1,0 +1,19 @@
+INSTRUMENTATION_RESULT: decoder_tokens_per_second=91.60305
+INSTRUMENTATION_RESULT: last_translation=如果他在这里等着,他肯定会来的。
+INSTRUMENTATION_RESULT: load_ms=2039
+INSTRUMENTATION_RESULT: mean_encoder_ms=18
+INSTRUMENTATION_RESULT: mean_first_token_ms=14
+INSTRUMENTATION_RESULT: model_id=OPUS-MT-ja-zh
+INSTRUMENTATION_RESULT: samples=8
+INSTRUMENTATION_RESULT: source_language=ja
+INSTRUMENTATION_RESULT: tokens=60
+INSTRUMENTATION_RESULT: translation_ms=1107
+INSTRUMENTATION_RESULT: translations=火车快开了,快快快!
+没关系,我在身边。
+打开这扇门,就再也回不去了。
+昨天的事,你真的不记得了吗?
+安静一点,有人走近。
+先去,然后再追上去。
+这样的故事,我简直不敢相信。
+如果他在这里等着,他肯定会来的。
+INSTRUMENTATION_CODE: -1

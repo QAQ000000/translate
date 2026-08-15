@@ -53,6 +53,7 @@ final class TranslationRequestQueue {
     private Request latestDraft;
     private boolean overloaded;
     private final Set<String> acceptedKeys = new HashSet<>();
+    private long anonymousEventSequence;
 
     void offerStable(String value, long nowMs) {
         offerStableInternal(value, nowMs, MAXIMUM_REQUEST_CHARACTERS, "", true, false);
@@ -100,14 +101,18 @@ final class TranslationRequestQueue {
             return false;
         }
         int limit = Math.max(1, maximumCharacters);
+        String eventIdentity = key == null || key.isEmpty()
+                ? "anonymous:" + (++anonymousEventSequence) : key;
         boolean accepted = true;
         latestDraft = null;
         int start = 0;
+        int chunkOrdinal = 0;
         while (start < text.length()) {
             int end = stableChunkEnd(text, start, limit);
             boolean chunkEndpoint = endpoint && end >= text.length();
-            accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit, key,
-                    chunkEndpoint, mergeBarrier && chunkEndpoint);
+            String requestKey = eventIdentity + "#" + chunkOrdinal++;
+            accepted &= offerStableChunk(text.substring(start, end).trim(), nowMs, limit,
+                    requestKey, chunkEndpoint, mergeBarrier && chunkEndpoint);
             start = end;
             while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
                 start++;
@@ -122,10 +127,6 @@ final class TranslationRequestQueue {
             return true;
         }
         Request last = stableRequests.peekLast();
-        if (last != null && text.equals(last.text)
-                && (key == null || key.isEmpty())) {
-            return true;
-        }
         if (last != null && last.attemptCount == 0 && !last.mergeBarrier) {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {

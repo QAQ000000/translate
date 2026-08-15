@@ -2812,6 +2812,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                                 .startsWith("zh") ? "实时字幕翻译应该快速而且稳定。"
                                 : "Real-time subtitle translation should be fast and stable.";
                         MarianTranslationEngine.Result result = engine.translate(source);
+                        if (result.capHit) {
+                            throw new MarianTranslationEngine.OutputTruncatedException(
+                                    result.generationBudget);
+                        }
                         long loadMs = loadedAt - startedAt;
                         finalStatus = "翻译引擎可用：" + model.name
                                 + "\n测试结果：" + result.text
@@ -2820,6 +2824,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                                 + " · 首 token：" + result.firstDecoderMs + " ms"
                                 + "\n翻译总计：" + result.totalMs + " ms"
                                 + " · 输出 token：" + result.tokens
+                                + " / " + result.generationBudget
                                 + "\nCPU 核心：" + CpuCoreSelection.coreList(cpuMask);
                     }
                 } else {
