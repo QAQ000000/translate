@@ -1,0 +1,160 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Bergamot is currently available only for arm64-v8a. Add another ABI
+        # only after every native runtime has a verified binary for it.
+        abi:
+          - arm64-v8a
+    env:
+      ANDROID_SIGNING_STORE_FILE: ${{ github.workspace }}/.release/lingualive-release.jks
+      ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+      ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build dependencies
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Restore release keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$ANDROID_SIGNING_STORE_PASSWORD"
+          test -n "$ANDROID_SIGNING_KEY_ALIAS"
+          test -n "$ANDROID_SIGNING_KEY_PASSWORD"
+          mkdir -p "$(dirname "$ANDROID_SIGNING_STORE_FILE")"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_SIGNING_STORE_FILE"
+          chmod 600 "$ANDROID_SIGNING_STORE_FILE"
+
+      - name: Run unit tests and build signed APK
+        shell: bash
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease \
+            -PlingualiveAbi=${{ matrix.abi }} \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/36.0.0/aapt2" \
+            --console=plain
+
+      - name: Verify version, signature, and ABI
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+
+          VERSION_NAME=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
+            manifest version-name "$APK")
+          VERSION_CODE=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
+            manifest version-code "$APK")
+          test "${GITHUB_REF_NAME}" = "v${VERSION_NAME}"
+
+          mapfile -t APK_ABIS < <(unzip -Z1 "$APK" \
+            | awk -F/ '/^lib\/[^/]+\/.*\.so$/ {print $2}' \
+            | sort -u)
+          test "${#APK_ABIS[@]}" -eq 1
+          test "${APK_ABIS[0]}" = "${{ matrix.abi }}"
+
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+            --verbose --print-certs "$APK"
+
+          ASSET="LinguaLive-${VERSION_NAME}-${{ matrix.abi }}.apk"
+          mkdir -p release-assets
+          cp "$APK" "release-assets/$ASSET"
+          (cd release-assets && sha256sum "$ASSET" > "$ASSET.sha256")
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload architecture artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinguaLive-${{ steps.verify.outputs.version_name }}-${{ matrix.abi }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Download architecture artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: LinguaLive-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum *.apk > SHA256SUMS
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          {
+            echo "Signed APKs are published separately by supported Android ABI. Verify downloads with SHA256SUMS."
+            echo
+            awk -v version="$VERSION" '
+              $0 ~ "^## " version " " { capture = 1; next }
+              capture && /^## / { exit }
+              capture { print }
+            ' CHANGELOG.md
+          } > release-notes.md
+          test -s release-notes.md
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "LinguaLive ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md

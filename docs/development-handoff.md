@@ -1,8 +1,8 @@
 # LinguaLive 开发交接
 
-本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档基线为
-`2018371 Remove self-hosted remote caption plans`；如果当前 `HEAD`
-已经变化，先检查该提交之后的差异，再更新本文中的状态。
+本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档已经同步到
+`0.3.20 (35)` 发布基线；如果当前 `HEAD` 已经包含后续提交，先检查该版本之后的差异，
+再更新本文中的状态。
 
 ## 1. 新会话先做什么
 
@@ -31,12 +31,12 @@ git diff --stat
 | 项目 | 当前值 |
 | --- | --- |
 | 应用 ID | `app.lingualive.caption` |
-| 版本 | `0.3.19 (34)` |
+| 版本 | `0.3.20 (35)` |
 | 最低 Android | API 29 |
 | 目标 Android | API 35 |
 | 编译 SDK | API 36 |
 | Java | 17 |
-| ABI | `arm64-v8a` |
+| 发布 ABI | `arm64-v8a`（GitHub Actions 按 ABI 独立构建） |
 | NDK | `28.2.13676358` |
 | CMake | `3.22.1` |
 | 主进程 | 设置、模型管理和页面 UI |
@@ -168,7 +168,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
   非 2xx 响应。现有单元测试主要验证事件解析。
 - 继续用固定日语音频比较 SenseVoice、Streaming Zipformer 和 ReazonSpeech；分别记录
   ASR 准确率、endpoint 延迟和翻译首字延迟，不以单次主观观察替代对比。
-- 补做用户主动停止时的尾句冲刷验证。历史优化文档中的 graceful stop 仍不能视为已验收。
+- 在线 Streaming Zipformer 的 native `finishInput()` 仍需补真实设备尾帧验证；离线 sherpa-onnx
+  STOP 尾句和翻译排空已经在 K20 Pro 验收。
 
 ### P2：避免过度设计
 
