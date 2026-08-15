@@ -2,6 +2,18 @@
 
 本文记录 LinguaLive 的用户可见变化。版本号与 `app/build.gradle` 保持一致。
 
+## 0.3.22 (37) - 2026-08-16
+
+### 新增
+
+- 增加 Parakeet TDT-CTC 日语 0.6B INT8 识别模型，定位为长句和自动标点质量优先的非默认选项。
+- Parakeet 模型支持从魔搭社区或 Hugging Face 下载，并对 ONNX 权重和词表执行 SHA-256 校验。
+
+### 改进
+
+- 模型页展示 Parakeet 在 Redmi K20 Pro 上的实测延迟、存储要求、适用场景和短窗边界限制。
+- 日语默认模型仍为体积更小、短窗延迟更稳定的 ReazonSpeech Zipformer INT8。
+
 ## 0.3.21 (36) - 2026-08-15
 
 ### 修复
