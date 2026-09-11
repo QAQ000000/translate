@@ -1713,6 +1713,21 @@ public final class SubtitleOverlayService extends Service {
                     }
 
                     @Override
+                    public void onTranslationSuperseded(long requestId) {
+                        mainHandler.post(() -> {
+                            if (!TranslationResultGate.isCurrentGeneration(
+                                    controllerGeneration, translationGeneration)
+                                    || controllerEpoch != translationControllerEpoch
+                                    || requestId != activeTranslationControllerRequestId) {
+                                return;
+                            }
+                            Log.d(SCHEDULE_TAG, "superseded draft settled request=" + requestId);
+                            clearActiveTranslationAttempt();
+                            schedulePendingTranslationAdvance(0L);
+                        });
+                    }
+
+                    @Override
                     public void onTranslation(long requestId, String source, String translation) {
                         mainHandler.post(() -> {
                             if (!TranslationResultGate.matches(controllerGeneration,
@@ -2735,6 +2750,19 @@ public final class SubtitleOverlayService extends Service {
                     && normalized.equals(activeTranslationSource)) {
                 return;
             }
+            if (translationInFlight && !activeTranslationStable) {
+                // A complete sentence arrived: the in-flight draft no longer matters.
+                // Abort it (remote requests are cancelled outright) and clear its UI
+                // partial immediately so the stable translation can advance at once.
+                RealtimeTranslationController controller = translationController;
+                if (controller != null) {
+                    controller.supersedeInFlightDraft();
+                }
+                clearRemoteTranslationPartial();
+                draftTranslationText = "";
+                lastTranslationText = committedTranslationText;
+                updateTranslationView();
+            }
             translationRequests.offerStable(normalized, nowMs,
                     semanticStableBatching ? stableTranslationMaximumCharacters() : 20,
                     eventKey, endpoint);
@@ -2804,7 +2832,7 @@ public final class SubtitleOverlayService extends Service {
                 + " chars=" + current.length());
         String request = !stable || !controller.supportsContext() || previousFinalClause.isEmpty()
                 ? current : "Previous context: " + previousFinalClause + "\nCurrent subtitle: " + current;
-        long controllerRequestId = controller.submit(current, request);
+        long controllerRequestId = controller.submit(current, request, stable);
         if (controllerRequestId <= 0L) {
             handleRejectedTranslationSubmission();
             return;

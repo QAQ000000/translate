@@ -60,6 +60,13 @@ public final class RealtimeTranslationController implements AutoCloseable {
         default void onTranslationPartial(long requestId, String source, String translation) {
         }
 
+        /**
+         * An in-flight draft was superseded by a stable subtitle and settled without
+         * success or failure. The listener should release the attempt and advance.
+         */
+        default void onTranslationSuperseded(long requestId) {
+        }
+
         void onError(String message);
 
         default void onFailure(Failure failure) {
@@ -91,6 +98,10 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private long completedRequestId;
     private String latestSource = "";
     private String latestPrompt = "";
+    private boolean latestStable;
+    private long inFlightRequestId;
+    private boolean inFlightStable;
+    private long supersededDraftRequestId = -1L;
 
     public RealtimeTranslationController(File modelDirectory, File modelFile, String engineName,
                                          String targetLanguage, String modelTargetLanguage,
@@ -237,10 +248,14 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     public long submit(String source) {
-        return submit(source, source);
+        return submit(source, source, false);
     }
 
     public long submit(String displaySource, String prompt) {
+        return submit(displaySource, prompt, false);
+    }
+
+    public long submit(String displaySource, String prompt, boolean stable) {
         if (!running.get() || displaySource == null || displaySource.trim().isEmpty()
                 || prompt == null || prompt.trim().isEmpty()) {
             return -1L;
@@ -254,11 +269,36 @@ public final class RealtimeTranslationController implements AutoCloseable {
             }
             latestSource = normalizedSource;
             latestPrompt = normalizedPrompt;
+            latestStable = stable;
             requestId = ++latestRequestId;
         }
         DiagnosticTrace.translationRequest(requestId, normalizedSource, normalizedPrompt);
         scheduleDrain();
         return requestId;
+    }
+
+    /**
+     * A stable subtitle arrived while a draft is in flight: mark the draft superseded
+     * and abort it if possible. The draft then settles via onTranslationSuperseded
+     * without touching failure counters, the circuit, or the UI's committed text.
+     */
+    public void supersedeInFlightDraft() {
+        RemoteTranslationEngine remoteToCancel = null;
+        synchronized (requestLock) {
+            long candidate = inFlightRequestId > 0L ? inFlightRequestId : latestRequestId;
+            if (candidate <= 0L || candidate <= completedRequestId) {
+                return;
+            }
+            boolean candidateStable = inFlightRequestId > 0L ? inFlightStable : latestStable;
+            if (candidateStable) {
+                return;
+            }
+            supersededDraftRequestId = candidate;
+            remoteToCancel = remoteEngine;
+        }
+        if (remoteToCancel != null) {
+            remoteToCancel.cancelActiveRequest();
+        }
     }
 
     public boolean supportsContext() {
@@ -286,6 +326,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         final long requestId;
                         final String source;
                         final String prompt;
+                        final boolean stable;
+                        final boolean supersededAtPickup;
                         synchronized (requestLock) {
                             if (latestRequestId <= completedRequestId) {
                                 break;
@@ -293,6 +335,21 @@ public final class RealtimeTranslationController implements AutoCloseable {
                             requestId = latestRequestId;
                             source = latestSource;
                             prompt = latestPrompt;
+                            stable = latestStable;
+                            supersededAtPickup = requestId == supersededDraftRequestId;
+                            if (supersededAtPickup) {
+                                // Superseded before it started: settle without executing.
+                                completedRequestId = Math.max(completedRequestId, requestId);
+                                inFlightRequestId = 0L;
+                            } else {
+                                inFlightRequestId = requestId;
+                                inFlightStable = stable;
+                            }
+                        }
+                        if (supersededAtPickup) {
+                            Log.d(TAG, "skip superseded draft request=" + requestId);
+                            listener.onTranslationSuperseded(requestId);
+                            continue;
                         }
                         listener.onStatus("正在翻译…");
                         String translation;
@@ -371,11 +428,17 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                     + " decoder_tps=" + decoderTokensPerSecond);
                         }
                         boolean isLatest;
+                        boolean superseded;
                         synchronized (requestLock) {
                             completedRequestId = Math.max(completedRequestId, requestId);
                             isLatest = requestId == latestRequestId;
+                            superseded = requestId == supersededDraftRequestId;
+                            inFlightRequestId = 0L;
                         }
-                        if (isLatest && running.get()) {
+                        if (superseded) {
+                            Log.d(TAG, "discard superseded draft result request=" + requestId);
+                            listener.onTranslationSuperseded(requestId);
+                        } else if (isLatest && running.get()) {
                             if (translation.isEmpty()) {
                                 listener.onFailure(new Failure(FailurePhase.OUTPUT,
                                         FailureKind.EMPTY_OUTPUT, true, requestId, source,
@@ -425,17 +488,30 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 } catch (Exception error) {
                     long requestId;
                     String source;
+                    boolean superseded;
                     synchronized (requestLock) {
-                        requestId = latestRequestId;
+                        requestId = inFlightRequestId > 0L ? inFlightRequestId : latestRequestId;
                         source = latestSource;
+                        superseded = requestId == supersededDraftRequestId;
+                        if (superseded) {
+                            completedRequestId = Math.max(completedRequestId, requestId);
+                        }
+                        inFlightRequestId = 0L;
                     }
-                    if (running.get()) {
-                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
-                                requestId, source));
+                    if (superseded) {
+                        // A superseded draft was aborted on purpose; it is neither a
+                        // failure nor a reason to tear the controller down.
+                        Log.d(TAG, "superseded draft aborted request=" + requestId);
+                        listener.onTranslationSuperseded(requestId);
+                    } else {
+                        if (running.get()) {
+                            listener.onFailure(failure(FailurePhase.INFERENCE, error,
+                                    requestId, source));
+                        }
+                        running.set(false);
+                        closeEngine();
+                        worker.shutdown();
                     }
-                    running.set(false);
-                    closeEngine();
-                    worker.shutdown();
                 } finally {
                     drainQueued.set(false);
                     if (running.get() && hasPendingRequest()) {

@@ -196,6 +196,44 @@ public final class RemoteTranslationEngineTest {
         }
     }
 
+    @Test
+    public void cancelActiveRequestAbortsInFlightRequestWithoutClosingEngine() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<FakeConnection> next =
+                new java.util.concurrent.atomic.AtomicReference<>(
+                        new FakeConnection(new BlockingInputStream()));
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key",
+                ignored -> next.get(), RemoteTranslationEngineTest::nowMs,
+                scheduler, 10_000L);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            try {
+                engine.translate("source", "en", "zh", null);
+            } catch (Throwable error) {
+                failure.set(error);
+            }
+        }, "cancel-active-request-test");
+        try {
+            worker.start();
+            Thread.sleep(200L);
+            engine.cancelActiveRequest();
+            worker.join(5_000L);
+            assertTrue("in-flight request must fail after cancel, got " + failure.get(),
+                    failure.get() instanceof EOFException);
+
+            String stream = "data: {\"type\":\"message_stop\"}\n\n";
+            next.set(new FakeConnection(new ByteArrayInputStream(
+                    stream.getBytes(StandardCharsets.UTF_8))));
+            assertEquals("engine stays usable after request-scoped cancel",
+                    "", engine.translate("source", "en", "zh", null));
+        } finally {
+            engine.close();
+            worker.join(1_000L);
+        }
+    }
+
     private static RemoteTranslationEngine.StreamResult readStream(String value) throws Exception {
         try (BufferedReader reader = new BufferedReader(new StringReader(value))) {
             return RemoteTranslationEngine.readEventStream(

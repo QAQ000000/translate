@@ -373,6 +373,20 @@ final class RemoteTranslationEngine implements AutoCloseable {
         }
     }
 
+    /**
+     * Aborts the in-flight request without closing the engine. The blocked translate call
+     * fails with an IOException; subsequent requests proceed normally. Used when a stable
+     * subtitle supersedes an in-flight draft and must not wait for it.
+     */
+    void cancelActiveRequest() {
+        InputStream response = activeResponseStream;
+        closeQuietly(response);
+        HttpURLConnection connection = activeConnection;
+        if (connection != null) {
+            connection.disconnect();
+        }
+    }
+
     @Override
     public void close() {
         closed = true;
