@@ -31,6 +31,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Trace;
 import android.provider.Settings;
 import android.text.Layout;
 import android.text.StaticLayout;
@@ -122,6 +123,7 @@ public final class SubtitleOverlayService extends Service {
     private static final long TRANSLATION_RESULT_HOLD_MS = 1500L;
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
     private static final long STABLE_PENDING_DRAIN_MS = 1_200L;
+    private static final long PARTIAL_DRAIN_DELAY_MS = 32L;
     private static final long GRACEFUL_TRANSLATION_DRAIN_MS = 3_000L;
     private static final long GRACEFUL_TRANSLATION_POLL_MS = 50L;
     private static final int REMOTE_STABLE_TRANSLATION_CHARACTERS = 120;
@@ -233,6 +235,13 @@ public final class SubtitleOverlayService extends Service {
     private boolean shortEndpointPending;
     private String shortEndpointSnapshot = "";
     private long shortEndpointDrainSequence;
+    private final Runnable partialDrainRunnable = this::drainRecognitionPartial;
+    private final Runnable remotePartialDrainRunnable = this::drainRemoteTranslationPartial;
+    private final LatestOnlySlot<PendingRecognitionPartial> recognitionPartialSlot =
+            new LatestOnlySlot<>();
+    private final LatestOnlySlot<PendingRemoteTranslationPartial> remotePartialSlot =
+            new LatestOnlySlot<>();
+    private final PartialSequenceGate partialSequenceGate = new PartialSequenceGate();
     private int startX;
     private int startY;
     private int startWidth;
@@ -1688,7 +1697,7 @@ public final class SubtitleOverlayService extends Service {
                     @Override
                     public void onTranslationPartial(long requestId, String source,
                                                      String translation) {
-                        mainHandler.post(() -> applyRemoteTranslationPartial(
+                        offerRemoteTranslationPartial(new PendingRemoteTranslationPartial(
                                 controllerGeneration, controllerEpoch,
                                 requestId, source, translation));
                     }
@@ -1705,6 +1714,8 @@ public final class SubtitleOverlayService extends Service {
                             if (activeTranslationRequestGeneration != translationRequestGeneration) {
                                 return;
                             }
+                            clearRemoteTranslationPartial(controllerGeneration, controllerEpoch,
+                                    requestId);
                             boolean stable = activeTranslationStable;
                             boolean supersededDraft = !stable && translationRequests.hasStable();
                             String displayedTranslation = stable && activeTranslationEndpoint
@@ -1816,6 +1827,11 @@ public final class SubtitleOverlayService extends Service {
                 && failure.requestId != activeTranslationControllerRequestId) {
             return;
         }
+        long failedRequestId = failure.requestId > 0L
+                ? failure.requestId : activeTranslationControllerRequestId;
+        if (failedRequestId > 0L) {
+            clearRemoteTranslationPartial(controllerGeneration, controllerEpoch, failedRequestId);
+        }
         draftTranslationText = "";
         lastTranslationText = committedTranslationText;
         if (TranslationRecoveryPolicy.shouldRetryRequest(failedRequest, failure)) {
@@ -1863,6 +1879,7 @@ public final class SubtitleOverlayService extends Service {
 
     private void disposeTranslationControllerForRecovery() {
         mainHandler.removeCallbacks(advanceTranslationRunnable);
+        clearRemoteTranslationPartial();
         RealtimeTranslationController controller = translationController;
         translationController = null;
         translationControllerEpoch++;
@@ -2025,11 +2042,11 @@ public final class SubtitleOverlayService extends Service {
                             return;
                         }
                         if (event.stable) {
-                            handleRecognitionStable(event.text, event.endpoint,
-                                    event.endpointReason, event.key());
+                            handleRecognitionStable(event);
                         } else {
-                            handleRecognitionPartial(event.text, event.key(),
-                                    event.draftTranslationReady);
+                            offerRecognitionPartial(new PendingRecognitionPartial(
+                                    controllerGeneration, event.sessionId, event.sequence,
+                                    event.text, event.key(), event.draftTranslationReady));
                         }
                     }
 
@@ -2055,41 +2072,12 @@ public final class SubtitleOverlayService extends Service {
 
                     @Override
                     public void onPartialText(String text) {
-                        handleRecognitionPartial(text, "", true);
-                    }
-
-                    private void handleRecognitionPartial(String text, String eventKey,
-                                                          boolean draftTranslationReady) {
+                        // Compatibility path for listeners that never publish a RecognitionEvent.
+                        // It carries no session identity, so it stays outside the coalescing slot.
                         mainHandler.post(() -> {
-                            if (controllerGeneration != recognitionGeneration) {
-                                return;
+                            if (controllerGeneration == recognitionGeneration) {
+                                applyRecognitionPartial(text, "", true);
                             }
-                            markShortEndpointFollowedBySpeech();
-                            if (semanticStableBatching) {
-                                String pending = semanticTranslationBuffer.pendingText();
-                                if (!pending.isEmpty()) {
-                                    scheduleStablePendingDrain(
-                                            pending, SystemClock.elapsedRealtime());
-                                }
-                            }
-                            setSubtitleText(text);
-                            if (!translationEnabled || translationControllerConfig == null) {
-                                if (!translationEnabled) {
-                                    clearTranslationHistory();
-                                }
-                            } else if (translationController == null
-                                    || !translationController.isRunning()) {
-                                // Stable text continues to accumulate during controller recovery;
-                                // replaceable drafts are intentionally paused.
-                            } else if (draftTranslationReady && semanticDraftEnabled
-                                    && translationController.allowsDraftSubmissions()) {
-                                String requestText = semanticStableBatching
-                                        ? semanticTranslationBuffer.composeDraft(
-                                        stableSourceBuffer.mutableTail(text),
-                                        draftTranslationMaximumCharacters()) : text;
-                                queueRecognizedTranslation(requestText, false, eventKey);
-                            }
-                            updateLayout();
                         });
                     }
 
@@ -2097,6 +2085,16 @@ public final class SubtitleOverlayService extends Service {
                     public void onStableText(String text, boolean endpoint) {
                         handleRecognitionStable(text, endpoint,
                                 endpoint ? EndpointReason.SILENCE : EndpointReason.NONE, "");
+                    }
+
+                    private void handleRecognitionStable(RecognitionEvent event) {
+                        // The watermark advances on the main thread for every accepted stable, even
+                        // when the subtitle text does not change, so a coalesced partial produced
+                        // before this stable can never repaint over it. Both runnables are posted
+                        // in order, so the note runs before the render.
+                        noteStableWatermark(event.sessionId, event.sequence);
+                        handleRecognitionStable(event.text, event.endpoint,
+                                event.endpointReason, event.key());
                     }
 
                     private void handleRecognitionStable(String text, boolean endpoint,
@@ -2220,6 +2218,148 @@ public final class SubtitleOverlayService extends Service {
                 enabled, state, message);
     }
 
+    private void noteStableWatermark(long sessionId, long sequence) {
+        mainHandler.post(() -> partialSequenceGate.noteStable(sessionId, sequence));
+    }
+
+    private void offerRecognitionPartial(PendingRecognitionPartial partial) {
+        if (recognitionPartialSlot.offer(partial)) {
+            mainHandler.postDelayed(partialDrainRunnable, PARTIAL_DRAIN_DELAY_MS);
+        }
+    }
+
+    /**
+     * Applies the newest coalesced partial. A partial produced before the newest accepted stable is
+     * dropped instead of repainting over it; a partial from a newer session always renders.
+     */
+    private void drainRecognitionPartial() {
+        Trace.beginSection("LinguaLive#partialDrain");
+        try {
+            PendingRecognitionPartial next = recognitionPartialSlot.take();
+            if (next == null) {
+                return;
+            }
+            if (next.controllerGeneration == recognitionGeneration
+                    && partialSequenceGate.accepts(next.sessionId, next.sequence)) {
+                applyRecognitionPartial(next.text, next.eventKey, next.draftTranslationReady);
+            }
+            if (recognitionPartialSlot.requestDrainIfPending()) {
+                mainHandler.postDelayed(partialDrainRunnable, PARTIAL_DRAIN_DELAY_MS);
+            }
+        } finally {
+            Trace.endSection();
+        }
+    }
+
+    private void clearRecognitionPartial() {
+        recognitionPartialSlot.clear();
+        mainHandler.removeCallbacks(partialDrainRunnable);
+    }
+
+    private void applyRecognitionPartial(String text, String eventKey,
+                                         boolean draftTranslationReady) {
+        markShortEndpointFollowedBySpeech();
+        if (semanticStableBatching) {
+            String pending = semanticTranslationBuffer.pendingText();
+            if (!pending.isEmpty()) {
+                scheduleStablePendingDrain(pending, SystemClock.elapsedRealtime());
+            }
+        }
+        setSubtitleText(text);
+        if (!translationEnabled || translationControllerConfig == null) {
+            if (!translationEnabled) {
+                clearTranslationHistory();
+            }
+        } else if (translationController == null || !translationController.isRunning()) {
+            // Stable text continues to accumulate during controller recovery;
+            // replaceable drafts are intentionally paused.
+        } else if (draftTranslationReady && semanticDraftEnabled
+                && translationController.allowsDraftSubmissions()) {
+            String requestText = semanticStableBatching
+                    ? semanticTranslationBuffer.composeDraft(
+                    stableSourceBuffer.mutableTail(text),
+                    draftTranslationMaximumCharacters()) : text;
+            queueRecognizedTranslation(requestText, false, eventKey);
+        }
+        updateLayout();
+    }
+
+    private void offerRemoteTranslationPartial(PendingRemoteTranslationPartial partial) {
+        if (remotePartialSlot.offer(partial)) {
+            mainHandler.postDelayed(remotePartialDrainRunnable, PARTIAL_DRAIN_DELAY_MS);
+        }
+    }
+
+    private void drainRemoteTranslationPartial() {
+        PendingRemoteTranslationPartial next = remotePartialSlot.take();
+        if (next == null) {
+            return;
+        }
+        applyRemoteTranslationPartial(next.controllerGeneration, next.controllerEpoch,
+                next.requestId, next.source, next.translation);
+        if (remotePartialSlot.requestDrainIfPending()) {
+            mainHandler.postDelayed(remotePartialDrainRunnable, PARTIAL_DRAIN_DELAY_MS);
+        }
+    }
+
+    /**
+     * Drops a pending partial that belongs to the given request only, so a terminal event never
+     * clears the pending partial of a newer request.
+     */
+    private void clearRemoteTranslationPartial(long controllerGeneration, long controllerEpoch,
+                                               long requestId) {
+        if (remotePartialSlot.clearIf(pending -> pending.matches(controllerGeneration,
+                controllerEpoch, requestId))) {
+            mainHandler.removeCallbacks(remotePartialDrainRunnable);
+        }
+    }
+
+    private void clearRemoteTranslationPartial() {
+        remotePartialSlot.clear();
+        mainHandler.removeCallbacks(remotePartialDrainRunnable);
+    }
+
+    private static final class PendingRecognitionPartial {
+        final long controllerGeneration;
+        final long sessionId;
+        final long sequence;
+        final String text;
+        final String eventKey;
+        final boolean draftTranslationReady;
+
+        PendingRecognitionPartial(long controllerGeneration, long sessionId, long sequence,
+                                  String text, String eventKey, boolean draftTranslationReady) {
+            this.controllerGeneration = controllerGeneration;
+            this.sessionId = sessionId;
+            this.sequence = sequence;
+            this.text = text == null ? "" : text;
+            this.eventKey = eventKey == null ? "" : eventKey;
+            this.draftTranslationReady = draftTranslationReady;
+        }
+    }
+
+    private static final class PendingRemoteTranslationPartial {
+        final long controllerGeneration;
+        final long controllerEpoch;
+        final long requestId;
+        final String source;
+        final String translation;
+
+        PendingRemoteTranslationPartial(long controllerGeneration, long controllerEpoch,
+                                        long requestId, String source, String translation) {
+            this.controllerGeneration = controllerGeneration;
+            this.controllerEpoch = controllerEpoch;
+            this.requestId = requestId;
+            this.source = source;
+            this.translation = translation;
+        }
+
+        boolean matches(long generation, long epoch, long id) {
+            return controllerGeneration == generation && controllerEpoch == epoch
+                    && requestId == id;
+        }
+    }
+
     private void scheduleStablePendingDrain(String pending, long nowMs) {
         if (!semanticStableBatching || pending == null || pending.isEmpty()) {
             cancelStablePendingDrain();
@@ -2332,6 +2472,8 @@ public final class SubtitleOverlayService extends Service {
         recognitionGeneration++;
         activeForegroundCaptureType = 0;
         consumedRecognitionEvents.clear();
+        clearRecognitionPartial();
+        partialSequenceGate.reset();
         translationRequestGeneration++;
         mainHandler.removeCallbacks(advanceTranslationRunnable);
         cancelShortEndpointDrain();
@@ -2375,6 +2517,8 @@ public final class SubtitleOverlayService extends Service {
             recognitionGeneration++;
             activeForegroundCaptureType = 0;
             consumedRecognitionEvents.clear();
+            clearRecognitionPartial();
+            partialSequenceGate.reset();
             runPendingGracefulRecognitionStopCompletion();
         }));
     }
@@ -2508,6 +2652,7 @@ public final class SubtitleOverlayService extends Service {
         mainHandler.removeCallbacks(recoverTranslationRunnable);
         cancelShortEndpointDrain();
         cancelStablePendingDrain();
+        clearRemoteTranslationPartial();
         clearActiveTranslationAttempt();
         semanticStableBatching = false;
         semanticDraftEnabled = false;
@@ -2675,7 +2820,7 @@ public final class SubtitleOverlayService extends Service {
         if (text.length() <= 96) {
             return text;
         }
-        return text.substring(text.length() - 96);
+        return UnicodeText.safeSuffix(text, 96);
     }
 
     private static final class TranslationControllerConfig {
@@ -2759,7 +2904,7 @@ public final class SubtitleOverlayService extends Service {
         int maximumCharacters = Math.max(16, Math.min(160,
                 Math.round((availableTextWidth / Math.max(1f, fontPixels)) * visibleLines)));
         if (display.length() > maximumCharacters) {
-            display = "…" + display.substring(display.length() - maximumCharacters + 1);
+            display = "…" + UnicodeText.safeSuffix(display, maximumCharacters - 1);
         }
         subtitleView.setText(display);
     }
@@ -2896,7 +3041,10 @@ public final class SubtitleOverlayService extends Service {
             return "未知错误";
         }
         String trimmed = message.trim();
-        return trimmed.length() <= 96 ? trimmed : trimmed.substring(0, 96) + "…";
+        if (trimmed.length() <= 96) {
+            return trimmed;
+        }
+        return UnicodeText.safePrefix(trimmed, 96) + "…";
     }
 
     private boolean showOverlay() {

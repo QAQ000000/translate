@@ -87,6 +87,25 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
+    public void draftTailDropsAPairThatDoesNotFit() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerDraft("あい\ud83c\udf0dうえ", 10L, 3);
+
+        String text = queue.poll().text;
+
+        assertEquals("うえ", text);
+        assertFalse(Character.isLowSurrogate(text.charAt(0)));
+    }
+
+    @Test
+    public void draftTailKeepsPlainTextUnchanged() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerDraft("あいうえおかきくけこさしすせそ", 10L, 5);
+
+        assertEquals("さしすせそ", queue.poll().text);
+    }
+
+    @Test
     public void staleDraftExpiresButStableRequestDoesNot() {
         TranslationRequestQueue draftQueue = new TranslationRequestQueue();
         draftQueue.offerDraft("过期草稿", 10L);

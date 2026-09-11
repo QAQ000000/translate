@@ -162,11 +162,7 @@ final class TranslationRequestQueue {
         String text = normalize(value);
         int limit = Math.max(1, maximumCharacters);
         if (text.length() > limit) {
-            int start = text.length() - limit;
-            if (Character.isLowSurrogate(text.charAt(start))) {
-                start++;
-            }
-            text = text.substring(start).trim();
+            text = UnicodeText.safeSuffix(text, limit).trim();
         }
         latestDraft = text.isEmpty() ? null : new Request(text, false, nowMs);
     }

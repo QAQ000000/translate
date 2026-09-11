@@ -19,6 +19,44 @@ final class UnicodeText {
         return Math.max(1, end);
     }
 
+    /**
+     * Returns the leading part of {@code value} that fits in {@code maximumCodeUnits} UTF-16
+     * units without splitting a surrogate pair. A pair that does not fit completely is dropped,
+     * so the result can be one code unit shorter than the requested maximum.
+     */
+    static String safePrefix(String value, int maximumCodeUnits) {
+        if (value == null || value.isEmpty() || maximumCodeUnits <= 0) {
+            return "";
+        }
+        if (value.length() <= maximumCodeUnits) {
+            return value;
+        }
+        int end = maximumCodeUnits;
+        if (Character.isLowSurrogate(value.charAt(end))) {
+            end--;
+        }
+        return end <= 0 ? "" : value.substring(0, end);
+    }
+
+    /**
+     * Returns the trailing part of {@code value} that fits in {@code maximumCodeUnits} UTF-16
+     * units without starting on an orphaned low surrogate. A pair that does not fit completely
+     * is dropped, so the result can be one code unit shorter than the requested maximum.
+     */
+    static String safeSuffix(String value, int maximumCodeUnits) {
+        if (value == null || value.isEmpty() || maximumCodeUnits <= 0) {
+            return "";
+        }
+        if (value.length() <= maximumCodeUnits) {
+            return value;
+        }
+        int start = value.length() - maximumCodeUnits;
+        if (Character.isLowSurrogate(value.charAt(start))) {
+            start++;
+        }
+        return start >= value.length() ? "" : value.substring(start);
+    }
+
     static int wordCount(String value) {
         int words = 0;
         boolean inWord = false;

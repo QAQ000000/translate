@@ -2,7 +2,7 @@
 
 版本：1.0
 日期：2026-08-15
-状态：实施中（阶段一完成；NHK 专项草稿门控完成；生命周期阶段二待开始）
+状态：实施中（阶段一完成；阶段二各项已可在代码中定位，等待设备验收证据；阶段三 3.9 与 3.10 的代码已完成，D2 的 Perfetto 对照待做）
 代码基线：`2018371 Remove self-hosted remote caption plans`
 
 当前进度（2026-08-15）：
@@ -26,7 +26,36 @@
   重复 draft。并发播放时该片段的 4 秒修正 ASR 约 1,499 ms、endpoint ASR 约 2,784 ms，
   Bergamot 翻译约 272 ms。
 - 2 秒和 3 秒固定窗补充测试 P95 分别为 242 ms 和 308 ms，但仍频繁在半句处截断；3 秒只
-  比 4 秒提前约 1 秒，当前不替换 4 秒默认门控。本文 3.4-3.10 的生命周期和 UI 加固仍待实施。
+  比 4 秒提前约 1 秒，当前不替换 4 秒默认门控。
+
+当前进度（2026-09-11）：
+
+- 阶段二（3.4-3.7）已能在代码中定位到实现：graceful stop 与幂等 abort、endpoint FIFO、
+  35 秒租约上限、`LinkageError` 边界；用户可见变化见 `CHANGELOG.md` 的 0.3.20。设备验收证据
+  仍需按第 6 节补齐，本节不把它们标记为已完成。
+- 3.10 已完成：新增 `UnicodeText.safePrefix` / `safeSuffix`，`SubtitleOverlayService` 的
+  `renderSubtitleText`、`compactClause`、`conciseTranslationError` 以及
+  `TranslationRequestQueue` 的草稿尾部裁剪不再按裸 UTF-16 下标截取；回归测试覆盖 emoji、
+  扩展汉字（U+20000）和 BMP 文本。185 项 JVM 测试与 debug 构建通过。
+- 阶段三剩余 3.9（D1）与 D2。`SubtitleOverlayService.handleRecognitionPartial` 仍对每个
+  partial 单独投递主线程，没有 latest-only 槽位和 `#partialDrain` trace；D2 仍缺 Perfetto
+  对照证据。
+
+当前进度（2026-09-11，第二次）：
+
+- 3.9（D1）已完成：新增 `LatestOnlySlot`（合并写、最多一个待执行 drain、drain 收尾再检查
+  pending）与 `PartialSequenceGate`（按 `(sessionId, sequence)` 复合水位拒绝早于最新稳定
+  字幕的草稿）。ASR 草稿和远程翻译增量各用一个槽位；稳定字幕在主线程接受时推进水位，不以
+  是否重绘为条件；success/failure/控制器销毁/用户停止等终态按 generation + epoch + requestId
+  清除待显示增量，停止或切换 generation 时清空槽位并移除 runnable。`drainRecognitionPartial`
+  加入 `LinguaLive#partialDrain` trace section。
+- 回归测试：`LatestOnlySlotTest`（含生产者/消费者并发压力测试）、`PartialSequenceGateTest`
+  （含 stable 先于 delayed drain 执行时必须丢弃草稿的场景）；197 项 JVM 测试、debug APK 与
+  androidTest 编译全部通过。
+- 仍未做：D2 的 WMS/reflow 收敛（纯 `setText` 不再显式提交 WMS 更新、缩放 MOVE 期间不调用
+  昂贵 helper）。该项需要设备 Perfetto before/after 才能验收，因此没有与 3.9 一起改。
+- 设备验收仍待补：主线程阻塞 500 ms 后只显示最新草稿、复合水位拒绝旧草稿、终态清槽后
+  pending/runnable 归零。
 
 ## 1. 文档目的
 
