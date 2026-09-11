@@ -78,6 +78,26 @@
   层阻塞（D 状态进程停在 `iterate_dir` / `lookup_slow`，dmesg 有 `fec_decode_bufs` 与
   `ext4_readdir`），重启后恢复；详见同目录 README。
 
+当前进度（2026-09-12，第二轮加固）：
+
+- 3.8（C2）已完成：新增 `TranslationProductionControl`，永久错误（4xx/无效配置）停止
+  stable/draft 生产并清空队列与事件 key，配置变更后恢复；一般过载暂停生产直至队列排空。
+  ASR 原文显示不受影响。`TranslationProductionControlTest` 5 项覆盖。
+- B1 补齐：SSE 解析 `message_delta.stop_reason`，`max_tokens` 截断映射为不可重试的
+  `OUTPUT_TRUNCATED`（与 Marian 同一契约）；远程 system prompt 明确 `Previous context:`
+  仅供消歧、只输出 `Current subtitle:` 译文。
+- P2-4 已完成：zimu_llm.cpp 暴露 `last_generation_budget/last_eos_reached`，
+  Qwen `Result` 复用 Marian 的 budget/eos/capHit 契约，cap hit 走 `OUTPUT_TRUNCATED`；
+  纯标点/符号译文映射为 `EMPTY_OUTPUT` 有界恢复，不再静默提交后丢弃。
+- P1-8 已完成：stable 到达时在途 draft 被标记 superseded 并请求级取消
+  （`cancelActiveRequest`，不计失败、不触发熔断），经 `onTranslationSuperseded`
+  结算后 stable 零延迟推进；`submit` 携带 stable 标记，在途 stable 不会被抢占。
+- P1-10 已闭环：单文件导入链（按钮早已指向目录导入）为不可达死代码，已整体移除；
+  目录导入成为唯一入口，"已导入"恒等于"可发现"。
+- 验证：209 项 JVM 测试 0 失败，assembleDebug 通过。待补设备证据：远程弱网下
+  stable 抢占 draft 的端到端延迟、Qwen cap hit 真机日志（budget/eos/cap_hit 字段）、
+  永久错误运行 60 秒队列有界。
+
 ## 1. 文档目的
 
 本文把 2026-08-15 的四专项代码审查转化为可以逐项实施和验收的优化计划。范围仅限：
