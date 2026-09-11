@@ -53,6 +53,8 @@ struct TranslationState {
     int64_t last_prompt_duration_milliseconds = 0;
     int64_t last_decode_duration_milliseconds = 0;
     int32_t last_tokens = 0;
+    int32_t last_generation_budget = 0;
+    bool last_eos_reached = false;
     std::string hunyuan_cached_target_language;
     size_t hunyuan_cached_prefix_tokens = 0;
     bool hunyuan_prefix_cached = false;
@@ -357,6 +359,8 @@ std::string translate(TranslationState & state, const std::string & source,
             : prompt.size();
     const int32_t generation_tokens = std::clamp(requested_generation_tokens,
             kMinimumGenerationTokens, kMaximumGenerationTokens);
+    state.last_generation_budget = generation_tokens;
+    state.last_eos_reached = false;
     const uint32_t context_size = llama_n_ctx(state.context);
     if (prompt_tokens == 0 || prompt_tokens + generation_tokens >= context_size) {
         throw std::runtime_error("字幕片段超过本地翻译上下文上限");
@@ -399,6 +403,7 @@ std::string translate(TranslationState & state, const std::string & source,
         const llama_token token = llama_sampler_sample(sampler.get(), state.context, -1);
         llama_sampler_accept(sampler.get(), token);
         if (llama_vocab_is_eog(state.vocabulary, token)) {
+            state.last_eos_reached = true;
             break;
         }
         state.last_tokens++;
@@ -406,6 +411,8 @@ std::string translate(TranslationState & state, const std::string & source,
         for (char value : piece) {
             if (value == '\n') {
                 if (!result.empty()) {
+                    // The model completed its single-line answer: generation is done.
+                    state.last_eos_reached = true;
                     state.last_decode_duration_milliseconds = monotonic_milliseconds() - decode_started;
                     return result;
                 }
@@ -553,6 +560,20 @@ Java_app_lingualive_caption_QwenTranslationEngine_nativeLastTokens(
         JNIEnv *, jclass, jlong handle) {
     TranslationState * state = reinterpret_cast<TranslationState *>(handle);
     return state == nullptr ? 0 : static_cast<jint>(state->last_tokens);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_app_lingualive_caption_QwenTranslationEngine_nativeLastGenerationBudget(
+        JNIEnv *, jclass, jlong handle) {
+    TranslationState * state = reinterpret_cast<TranslationState *>(handle);
+    return state == nullptr ? 0 : static_cast<jint>(state->last_generation_budget);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_lingualive_caption_QwenTranslationEngine_nativeLastEosReached(
+        JNIEnv *, jclass, jlong handle) {
+    TranslationState * state = reinterpret_cast<TranslationState *>(handle);
+    return state != nullptr && state->last_eos_reached ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jlong JNICALL

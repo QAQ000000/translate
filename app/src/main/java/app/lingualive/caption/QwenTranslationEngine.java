@@ -99,7 +99,7 @@ public final class QwenTranslationEngine implements AutoCloseable {
             }
             String normalizedSource = source == null ? "" : source.trim();
             if (normalizedSource.isEmpty()) {
-                return new Result("", 0L, 0, 0L, 0L);
+                return new Result("", 0L, 0, 0L, 0L, 0, true);
             }
             // A caption segment is intentionally bounded so malformed ASR output cannot consume the context.
             if (normalizedSource.length() > 300) {
@@ -112,11 +112,15 @@ public final class QwenTranslationEngine implements AutoCloseable {
             }
             String target = targetLanguage == null || targetLanguage.trim().isEmpty()
                     ? "zh-CN" : targetLanguage.trim();
+            int generationBudget = generationTokenBudget(normalizedSource);
             String translated = nativeTranslate(handle, normalizedSource, target,
-                    generationTokenBudget(normalizedSource));
+                    generationBudget);
+            int nativeBudget = nativeLastGenerationBudget(handle);
             return new Result(translated == null ? "" : translated.trim(),
                     nativeLastDurationMs(handle), nativeLastTokens(handle),
-                    nativeLastPromptDurationMs(handle), nativeLastDecodeDurationMs(handle));
+                    nativeLastPromptDurationMs(handle), nativeLastDecodeDurationMs(handle),
+                    nativeBudget > 0 ? nativeBudget : generationBudget,
+                    nativeLastEosReached(handle));
         } finally {
             lifecycleLock.readLock().unlock();
             translationLock.unlock();
@@ -204,6 +208,10 @@ public final class QwenTranslationEngine implements AutoCloseable {
 
     private static native int nativeLastTokens(long handle);
 
+    private static native int nativeLastGenerationBudget(long handle);
+
+    private static native boolean nativeLastEosReached(long handle);
+
     private static native long nativeLastPromptDurationMs(long handle);
 
     private static native long nativeLastDecodeDurationMs(long handle);
@@ -222,13 +230,27 @@ public final class QwenTranslationEngine implements AutoCloseable {
         public final int tokens;
         public final long promptMs;
         public final long decodeMs;
+        public final int generationBudget;
+        public final boolean eosReached;
+        public final boolean capHit;
 
-        private Result(String text, long totalMs, int tokens, long promptMs, long decodeMs) {
+        Result(String text, long totalMs, int tokens, long promptMs, long decodeMs,
+               int generationBudget, boolean eosReached) {
             this.text = text;
             this.totalMs = totalMs;
             this.tokens = tokens;
             this.promptMs = promptMs;
             this.decodeMs = decodeMs;
+            this.generationBudget = generationBudget;
+            this.eosReached = eosReached;
+            this.capHit = !eosReached && generationBudget > 0 && tokens >= generationBudget;
+        }
+    }
+
+    /** The model exhausted its generation budget without an end-of-generation token. */
+    public static final class OutputTruncatedException extends RuntimeException {
+        OutputTruncatedException(int generationBudget) {
+            super("Qwen 翻译达到生成长度上限（" + generationBudget + " token），结果不完整");
         }
     }
 }

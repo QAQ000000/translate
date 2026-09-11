@@ -321,6 +321,10 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         } else if (engine != null) {
                             QwenTranslationEngine.Result result =
                                     engine.translateWithMetrics(prompt, targetLanguage);
+                            if (result.capHit) {
+                                throw new QwenTranslationEngine.OutputTruncatedException(
+                                        result.generationBudget);
+                            }
                             translation = result.text;
                             float tokensPerSecond = result.totalMs <= 0 ? 0f
                                     : result.tokens * 1000f / result.totalMs;
@@ -330,6 +334,9 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                     + " prompt_ms=" + result.promptMs
                                     + " decode_ms=" + result.decodeMs
                                     + " tokens=" + result.tokens
+                                    + " budget=" + result.generationBudget
+                                    + " eos=" + result.eosReached
+                                    + " cap_hit=" + result.capHit
                                     + " output_tps=" + tokensPerSecond
                                     + " decode_tps=" + decodeTokensPerSecond);
                         } else if (bergamotEngine != null) {
@@ -373,6 +380,12 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                 listener.onFailure(new Failure(FailurePhase.OUTPUT,
                                         FailureKind.EMPTY_OUTPUT, true, requestId, source,
                                         "翻译模型返回了空结果"));
+                            } else if (!UnicodeText.hasWordContent(translation)) {
+                                // Punctuation/symbol-only output is never a usable caption;
+                                // bounded retry, then a visible error instead of a silent drop.
+                                listener.onFailure(new Failure(FailurePhase.OUTPUT,
+                                        FailureKind.EMPTY_OUTPUT, true, requestId, source,
+                                        "翻译模型返回了无效结果"));
                             } else {
                                 DiagnosticTrace.translationResult(
                                         requestId, source, translation);
@@ -517,6 +530,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
         boolean retryable;
         FailurePhase resolvedPhase = phase;
         if (error instanceof MarianTranslationEngine.OutputTruncatedException
+                || error instanceof QwenTranslationEngine.OutputTruncatedException
                 || error instanceof RemoteTranslationEngine.OutputTruncatedException) {
             resolvedPhase = FailurePhase.OUTPUT;
             kind = FailureKind.OUTPUT_TRUNCATED;
