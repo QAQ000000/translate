@@ -4,7 +4,6 @@ import android.content.ContentResolver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
@@ -87,18 +86,6 @@ final class ModelFiles {
         }
     }
 
-    static String displayName(ContentResolver resolver, Uri uri) {
-        try (Cursor cursor = resolver.query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (column >= 0) {
-                    return cursor.getString(column);
-                }
-            }
-        }
-        return "imported-model.bin";
-    }
-
     static String documentDisplayName(ContentResolver resolver, Uri uri) {
         String[] projection = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
         try (Cursor cursor = resolver.query(uri, projection, null, null, null)) {
@@ -136,13 +123,6 @@ final class ModelFiles {
     static String sanitizeFileName(String name) {
         return name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "_")
                 .replace("..", "_");
-    }
-
-    /** Import names provide a conservative hint; users can also copy folders directly. */
-    static boolean looksLikeTranslationModel(Uri source) {
-        String value = source == null ? "" : source.toString().toLowerCase(java.util.Locale.ROOT);
-        return value.contains("translat") || value.contains("opus")
-                || value.contains("qwen") || value.contains("marian");
     }
 
     static void copyDocumentTree(ContentResolver resolver, Uri treeUri,

@@ -1,14 +1,11 @@
 package app.lingualive.caption;
 
 import static app.lingualive.caption.ModelFiles.copyDocumentTree;
-import static app.lingualive.caption.ModelFiles.copyUriToFile;
 import static app.lingualive.caption.ModelFiles.defaultModelSelection;
-import static app.lingualive.caption.ModelFiles.displayName;
 import static app.lingualive.caption.ModelFiles.documentDisplayName;
 import static app.lingualive.caption.ModelFiles.downloadSourceLabel;
 import static app.lingualive.caption.ModelFiles.isSupportedAsr;
 import static app.lingualive.caption.ModelFiles.isSupportedTranslation;
-import static app.lingualive.caption.ModelFiles.looksLikeTranslationModel;
 import static app.lingualive.caption.ModelFiles.remoteTranslationConfigurationError;
 import static app.lingualive.caption.ModelFiles.sanitizeFileName;
 import static app.lingualive.caption.ModelFiles.uniqueDirectory;
@@ -87,7 +84,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private static final int NAVIGATION_HEIGHT_DP = 64;
 
-    private static final int IMPORT_MODEL_FILE_REQUEST = 1001;
     private static final int MICROPHONE_REQUEST = 1002;
     private static final int IMPORT_MODEL_DIRECTORY_REQUEST = 1003;
     private static final int MEDIA_PROJECTION_REQUEST = 1004;
@@ -1792,14 +1788,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         startForegroundService(intent);
     }
 
-    private void importModelFile() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivityForResult(intent, IMPORT_MODEL_FILE_REQUEST);
-    }
-
     private void confirmRecommendedDownload(boolean translation) {
         List<ModelCatalog.Entry> recommendations = modelCatalog.available(
                 translation ? "translation" : "asr");
@@ -1999,44 +1987,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
-        if (requestCode == IMPORT_MODEL_FILE_REQUEST) {
-            importModelFileAsync(data.getData());
-        } else if (requestCode == IMPORT_MODEL_DIRECTORY_REQUEST) {
+        if (requestCode == IMPORT_MODEL_DIRECTORY_REQUEST) {
             importTreeAsync(data.getData(), data.getFlags(), false);
         } else if (requestCode == IMPORT_TRANSLATION_DIRECTORY_REQUEST) {
             importTreeAsync(data.getData(), data.getFlags(), true);
         }
-    }
-
-    private void importModelFileAsync(Uri source) {
-        boolean translation = looksLikeTranslationModel(source);
-        ModelOperationCoordinator.Operation operation = translation
-                ? ModelOperationCoordinator.Operation.IMPORT_TRANSLATION
-                : ModelOperationCoordinator.Operation.IMPORT_ASR;
-        String initialStatus = "正在导入模型文件…";
-        ModelOperationCoordinator.Handle handle = beginModelImport(operation, initialStatus);
-        if (handle == null) {
-            return;
-        }
-        Toast.makeText(this, "正在导入模型文件…", Toast.LENGTH_SHORT).show();
-        ContentResolver resolver = getApplicationContext().getContentResolver();
-        File modelRoot = translation ? translationModelDirectory() : asrModelDirectory();
-        new Thread(() -> {
-            boolean successful = false;
-            String finalStatus = "导入失败：操作已中断";
-            int finalColor = ui.stateWarning;
-            try {
-                File destination = copyIntoModelDirectory(resolver, source, modelRoot);
-                successful = true;
-                finalStatus = "已导入 " + destination.getName();
-                finalColor = ui.stateSuccess;
-            } catch (Exception error) {
-                finalStatus = "导入失败：" + conciseError(error);
-            } finally {
-                ModelOperationCoordinator.complete(
-                        handle, successful, finalStatus, finalColor);
-            }
-        }, "model-file-import").start();
     }
 
     private void importTreeAsync(Uri treeUri, int flags, boolean translation) {
@@ -2096,20 +2051,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return null;
         }
         return handle;
-    }
-
-    private static File copyIntoModelDirectory(ContentResolver resolver, Uri uri,
-                                               File modelDirectory) throws Exception {
-        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
-            throw new IllegalStateException("无法创建模型目录");
-        }
-        String name = sanitizeFileName(displayName(resolver, uri));
-        if (name.isEmpty()) {
-            name = "imported-model.bin";
-        }
-        File destination = uniqueFile(modelDirectory, name);
-        copyUriToFile(resolver, uri, destination);
-        return destination;
     }
 
     private File modelDirectory() {
