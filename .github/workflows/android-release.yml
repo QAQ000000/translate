@@ -102,6 +102,18 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
             --verbose --print-certs "$APK"
 
+          # Pin the signing certificate to the local release keystore
+          # (~/.android/lingualive-release.jks). The digest is public information
+          # embedded in every APK signed with that key. If this check fails, the
+          # repository secrets were rotated to a different key and the release
+          # must not be published.
+          EXPECTED_CERT_SHA256="49aa0f31b4cd3b118294e5f354745c06ad7e23b77aa2ffc6db60d2afa94fdac6"
+          ACTUAL_CERT_SHA256=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+            --print-certs "$APK" \
+            | awk '/^Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}')
+          test -n "$ACTUAL_CERT_SHA256"
+          test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
+
           ASSET="LinguaLive-${VERSION_NAME}-${{ matrix.abi }}.apk"
           mkdir -p release-assets
           cp "$APK" "release-assets/$ASSET"
@@ -161,8 +173,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --title "LinguaLive ${GITHUB_REF_NAME#v}" \
-            --notes-file release-notes.md
+          # The release may already exist when assets were published locally from
+          # the identically-signed build first; refresh its assets instead of failing.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "LinguaLive ${GITHUB_REF_NAME#v}" \
+              --notes-file release-notes.md
+          fi
