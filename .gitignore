@@ -12,6 +12,7 @@ local.properties
 *.aab
 work/
 outputs/
+artifacts/
 mp3/
 .codex-*.png
 captures/
