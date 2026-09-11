@@ -1,0 +1,1050 @@
+LinguaLive ASR model log
+started_at=2026-09-11T23:36:29.619+08:00
+package=app.lingualive.caption
+version=0.3.22 (37)
+device=Xiaomi Redmi K20 Pro Premium Edition
+android=11 sdk=30
+uid=10633 owner_pid=28129
+part=1 uid_filter=application
+log_type=asr
+asr_model=ReazonSpeech-Zipformer-ja-int8
+translation_model=OPUS-MT-ja-zh
+input_language=ja
+target_language=zh-CN
+audio_source=internal
+warning=log may contain recognized or translated text and local paths
+--- logcat ---
+2026-09-11 23:36:36.366 +0800 10633 28129 28162 D LinguaLive.Recognize: vad=silero status=ready
+2026-09-11 23:36:36.575 +0800 10633 28129 28162 V android.media.AudioRecord: Will record from REMOTE_SUBMIX at full fixed volume
+2026-09-11 23:36:36.575 +0800 10633 28129 28162 D AudioRecord: set(): inputSource 8, sampleRate 16000, format 0x1, channelMask 0x10, frameCount 1280, notificationFrames 0, sessionId 0, transferType 0, flags 0, opPackageName app.lingualive.caption uid -1, pid -1
+2026-09-11 23:36:36.633 +0800 10633 28129 28162 D AudioRecord: start(2393): sync event 0 trigger session 0, mSessionID=9625
+2026-09-11 23:36:39.046 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=545 first_result_ms=1561
+2026-09-11 23:36:39.047 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:36:39.047 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=1 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="やられました"
+2026-09-11 23:36:39.181 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=1 pause_candidate_ms=300 segment_audio_ms=1700
+2026-09-11 23:36:39.291 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=1 pause_candidate_ms=400 segment_audio_ms=1800
+2026-09-11 23:36:39.397 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=1 pause_recovered_ms=400 segment_audio_ms=1900
+2026-09-11 23:36:39.560 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=12 inference_ms=459 first_result_ms=2075
+2026-09-11 23:36:39.560 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:36:39.561 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=2 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="やられましたいや"
+2026-09-11 23:36:40.003 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=306 first_result_ms=2518
+2026-09-11 23:36:40.004 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=11 stable_chars=0
+2026-09-11 23:36:40.004 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=3 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="やられましたいやここで"
+2026-09-11 23:36:40.106 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.8836188 probability=0.9999879
+2026-09-11 23:36:40.731 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=447 first_result_ms=3246
+2026-09-11 23:36:40.731 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:36:40.731 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=4 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="やられましたいやここで一夜明かす"
+2026-09-11 23:36:41.231 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=335 first_result_ms=3746
+2026-09-11 23:36:41.231 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:36:41.232 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=5 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="やられましたいやここで一夜明かす"
+2026-09-11 23:36:43.209 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1725 first_result_ms=5724
+2026-09-11 23:36:43.209 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=22 stable_chars=0
+2026-09-11 23:36:43.209 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=6 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一位を明かしたという男子大学生にお話を"
+2026-09-11 23:36:43.300 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.83824 probability=0.9999474
+2026-09-11 23:36:44.131 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=829 first_result_ms=6646
+2026-09-11 23:36:44.131 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:36:44.132 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=7 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一位を明かしたという男子大学生にお話を富山から"
+2026-09-11 23:36:45.483 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=1 pause_summary max_silence_ms=400 candidates_300=1 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:36:45.484 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=1 forced_endpoint_ms=8000
+2026-09-11 23:36:45.950 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1448 first_result_ms=8465
+2026-09-11 23:36:45.952 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:36:45.952 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=8 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一位を明かしたといそして大学生にお話を聞きました"
+2026-09-11 23:36:46.484 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.5081135 probability=0.99992645
+2026-09-11 23:36:47.937 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=468 inference_ms=1985 first_result_ms=10452
+2026-09-11 23:36:47.938 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 hypothesis_changed=true display_chars=27 stable_chars=27
+2026-09-11 23:36:47.938 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=9 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:36:47.938 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=1 commit=endpoint chars=27 commit_latency_ms=10452
+2026-09-11 23:36:47.938 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=1 sequence=10 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:36:47.940 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:1:10 endpoint_reason=MAX_DURATION text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:36:48.386 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=2 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=259 inference_ms=447 first_result_ms=2909
+2026-09-11 23:36:48.387 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=2 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:36:48.387 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=2 sequence=11 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="動かなく"
+2026-09-11 23:36:48.690 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=2 pause_candidate_ms=300 segment_audio_ms=3200
+2026-09-11 23:36:48.795 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=2 pause_candidate_ms=400 segment_audio_ms=3300
+2026-09-11 23:36:48.907 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=2 pause_candidate_ms=500 segment_audio_ms=3400
+2026-09-11 23:36:48.908 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=2 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:36:49.683 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.6267358 probability=0.6484668
+2026-09-11 23:36:49.901 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=2 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=3400 queue_ms=0 inference_ms=991 first_result_ms=4424
+2026-09-11 23:36:49.901 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=2 hypothesis_changed=true display_chars=25 stable_chars=25
+2026-09-11 23:36:49.902 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=2 sequence=12 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="その本千葉駅で電車が止まって動かなくなってしまった"
+2026-09-11 23:36:49.902 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=2 commit=endpoint chars=25 commit_latency_ms=4424
+2026-09-11 23:36:49.902 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=2 sequence=13 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="その本千葉駅で電車が止まって動かなくなってしまった"
+2026-09-11 23:36:49.903 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:2:13 endpoint_reason=SILENCE text="その本千葉駅で電車が止まって動かなくなってしまった。"
+2026-09-11 23:36:50.546 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=21 inference_ms=644 first_result_ms=1662
+2026-09-11 23:36:50.546 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:36:50.547 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=14 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで"
+2026-09-11 23:36:51.650 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=563 first_result_ms=2766
+2026-09-11 23:36:51.650 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=10 stable_chars=0
+2026-09-11 23:36:51.651 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=15 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで決めたと"
+2026-09-11 23:36:52.189 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=495 first_result_ms=3305
+2026-09-11 23:36:52.189 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=12 stable_chars=0
+2026-09-11 23:36:52.189 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=16 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで決めたとうん"
+2026-09-11 23:36:52.686 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=3 pause_candidate_ms=300 segment_audio_ms=3800
+2026-09-11 23:36:52.773 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=481 first_result_ms=3889
+2026-09-11 23:36:52.773 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=17 stable_chars=0
+2026-09-11 23:36:52.773 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=17 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで決めたとうんそうでした"
+2026-09-11 23:36:52.807 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=3 pause_candidate_ms=400 segment_audio_ms=3900
+2026-09-11 23:36:52.895 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9437075 probability=0.99906296
+2026-09-11 23:36:52.895 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=3 pause_recovered_ms=400 segment_audio_ms=4000
+2026-09-11 23:36:54.792 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1894 first_result_ms=5908
+2026-09-11 23:36:54.792 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:36:54.792 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=18 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:36:55.863 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=568 first_result_ms=6979
+2026-09-11 23:36:55.864 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=31 stable_chars=0
+2026-09-11 23:36:55.864 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=19 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでしたここから南"
+2026-09-11 23:36:56.075 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.1902562 probability=0.9999956
+2026-09-11 23:36:56.891 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=3 pause_summary max_silence_ms=400 candidates_300=1 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:36:56.892 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=3 forced_endpoint_ms=8000
+2026-09-11 23:36:57.292 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1407 first_result_ms=8408
+2026-09-11 23:36:57.292 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=33 stable_chars=0
+2026-09-11 23:36:57.293 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=20 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたとい彼はこのあとここから南に差"
+2026-09-11 23:36:59.294 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.94655627 probability=0.6419871
+2026-09-11 23:36:59.529 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=401 inference_ms=2236 first_result_ms=10645
+2026-09-11 23:36:59.529 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:36:59.529 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=21 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:36:59.530 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=3 commit=endpoint chars=26 commit_latency_ms=10645
+2026-09-11 23:36:59.530 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=3 sequence=22 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:36:59.531 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:3:22 endpoint_reason=MAX_DURATION text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:36:59.936 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=450 inference_ms=406 first_result_ms=3059
+2026-09-11 23:36:59.937 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:36:59.937 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=23 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="もう"
+2026-09-11 23:37:00.656 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=380 first_result_ms=3779
+2026-09-11 23:37:00.657 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:37:00.657 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=24 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="もうがい"
+2026-09-11 23:37:01.741 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=831 first_result_ms=4864
+2026-09-11 23:37:01.742 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:37:01.742 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=25 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:37:02.190 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=300 segment_audio_ms=5300
+2026-09-11 23:37:02.276 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=400 segment_audio_ms=5400
+2026-09-11 23:37:02.383 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_recovered_ms=400 segment_audio_ms=5500
+2026-09-11 23:37:02.490 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.5746698 probability=0.12766331
+2026-09-11 23:37:02.592 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=507 first_result_ms=5715
+2026-09-11 23:37:02.599 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=31 stable_chars=0
+2026-09-11 23:37:02.601 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=26 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけども今親御さんが迎えに来ているとことです"
+2026-09-11 23:37:02.788 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=300 segment_audio_ms=5900
+2026-09-11 23:37:02.872 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=400 segment_audio_ms=6000
+2026-09-11 23:37:02.980 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_recovered_ms=400 segment_audio_ms=6100
+2026-09-11 23:37:03.470 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=785 first_result_ms=6593
+2026-09-11 23:37:03.470 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=31 stable_chars=0
+2026-09-11 23:37:03.470 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=27 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけども今親御さんが迎えに来ているとことです"
+2026-09-11 23:37:03.691 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=300 segment_audio_ms=6800
+2026-09-11 23:37:03.801 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=400 segment_audio_ms=6900
+2026-09-11 23:37:03.876 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_candidate_ms=500 segment_audio_ms=7000
+2026-09-11 23:37:03.877 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=4 pause_summary max_silence_ms=500 candidates_300=3 candidates_400=3 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:37:05.686 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3886042 probability=0.9999776
+2026-09-11 23:37:07.363 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=7000 queue_ms=0 inference_ms=3485 first_result_ms=10486
+2026-09-11 23:37:07.363 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 hypothesis_changed=true display_chars=33 stable_chars=33
+2026-09-11 23:37:07.364 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=28 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:37:07.364 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=4 commit=endpoint chars=33 commit_latency_ms=10486
+2026-09-11 23:37:07.364 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=4 sequence=29 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:37:07.365 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:4:29 endpoint_reason=SILENCE text="木更津まで帰るんですけれど今親御さんが迎えに来ているということです。"
+2026-09-11 23:37:07.930 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=76 inference_ms=566 first_result_ms=3435
+2026-09-11 23:37:07.930 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=5 stable_chars=0
+2026-09-11 23:37:07.930 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=30 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="副園長です"
+2026-09-11 23:37:08.885 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.712653 probability=0.99999046
+2026-09-11 23:37:09.416 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=932 first_result_ms=4921
+2026-09-11 23:37:09.417 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:37:09.417 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=31 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:37:10.233 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=534 first_result_ms=5738
+2026-09-11 23:37:10.233 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:37:10.233 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=32 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅困難"
+2026-09-11 23:37:10.740 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=9 inference_ms=442 first_result_ms=6245
+2026-09-11 23:37:10.740 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:37:10.740 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=33 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅困難の"
+2026-09-11 23:37:11.178 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=271 first_result_ms=6683
+2026-09-11 23:37:11.179 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=23 stable_chars=0
+2026-09-11 23:37:11.179 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=34 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅困難の一時的"
+2026-09-11 23:37:12.081 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.745498 probability=0.9996949
+2026-09-11 23:37:12.485 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=5 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:12.486 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=5 forced_endpoint_ms=8000
+2026-09-11 23:37:13.125 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1632 first_result_ms=8630
+2026-09-11 23:37:13.126 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=49 stable_chars=0
+2026-09-11 23:37:13.126 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=35 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です帰宅困難の一時的東京都は昨日の夜七時に帰宅困難者のための一時滞在施設"
+2026-09-11 23:37:13.379 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=6 pause_candidate_ms=300 segment_audio_ms=900
+2026-09-11 23:37:13.486 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=6 pause_candidate_ms=400 segment_audio_ms=1000
+2026-09-11 23:37:13.571 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=6 pause_recovered_ms=400 segment_audio_ms=1100
+2026-09-11 23:37:15.112 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=640 inference_ms=1986 first_result_ms=10617
+2026-09-11 23:37:15.113 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 hypothesis_changed=true display_chars=15 stable_chars=15
+2026-09-11 23:37:15.113 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=36 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:37:15.113 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=5 commit=endpoint chars=15 commit_latency_ms=10617
+2026-09-11 23:37:15.113 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=5 sequence=37 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:37:15.115 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:5:37 endpoint_reason=MAX_DURATION text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:37:15.277 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.8567307 probability=0.99999666
+2026-09-11 23:37:15.645 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=432 inference_ms=531 first_result_ms=3166
+2026-09-11 23:37:15.645 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:37:15.645 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=38 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="はじめ"
+2026-09-11 23:37:16.429 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=542 first_result_ms=3951
+2026-09-11 23:37:16.429 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:37:16.429 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=39 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="はじめ現状全体で"
+2026-09-11 23:37:17.326 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=825 first_result_ms=4848
+2026-09-11 23:37:17.327 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:37:17.327 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=40 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁全体で千八百"
+2026-09-11 23:37:18.416 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=729 first_result_ms=5938
+2026-09-11 23:37:18.416 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:37:18.416 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=41 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百宮内先生"
+2026-09-11 23:37:18.475 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.153935 probability=0.9990978
+2026-09-11 23:37:19.114 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=227 first_result_ms=6636
+2026-09-11 23:37:19.115 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:37:19.115 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=42 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百宮内先生ということです"
+2026-09-11 23:37:20.476 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=6 pause_summary max_silence_ms=400 candidates_300=1 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:20.477 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=6 forced_endpoint_ms=8000
+2026-09-11 23:37:21.093 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1604 first_result_ms=8615
+2026-09-11 23:37:21.093 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:37:21.093 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=43 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁これで千八百人の方が身を寄せたということです"
+2026-09-11 23:37:21.694 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4826969 probability=0.99994373
+2026-09-11 23:37:23.827 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=617 inference_ms=2733 first_result_ms=11349
+2026-09-11 23:37:23.828 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 hypothesis_changed=true display_chars=32 stable_chars=32
+2026-09-11 23:37:23.828 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=44 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:37:23.828 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=6 commit=endpoint chars=32 commit_latency_ms=11349
+2026-09-11 23:37:23.828 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=6 sequence=45 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:37:23.829 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:6:45 endpoint_reason=MAX_DURATION text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:37:24.154 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=537 inference_ms=325 first_result_ms=3664
+2026-09-11 23:37:24.154 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:37:24.154 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=46 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="最大で"
+2026-09-11 23:37:24.890 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.315023 probability=0.99972034
+2026-09-11 23:37:26.057 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1567 first_result_ms=5566
+2026-09-11 23:37:26.057 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:37:26.057 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=47 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="このロビーにも最大で五十人の方が"
+2026-09-11 23:37:26.380 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=7 pause_candidate_ms=300 segment_audio_ms=5900
+2026-09-11 23:37:26.488 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=7 pause_recovered_ms=300 segment_audio_ms=6000
+2026-09-11 23:37:26.852 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=573 first_result_ms=6362
+2026-09-11 23:37:26.852 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:37:26.852 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=48 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="このロビーにも最大で五十人の方がいえ"
+2026-09-11 23:37:27.609 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=715 first_result_ms=7118
+2026-09-11 23:37:27.609 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:37:27.609 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=49 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="このロビーにも最大で五十人の方がいえ"
+2026-09-11 23:37:28.103 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.1122745 probability=0.9999477
+2026-09-11 23:37:28.498 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=7 pause_summary max_silence_ms=300 candidates_300=1 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:28.500 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=7 forced_endpoint_ms=8000
+2026-09-11 23:37:29.095 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=121 inference_ms=1485 first_result_ms=8605
+2026-09-11 23:37:29.096 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=23 stable_chars=0
+2026-09-11 23:37:29.096 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=50 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="このロビーにもおよそ五十人の方が身を寄せました"
+2026-09-11 23:37:31.283 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.5498016 probability=0.68344176
+2026-09-11 23:37:31.496 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=596 inference_ms=2400 first_result_ms=11006
+2026-09-11 23:37:31.497 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 hypothesis_changed=true display_chars=18 stable_chars=18
+2026-09-11 23:37:31.497 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=51 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="これ最大で五十人の方が身を寄せました"
+2026-09-11 23:37:31.497 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=7 commit=endpoint chars=18 commit_latency_ms=11006
+2026-09-11 23:37:31.497 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=7 sequence=52 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="これ最大で五十人の方が身を寄せました"
+2026-09-11 23:37:31.499 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:7:52 endpoint_reason=MAX_DURATION text="これ最大で五十人の方が身を寄せました"
+2026-09-11 23:37:31.896 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=108 inference_ms=398 first_result_ms=3308
+2026-09-11 23:37:31.897 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:37:31.898 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=53 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られました"
+2026-09-11 23:37:32.363 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=368 first_result_ms=3775
+2026-09-11 23:37:32.363 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:37:32.363 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=54 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られました更に"
+2026-09-11 23:37:33.448 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=859 first_result_ms=4860
+2026-09-11 23:37:33.449 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=12 stable_chars=0
+2026-09-11 23:37:33.449 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=55 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配られました"
+2026-09-11 23:37:34.209 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=430 first_result_ms=5621
+2026-09-11 23:37:34.209 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:37:34.209 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=56 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られました体を冷や"
+2026-09-11 23:37:34.480 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.1650567 probability=0.9999926
+2026-09-11 23:37:35.257 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=884 first_result_ms=6669
+2026-09-11 23:37:35.285 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=22 stable_chars=0
+2026-09-11 23:37:35.285 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=57 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られました体を冷やさないように"
+2026-09-11 23:37:36.589 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=8 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:36.590 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=8 forced_endpoint_ms=8000
+2026-09-11 23:37:37.183 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1588 first_result_ms=8595
+2026-09-11 23:37:37.199 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:37:37.200 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=58 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配希望者には体を冷やさないようにアルミ製"
+2026-09-11 23:37:37.676 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2114028 probability=0.23288223
+2026-09-11 23:37:38.800 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=9 pause_candidate_ms=300 segment_audio_ms=2200
+2026-09-11 23:37:38.899 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=9 pause_candidate_ms=400 segment_audio_ms=2300
+2026-09-11 23:37:38.988 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=9 pause_candidate_ms=500 segment_audio_ms=2400
+2026-09-11 23:37:38.988 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=9 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:37:39.303 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=610 inference_ms=2103 first_result_ms=10715
+2026-09-11 23:37:39.304 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 hypothesis_changed=true display_chars=29 stable_chars=29
+2026-09-11 23:37:39.304 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=59 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:37:39.304 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=8 commit=endpoint chars=29 commit_latency_ms=10715
+2026-09-11 23:37:39.305 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=8 sequence=60 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:37:39.305 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:8:60 endpoint_reason=MAX_DURATION text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:37:39.872 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=9 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=2400 queue_ms=316 inference_ms=567 first_result_ms=3291
+2026-09-11 23:37:39.872 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=9 hypothesis_changed=true display_chars=12 stable_chars=12
+2026-09-11 23:37:39.873 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=9 sequence=61 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そして毛布も配られました"
+2026-09-11 23:37:39.873 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=9 commit=endpoint chars=12 commit_latency_ms=3291
+2026-09-11 23:37:39.873 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=9 sequence=62 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="そして毛布も配られました"
+2026-09-11 23:37:39.874 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:9:62 endpoint_reason=SILENCE text="そして毛布も配られました。"
+2026-09-11 23:37:40.864 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=885 first_result_ms=1868
+2026-09-11 23:37:40.864 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:37:40.864 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=63 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで"
+2026-09-11 23:37:40.874 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.2636073 probability=0.999998
+2026-09-11 23:37:41.647 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=453 first_result_ms=2651
+2026-09-11 23:37:41.647 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=7 stable_chars=0
+2026-09-11 23:37:41.648 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=64 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで男子大学"
+2026-09-11 23:37:42.135 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=343 first_result_ms=3139
+2026-09-11 23:37:42.136 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:37:42.136 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=65 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで男子大学お"
+2026-09-11 23:37:42.669 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=266 first_result_ms=3673
+2026-09-11 23:37:42.669 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:37:42.669 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=66 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで男子大学お話を聞きました"
+2026-09-11 23:37:43.971 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=968 first_result_ms=4975
+2026-09-11 23:37:43.972 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:37:43.972 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=67 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:37:44.092 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.3983262 probability=0.999998
+2026-09-11 23:37:44.764 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=581 first_result_ms=5768
+2026-09-11 23:37:44.764 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=29 stable_chars=0
+2026-09-11 23:37:44.764 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=68 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中"
+2026-09-11 23:37:45.139 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=6 inference_ms=359 first_result_ms=6143
+2026-09-11 23:37:45.139 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:37:45.139 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=69 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中この元"
+2026-09-11 23:37:46.021 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=620 first_result_ms=7025
+2026-09-11 23:37:46.021 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=38 stable_chars=0
+2026-09-11 23:37:46.021 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=70 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中この元この最寄りの"
+2026-09-11 23:37:46.991 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=10 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:46.992 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=10 forced_endpoint_ms=8000
+2026-09-11 23:37:47.000 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=32 inference_ms=979 first_result_ms=8004
+2026-09-11 23:37:47.002 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=38 stable_chars=0
+2026-09-11 23:37:47.002 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=71 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生に富山から帰省する途中この最寄りの本地場"
+2026-09-11 23:37:47.298 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4557619 probability=0.999995
+2026-09-11 23:37:48.781 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_candidate_ms=300 segment_audio_ms=1800
+2026-09-11 23:37:48.897 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_candidate_ms=400 segment_audio_ms=1900
+2026-09-11 23:37:48.978 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_recovered_ms=400 segment_audio_ms=2000
+2026-09-11 23:37:49.462 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=11 inference_ms=2459 first_result_ms=10466
+2026-09-11 23:37:49.462 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 hypothesis_changed=true display_chars=37 stable_chars=37
+2026-09-11 23:37:49.462 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=72 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:37:49.462 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=10 commit=endpoint chars=37 commit_latency_ms=10466
+2026-09-11 23:37:49.462 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=10 sequence=73 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:37:49.465 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:10:73 endpoint_reason=MAX_DURATION text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:37:49.861 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=278 inference_ms=398 first_result_ms=2871
+2026-09-11 23:37:49.862 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:37:49.862 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=74 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そして"
+2026-09-11 23:37:50.487 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.0419261 probability=0.99997306
+2026-09-11 23:37:50.950 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=550 first_result_ms=3960
+2026-09-11 23:37:50.950 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:37:50.951 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=75 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そして一夜明かす"
+2026-09-11 23:37:52.338 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1351 first_result_ms=5348
+2026-09-11 23:37:52.338 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=17 stable_chars=0
+2026-09-11 23:37:52.339 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=76 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜明かすことを決めた"
+2026-09-11 23:37:52.789 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_candidate_ms=300 segment_audio_ms=5800
+2026-09-11 23:37:52.874 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_recovered_ms=300 segment_audio_ms=5900
+2026-09-11 23:37:53.392 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=602 first_result_ms=6402
+2026-09-11 23:37:53.393 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:37:53.393 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=77 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜明かすことを決めたはあ"
+2026-09-11 23:37:53.687 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2078083 probability=0.9999575
+2026-09-11 23:37:54.983 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 pause_summary max_silence_ms=400 candidates_300=2 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:37:54.984 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=11 forced_endpoint_ms=8000
+2026-09-11 23:37:55.361 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1371 first_result_ms=8371
+2026-09-11 23:37:55.361 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=24 stable_chars=0
+2026-09-11 23:37:55.362 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=78 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜明かすことを決めたはあ彼はですね"
+2026-09-11 23:37:56.893 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2608438 probability=0.9999097
+2026-09-11 23:37:58.128 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=378 inference_ms=2766 first_result_ms=11138
+2026-09-11 23:37:58.128 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:37:58.128 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=79 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:37:58.128 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=11 commit=endpoint chars=26 commit_latency_ms=11138
+2026-09-11 23:37:58.129 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=11 sequence=80 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:37:58.130 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:11:80 endpoint_reason=MAX_DURATION text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:37:58.615 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=343 inference_ms=486 first_result_ms=3642
+2026-09-11 23:37:58.615 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:37:58.615 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=81 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津町"
+2026-09-11 23:38:00.086 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.834918 probability=0.9999362
+2026-09-11 23:38:00.679 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1679 first_result_ms=5706
+2026-09-11 23:38:00.679 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=34 stable_chars=0
+2026-09-11 23:38:00.679 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=82 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="これから南に三十五キロほど行ったところにある木更津まで帰るんですけど"
+2026-09-11 23:38:01.259 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=476 first_result_ms=6285
+2026-09-11 23:38:01.259 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=39 stable_chars=0
+2026-09-11 23:38:01.259 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=83 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="これから南に三十五キロほど行ったところにある木更津まで帰るんですけどきているぞ"
+2026-09-11 23:38:01.979 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=602 first_result_ms=7006
+2026-09-11 23:38:01.980 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=41 stable_chars=0
+2026-09-11 23:38:01.980 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=84 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="これから南に三十五キロほど行ったところにある木更津まで帰るんですけどきているぞはい"
+2026-09-11 23:38:02.185 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=12 pause_candidate_ms=300 segment_audio_ms=7200
+2026-09-11 23:38:02.292 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=12 pause_candidate_ms=400 segment_audio_ms=7300
+2026-09-11 23:38:02.377 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=12 pause_candidate_ms=500 segment_audio_ms=7400
+2026-09-11 23:38:02.377 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=12 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:38:03.275 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3666099 probability=0.99959254
+2026-09-11 23:38:03.678 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=13 pause_candidate_ms=300 segment_audio_ms=1100
+2026-09-11 23:38:03.784 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=13 pause_candidate_ms=400 segment_audio_ms=1200
+2026-09-11 23:38:03.891 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=13 pause_candidate_ms=500 segment_audio_ms=1300
+2026-09-11 23:38:03.891 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=13 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:38:04.217 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=8 inference_ms=2237 first_result_ms=9244
+2026-09-11 23:38:04.219 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=61 stable_chars=0
+2026-09-11 23:38:04.219 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=85 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="これから南に三十五キロほど行ったところにある木更津まで帰るんですけどきているぞはい今親御さんが迎えに来ているということです"
+2026-09-11 23:38:06.492 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.9228135 probability=0.9999827
+2026-09-11 23:38:08.490 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=7400 queue_ms=1842 inference_ms=4270 first_result_ms=13517
+2026-09-11 23:38:08.490 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 hypothesis_changed=true display_chars=55 stable_chars=55
+2026-09-11 23:38:08.490 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=86 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここから南に三十五kmほど行ったところにある木更津まで帰るんですけども今親御さんが迎えに来ているということです"
+2026-09-11 23:38:08.491 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=12 commit=endpoint chars=55 commit_latency_ms=13517
+2026-09-11 23:38:08.491 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=12 sequence=87 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="ここから南に三十五kmほど行ったところにある木更津まで帰るんですけども今親御さんが迎えに来ているということです"
+2026-09-11 23:38:08.492 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:12:87 endpoint_reason=SILENCE text="ここから南に三十五kmほど行ったところにある木更津まで帰るんですけども今親御さんが迎えに来ているということです。"
+2026-09-11 23:38:09.278 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=13 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1300 queue_ms=4600 inference_ms=756 first_result_ms=6664
+2026-09-11 23:38:09.278 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=13 hypothesis_changed=true display_chars=4 stable_chars=4
+2026-09-11 23:38:09.278 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=13 sequence=88 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この位置"
+2026-09-11 23:38:09.278 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=13 commit=endpoint chars=4 commit_latency_ms=6664
+2026-09-11 23:38:09.278 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=13 sequence=89 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="この位置"
+2026-09-11 23:38:09.279 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:13:89 endpoint_reason=SILENCE text="この位置。"
+2026-09-11 23:38:09.688 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.9912553 probability=0.9999833
+2026-09-11 23:38:10.565 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=806 inference_ms=1286 first_result_ms=6088
+2026-09-11 23:38:10.566 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:38:10.566 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=14 sequence=90 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:38:11.100 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1476 inference_ms=534 first_result_ms=6623
+2026-09-11 23:38:11.100 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:38:11.100 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=14 sequence=91 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です七時に"
+2026-09-11 23:38:12.481 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=14 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:12.482 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=14 forced_endpoint_ms=8000
+2026-09-11 23:38:12.567 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1073 first_result_ms=8090
+2026-09-11 23:38:12.568 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 hypothesis_changed=true display_chars=44 stable_chars=0
+2026-09-11 23:38:12.568 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=14 sequence=92 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です七時に東京都は昨日の夜七時に帰宅困難者のための一時滞在施設"
+2026-09-11 23:38:12.885 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.0765954 probability=0.22898632
+2026-09-11 23:38:13.374 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=15 pause_candidate_ms=300 segment_audio_ms=900
+2026-09-11 23:38:13.482 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=15 pause_candidate_ms=400 segment_audio_ms=1000
+2026-09-11 23:38:13.587 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=15 pause_recovered_ms=400 segment_audio_ms=1100
+2026-09-11 23:38:14.916 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=87 inference_ms=2347 first_result_ms=10439
+2026-09-11 23:38:14.916 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 hypothesis_changed=true display_chars=15 stable_chars=15
+2026-09-11 23:38:14.917 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=14 sequence=93 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:38:14.917 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=14 commit=endpoint chars=15 commit_latency_ms=10439
+2026-09-11 23:38:14.917 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=14 sequence=94 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:38:14.918 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:14:94 endpoint_reason=MAX_DURATION text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:38:15.402 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=240 inference_ms=485 first_result_ms=2909
+2026-09-11 23:38:15.403 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:38:15.403 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=95 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="はじめ"
+2026-09-11 23:38:16.084 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.0904572 probability=0.9998667
+2026-09-11 23:38:16.155 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=249 first_result_ms=3662
+2026-09-11 23:38:16.156 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:38:16.156 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=96 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="はじめ現状全体で"
+2026-09-11 23:38:18.033 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1521 first_result_ms=5540
+2026-09-11 23:38:18.034 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:38:18.034 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=97 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁全体で千八百"
+2026-09-11 23:38:19.043 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=750 first_result_ms=6550
+2026-09-11 23:38:19.043 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:38:19.043 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=98 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百はい"
+2026-09-11 23:38:19.283 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.7991891 probability=0.99938715
+2026-09-11 23:38:20.481 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=15 pause_summary max_silence_ms=400 candidates_300=1 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:20.483 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=15 forced_endpoint_ms=8000
+2026-09-11 23:38:20.980 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1477 first_result_ms=8487
+2026-09-11 23:38:20.980 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:38:20.983 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=99 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめこの段階で千八百人の方が身を寄せたということです"
+2026-09-11 23:38:22.484 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3204881 probability=0.53960764
+2026-09-11 23:38:24.491 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=501 inference_ms=3507 first_result_ms=11998
+2026-09-11 23:38:24.491 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 hypothesis_changed=true display_chars=32 stable_chars=32
+2026-09-11 23:38:24.491 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=100 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:38:24.492 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=15 commit=endpoint chars=32 commit_latency_ms=11998
+2026-09-11 23:38:24.492 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=15 sequence=101 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:38:24.493 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:15:101 endpoint_reason=MAX_DURATION text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:38:24.940 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=609 inference_ms=448 first_result_ms=4455
+2026-09-11 23:38:24.941 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:38:24.941 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=102 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="五十"
+2026-09-11 23:38:25.686 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.7108109 probability=0.99921995
+2026-09-11 23:38:26.445 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=461 inference_ms=1504 first_result_ms=5960
+2026-09-11 23:38:26.446 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:38:26.446 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=103 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この店にあるロビーにも最大で五十人の方"
+2026-09-11 23:38:27.512 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=623 first_result_ms=7027
+2026-09-11 23:38:27.512 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:38:27.512 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=104 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この店にあるロビーにも最大で五十人の方"
+2026-09-11 23:38:28.494 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=16 pause_summary max_silence_ms=200 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:28.496 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=16 forced_endpoint_ms=8000
+2026-09-11 23:38:28.566 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=26 inference_ms=1053 first_result_ms=8081
+2026-09-11 23:38:28.566 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:38:28.567 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=105 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この店にあるロビーにもおよそ五十人の方が身を寄せました"
+2026-09-11 23:38:28.892 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2719125 probability=0.10704547
+2026-09-11 23:38:31.552 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=72 inference_ms=2985 first_result_ms=11067
+2026-09-11 23:38:31.552 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 hypothesis_changed=true display_chars=27 stable_chars=27
+2026-09-11 23:38:31.552 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=106 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この隣にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:38:31.553 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=16 commit=endpoint chars=27 commit_latency_ms=11067
+2026-09-11 23:38:31.553 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=16 sequence=107 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この隣にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:38:31.554 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:16:107 endpoint_reason=MAX_DURATION text="この隣にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:38:32.096 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3397218 probability=0.99959266
+2026-09-11 23:38:32.210 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=170 inference_ms=657 first_result_ms=3629
+2026-09-11 23:38:32.210 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:38:32.210 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=108 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られました"
+2026-09-11 23:38:33.636 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1034 first_result_ms=5055
+2026-09-11 23:38:33.636 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=12 stable_chars=0
+2026-09-11 23:38:33.636 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=109 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配られました"
+2026-09-11 23:38:34.958 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=1163 first_result_ms=6377
+2026-09-11 23:38:34.959 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:38:34.959 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=110 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られました体を冷や"
+2026-09-11 23:38:35.285 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.5892698 probability=0.99997425
+2026-09-11 23:38:35.394 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=11 inference_ms=394 first_result_ms=6813
+2026-09-11 23:38:35.395 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:38:35.395 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=111 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られました体を冷やはい"
+2026-09-11 23:38:36.181 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=594 first_result_ms=7600
+2026-09-11 23:38:36.181 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:38:36.181 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=112 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配希望者には体を冷やさないようにアルミ製"
+2026-09-11 23:38:36.584 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=17 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:36.585 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=17 forced_endpoint_ms=8000
+2026-09-11 23:38:38.482 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.077587 probability=0.09837997
+2026-09-11 23:38:38.707 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=0 inference_ms=2122 first_result_ms=10126
+2026-09-11 23:38:38.708 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 hypothesis_changed=true display_chars=29 stable_chars=29
+2026-09-11 23:38:38.708 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=113 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:38:38.708 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=17 commit=endpoint chars=29 commit_latency_ms=10126
+2026-09-11 23:38:38.708 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=17 sequence=114 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:38:38.709 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:17:114 endpoint_reason=MAX_DURATION text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:38:38.792 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=18 pause_candidate_ms=300 segment_audio_ms=2200
+2026-09-11 23:38:38.893 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=18 pause_candidate_ms=400 segment_audio_ms=2300
+2026-09-11 23:38:38.971 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=18 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=524 inference_ms=262 first_result_ms=2395
+2026-09-11 23:38:38.971 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=18 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:38:38.971 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=18 sequence=115 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られ"
+2026-09-11 23:38:39.007 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=18 pause_candidate_ms=500 segment_audio_ms=2400
+2026-09-11 23:38:39.007 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=18 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:38:39.854 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=18 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=2400 queue_ms=1 inference_ms=846 first_result_ms=3279
+2026-09-11 23:38:39.854 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=18 hypothesis_changed=true display_chars=13 stable_chars=13
+2026-09-11 23:38:39.854 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=18 sequence=116 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしても毛布も配られました"
+2026-09-11 23:38:39.855 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=18 commit=endpoint chars=13 commit_latency_ms=3279
+2026-09-11 23:38:39.855 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=18 sequence=117 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="そしても毛布も配られました"
+2026-09-11 23:38:39.857 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:18:117 endpoint_reason=SILENCE text="そしても毛布も配られました。"
+2026-09-11 23:38:41.323 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=1346 first_result_ms=2338
+2026-09-11 23:38:41.323 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:38:41.323 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=118 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一"
+2026-09-11 23:38:41.693 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.7856684 probability=0.9999895
+2026-09-11 23:38:42.041 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=235 first_result_ms=3056
+2026-09-11 23:38:42.041 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=5 stable_chars=0
+2026-09-11 23:38:42.041 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=119 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一お"
+2026-09-11 23:38:42.959 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=563 first_result_ms=3974
+2026-09-11 23:38:42.959 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=13 stable_chars=0
+2026-09-11 23:38:42.959 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=120 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一おお話を聞きました"
+2026-09-11 23:38:44.369 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1377 first_result_ms=5384
+2026-09-11 23:38:44.369 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:38:44.369 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=121 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:38:44.875 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9780514 probability=0.9999933
+2026-09-11 23:38:45.292 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=495 first_result_ms=6307
+2026-09-11 23:38:45.293 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=29 stable_chars=0
+2026-09-11 23:38:45.293 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=122 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きましたこの"
+2026-09-11 23:38:45.746 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=339 first_result_ms=6760
+2026-09-11 23:38:45.746 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=33 stable_chars=0
+2026-09-11 23:38:45.746 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=123 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きましたこの最寄りの"
+2026-09-11 23:38:46.805 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=796 first_result_ms=7819
+2026-09-11 23:38:46.805 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=51 stable_chars=0
+2026-09-11 23:38:46.806 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=124 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生にお話を聞きましたこの最寄りの富山から帰省する途中この最寄りの本地"
+2026-09-11 23:38:46.985 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=19 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:46.986 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=19 forced_endpoint_ms=8000
+2026-09-11 23:38:48.093 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.6580333 probability=0.99999833
+2026-09-11 23:38:48.775 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_candidate_ms=300 segment_audio_ms=1800
+2026-09-11 23:38:48.892 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_candidate_ms=400 segment_audio_ms=1900
+2026-09-11 23:38:48.988 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_recovered_ms=400 segment_audio_ms=2000
+2026-09-11 23:38:49.505 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=1 inference_ms=2518 first_result_ms=10520
+2026-09-11 23:38:49.505 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 hypothesis_changed=true display_chars=37 stable_chars=37
+2026-09-11 23:38:49.505 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=125 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:38:49.505 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=19 commit=endpoint chars=37 commit_latency_ms=10520
+2026-09-11 23:38:49.505 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=19 sequence=126 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:38:49.507 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:19:126 endpoint_reason=MAX_DURATION text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:38:49.728 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=325 inference_ms=222 first_result_ms=2752
+2026-09-11 23:38:49.729 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:38:49.729 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=127 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そして"
+2026-09-11 23:38:50.029 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=5 inference_ms=246 first_result_ms=3053
+2026-09-11 23:38:50.030 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:38:50.030 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=128 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで"
+2026-09-11 23:38:50.716 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=321 first_result_ms=3740
+2026-09-11 23:38:50.716 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=11 stable_chars=0
+2026-09-11 23:38:50.716 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=129 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一を明かす"
+2026-09-11 23:38:51.291 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9561359 probability=0.9998727
+2026-09-11 23:38:52.604 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=4 inference_ms=1598 first_result_ms=5628
+2026-09-11 23:38:52.604 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:38:52.605 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=130 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めた"
+2026-09-11 23:38:52.781 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_candidate_ms=300 segment_audio_ms=5800
+2026-09-11 23:38:52.889 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_recovered_ms=300 segment_audio_ms=5900
+2026-09-11 23:38:53.635 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=853 first_result_ms=6659
+2026-09-11 23:38:53.635 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:38:53.635 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=131 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたへえ"
+2026-09-11 23:38:54.487 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.95538706 probability=0.9999599
+2026-09-11 23:38:54.986 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 pause_summary max_silence_ms=400 candidates_300=2 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:38:54.987 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=20 forced_endpoint_ms=8000
+2026-09-11 23:38:55.374 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1398 first_result_ms=8398
+2026-09-11 23:38:55.374 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=25 stable_chars=0
+2026-09-11 23:38:55.374 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=132 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたへえ彼はですね"
+2026-09-11 23:38:57.517 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=387 inference_ms=2143 first_result_ms=10541
+2026-09-11 23:38:57.517 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:38:57.518 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=133 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:38:57.518 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=20 commit=endpoint chars=26 commit_latency_ms=10541
+2026-09-11 23:38:57.518 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=20 sequence=134 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:38:57.519 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:20:134 endpoint_reason=MAX_DURATION text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:38:57.683 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.5561703 probability=0.9999914
+2026-09-11 23:38:58.046 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=346 inference_ms=528 first_result_ms=3054
+2026-09-11 23:38:58.047 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=11 stable_chars=0
+2026-09-11 23:38:58.075 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=135 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="五kmほどいったところ"
+2026-09-11 23:38:58.744 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=351 first_result_ms=3752
+2026-09-11 23:38:58.744 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:38:58.745 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=136 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="五kmほどいったところ帰るんです"
+2026-09-11 23:38:59.708 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=703 first_result_ms=4715
+2026-09-11 23:38:59.708 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:38:59.708 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=137 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="南に三十五kmほど行ったところにある木更津まで帰るんですけれども"
+2026-09-11 23:39:00.693 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=513 first_result_ms=5701
+2026-09-11 23:39:00.694 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=36 stable_chars=0
+2026-09-11 23:39:00.694 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=138 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="南に三十五kmほど行ったところにある木更津まで帰るんですけれども親御さん"
+2026-09-11 23:39:00.882 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.159571 probability=0.999815
+2026-09-11 23:39:01.114 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=10 inference_ms=310 first_result_ms=6122
+2026-09-11 23:39:01.115 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=40 stable_chars=0
+2026-09-11 23:39:01.115 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=139 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="南に三十五kmほど行ったところにある木更津まで帰るんですけれども親御さん来ている"
+2026-09-11 23:39:01.784 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=378 first_result_ms=6792
+2026-09-11 23:39:01.784 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=42 stable_chars=0
+2026-09-11 23:39:01.784 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=140 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="南に三十五kmほど行ったところにある木更津まで帰るんですけれども親御さん来ているはい"
+2026-09-11 23:39:02.287 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_candidate_ms=300 segment_audio_ms=7300
+2026-09-11 23:39:02.371 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_candidate_ms=400 segment_audio_ms=7400
+2026-09-11 23:39:02.480 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_recovered_ms=400 segment_audio_ms=7500
+2026-09-11 23:39:02.780 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_candidate_ms=300 segment_audio_ms=7800
+2026-09-11 23:39:02.897 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_candidate_ms=400 segment_audio_ms=7900
+2026-09-11 23:39:02.993 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_recovered_ms=400 segment_audio_ms=8000
+2026-09-11 23:39:02.993 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 pause_summary max_silence_ms=400 candidates_300=2 candidates_400=2 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:02.994 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=21 forced_endpoint_ms=8000
+2026-09-11 23:39:03.381 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1381 first_result_ms=8389
+2026-09-11 23:39:03.382 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=51 stable_chars=0
+2026-09-11 23:39:03.382 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=141 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="南に三十五kmほど行ったところにある木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:39:03.778 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=22 pause_candidate_ms=300 segment_audio_ms=800
+2026-09-11 23:39:03.885 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=22 pause_candidate_ms=400 segment_audio_ms=900
+2026-09-11 23:39:03.992 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=22 pause_candidate_ms=500 segment_audio_ms=1000
+2026-09-11 23:39:03.992 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=22 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:39:04.079 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4882718 probability=0.012288362
+2026-09-11 23:39:06.908 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=388 inference_ms=3526 first_result_ms=11916
+2026-09-11 23:39:06.909 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 hypothesis_changed=true display_chars=55 stable_chars=55
+2026-09-11 23:39:06.909 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=142 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここから南に三十五キロほど行ったところにある木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:39:06.909 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=21 commit=endpoint chars=55 commit_latency_ms=11916
+2026-09-11 23:39:06.909 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=21 sequence=143 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここから南に三十五キロほど行ったところにある木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:39:06.912 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:21:143 endpoint_reason=MAX_DURATION text="ここから南に三十五キロほど行ったところにある木更津まで帰るんですけれど今親御さんが迎えに来ているということです"
+2026-09-11 23:39:07.274 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.142849 probability=0.11046347
+2026-09-11 23:39:07.806 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=22 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1000 queue_ms=2917 inference_ms=897 first_result_ms=4824
+2026-09-11 23:39:07.806 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=22 hypothesis_changed=true display_chars=1 stable_chars=1
+2026-09-11 23:39:07.806 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=22 sequence=144 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一"
+2026-09-11 23:39:07.806 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=22 commit=endpoint chars=1 commit_latency_ms=4824
+2026-09-11 23:39:07.806 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=22 sequence=145 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="一"
+2026-09-11 23:39:07.807 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:22:145 endpoint_reason=SILENCE text="一。"
+2026-09-11 23:39:08.068 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=532 inference_ms=261 first_result_ms=3594
+2026-09-11 23:39:08.068 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:39:08.069 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=146 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="町です"
+2026-09-11 23:39:09.956 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1463 first_result_ms=5482
+2026-09-11 23:39:09.956 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:39:09.956 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=147 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:39:10.492 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3482802 probability=0.99900573
+2026-09-11 23:39:11.393 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=1109 first_result_ms=6919
+2026-09-11 23:39:11.394 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:39:11.394 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=148 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です車のための"
+2026-09-11 23:39:12.476 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=23 pause_summary max_silence_ms=200 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:12.477 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=23 forced_endpoint_ms=8000
+2026-09-11 23:39:12.635 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1142 first_result_ms=8161
+2026-09-11 23:39:12.635 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 hypothesis_changed=true display_chars=46 stable_chars=0
+2026-09-11 23:39:12.635 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=149 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です車のための東京都は昨日の夜七時に帰宅困難者のための一時滞在施設"
+2026-09-11 23:39:13.475 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=24 pause_candidate_ms=300 segment_audio_ms=1000
+2026-09-11 23:39:13.583 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=24 pause_recovered_ms=300 segment_audio_ms=1100
+2026-09-11 23:39:13.689 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.1944786 probability=0.9999507
+2026-09-11 23:39:15.509 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=159 inference_ms=2873 first_result_ms=11035
+2026-09-11 23:39:15.509 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 hypothesis_changed=true display_chars=15 stable_chars=15
+2026-09-11 23:39:15.509 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=150 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:39:15.510 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=23 commit=endpoint chars=15 commit_latency_ms=11035
+2026-09-11 23:39:15.510 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=23 sequence=151 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:39:15.512 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:23:151 endpoint_reason=MAX_DURATION text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:39:15.996 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=221 inference_ms=485 first_result_ms=3502
+2026-09-11 23:39:15.996 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:39:15.996 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=152 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="県庁"
+2026-09-11 23:39:16.886 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.5945005 probability=0.99988294
+2026-09-11 23:39:17.872 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1375 first_result_ms=5379
+2026-09-11 23:39:17.873 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:39:17.873 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=153 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁全体で千八百"
+2026-09-11 23:39:18.878 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=583 first_result_ms=6384
+2026-09-11 23:39:18.878 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=18 stable_chars=0
+2026-09-11 23:39:18.878 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=154 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百はい"
+2026-09-11 23:39:19.369 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=18 inference_ms=462 first_result_ms=6876
+2026-09-11 23:39:19.370 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:39:19.370 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=155 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百はいです"
+2026-09-11 23:39:20.083 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4540944 probability=0.9997741
+2026-09-11 23:39:20.489 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=24 pause_summary max_silence_ms=300 candidates_300=1 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:20.490 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=24 forced_endpoint_ms=8000
+2026-09-11 23:39:21.390 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1889 first_result_ms=8897
+2026-09-11 23:39:21.390 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:39:21.390 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=156 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめこの段階で千八百人の方が身を寄せたということです"
+2026-09-11 23:39:23.292 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.2196162 probability=0.9996177
+2026-09-11 23:39:23.822 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=902 inference_ms=2431 first_result_ms=11329
+2026-09-11 23:39:23.822 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 hypothesis_changed=true display_chars=32 stable_chars=32
+2026-09-11 23:39:23.822 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=157 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:39:23.823 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=24 commit=endpoint chars=32 commit_latency_ms=11329
+2026-09-11 23:39:23.823 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=24 sequence=158 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:39:23.826 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:24:158 endpoint_reason=MAX_DURATION text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:39:24.094 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=531 inference_ms=270 first_result_ms=3612
+2026-09-11 23:39:24.094 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:39:24.094 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=159 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="最大で"
+2026-09-11 23:39:25.144 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=646 first_result_ms=4662
+2026-09-11 23:39:25.145 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=1 stable_chars=0
+2026-09-11 23:39:25.145 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=160 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="こ"
+2026-09-11 23:39:26.485 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.3631463 probability=0.9998692
+2026-09-11 23:39:26.782 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=1088 first_result_ms=6300
+2026-09-11 23:39:26.782 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:39:26.782 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=161 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="こ身を寄せました"
+2026-09-11 23:39:27.750 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=865 first_result_ms=7268
+2026-09-11 23:39:27.750 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=10 stable_chars=0
+2026-09-11 23:39:27.750 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=162 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="こ身を寄せましたこの"
+2026-09-11 23:39:28.492 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=25 pause_summary max_silence_ms=200 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:28.494 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=25 forced_endpoint_ms=8000
+2026-09-11 23:39:29.303 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=272 inference_ms=1553 first_result_ms=8821
+2026-09-11 23:39:29.303 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:39:29.304 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=163 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="こ身を寄せましたこのおよそ五十人の方が身を寄せました"
+2026-09-11 23:39:29.675 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.0613985 probability=0.9726269
+2026-09-11 23:39:31.368 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=810 inference_ms=2064 first_result_ms=10886
+2026-09-11 23:39:31.369 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 hypothesis_changed=true display_chars=2 stable_chars=2
+2026-09-11 23:39:31.369 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=164 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="これ"
+2026-09-11 23:39:31.369 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=25 commit=endpoint chars=2 commit_latency_ms=10886
+2026-09-11 23:39:31.370 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=25 sequence=165 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="これ"
+2026-09-11 23:39:31.372 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:25:165 endpoint_reason=MAX_DURATION text="これ"
+2026-09-11 23:39:31.830 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=481 inference_ms=459 first_result_ms=3135
+2026-09-11 23:39:31.830 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=3 stable_chars=0
+2026-09-11 23:39:31.830 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=166 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られ"
+2026-09-11 23:39:32.392 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=287 first_result_ms=3698
+2026-09-11 23:39:32.392 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=5 stable_chars=0
+2026-09-11 23:39:32.393 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=167 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られ更に"
+2026-09-11 23:39:32.892 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.8012146 probability=0.99998355
+2026-09-11 23:39:33.642 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=939 first_result_ms=4948
+2026-09-11 23:39:33.642 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=12 stable_chars=0
+2026-09-11 23:39:33.642 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=168 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配られました"
+2026-09-11 23:39:34.342 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=464 first_result_ms=5648
+2026-09-11 23:39:34.343 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=14 stable_chars=0
+2026-09-11 23:39:34.343 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=169 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られましたはい"
+2026-09-11 23:39:34.955 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=463 first_result_ms=6261
+2026-09-11 23:39:34.955 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:39:34.955 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=170 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られましたはいないように"
+2026-09-11 23:39:35.418 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=320 first_result_ms=6724
+2026-09-11 23:39:35.419 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:39:35.419 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=171 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られましたはいないように"
+2026-09-11 23:39:36.099 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9791076 probability=0.9999912
+2026-09-11 23:39:36.665 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=960 first_result_ms=7971
+2026-09-11 23:39:36.666 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=38 stable_chars=0
+2026-09-11 23:39:36.666 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=172 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配られましたはいないように希望者には体を冷やさないようにアルミ製"
+2026-09-11 23:39:36.686 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=26 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:36.687 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=26 forced_endpoint_ms=8000
+2026-09-11 23:39:38.773 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=27 pause_candidate_ms=300 segment_audio_ms=2100
+2026-09-11 23:39:38.882 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=27 pause_candidate_ms=400 segment_audio_ms=2200
+2026-09-11 23:39:38.989 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=27 pause_candidate_ms=500 segment_audio_ms=2300
+2026-09-11 23:39:38.990 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=27 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:39:39.286 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.171063 probability=0.052720666
+2026-09-11 23:39:39.721 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=1 inference_ms=3034 first_result_ms=11027
+2026-09-11 23:39:39.721 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:39:39.721 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=173 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:39:39.721 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=26 commit=endpoint chars=26 commit_latency_ms=11027
+2026-09-11 23:39:39.722 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=26 sequence=174 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:39:39.724 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:26:174 endpoint_reason=MAX_DURATION text="希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:39:40.778 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=27 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=2300 queue_ms=732 inference_ms=1056 first_result_ms=4101
+2026-09-11 23:39:40.778 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=27 hypothesis_changed=true display_chars=9 stable_chars=9
+2026-09-11 23:39:40.778 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=27 sequence=175 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="毛布も配られました"
+2026-09-11 23:39:40.779 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=27 commit=endpoint chars=9 commit_latency_ms=4101
+2026-09-11 23:39:40.779 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=27 sequence=176 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="毛布も配られました"
+2026-09-11 23:39:40.781 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:27:176 endpoint_reason=SILENCE text="毛布も配られました。"
+2026-09-11 23:39:41.832 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=71 inference_ms=1052 first_result_ms=2730
+2026-09-11 23:39:41.833 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=7 stable_chars=0
+2026-09-11 23:39:41.833 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=177 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一夜を明かした"
+2026-09-11 23:39:42.390 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=3 inference_ms=500 first_result_ms=3288
+2026-09-11 23:39:42.390 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=9 stable_chars=0
+2026-09-11 23:39:42.391 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=178 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一夜を明かしたお話"
+2026-09-11 23:39:42.498 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.9269445 probability=0.7329763
+2026-09-11 23:39:42.909 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=410 first_result_ms=3807
+2026-09-11 23:39:42.909 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:39:42.909 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=179 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一夜を明かしたお話話を聞きました"
+2026-09-11 23:39:43.959 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=865 first_result_ms=4857
+2026-09-11 23:39:43.960 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:39:43.960 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=180 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:39:44.958 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=682 first_result_ms=5856
+2026-09-11 23:39:44.959 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=29 stable_chars=0
+2026-09-11 23:39:44.959 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=181 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中"
+2026-09-11 23:39:45.689 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.8187907 probability=0.99971926
+2026-09-11 23:39:45.761 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=256 first_result_ms=6659
+2026-09-11 23:39:45.761 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=35 stable_chars=0
+2026-09-11 23:39:45.761 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=182 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中この最寄りの"
+2026-09-11 23:39:47.086 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=28 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:47.087 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=28 forced_endpoint_ms=8000
+2026-09-11 23:39:48.038 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1949 first_result_ms=8936
+2026-09-11 23:39:48.038 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=38 stable_chars=0
+2026-09-11 23:39:48.038 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=183 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生に富山から帰省する途中この最寄りの本地場"
+2026-09-11 23:39:48.793 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=29 pause_candidate_ms=300 segment_audio_ms=1700
+2026-09-11 23:39:48.876 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.0852265 probability=0.061199218
+2026-09-11 23:39:48.877 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=29 pause_candidate_ms=400 segment_audio_ms=1800
+2026-09-11 23:39:48.983 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=29 pause_candidate_ms=500 segment_audio_ms=1900
+2026-09-11 23:39:48.983 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=29 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:39:50.404 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=952 inference_ms=2365 first_result_ms=11302
+2026-09-11 23:39:50.404 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 hypothesis_changed=true display_chars=37 stable_chars=37
+2026-09-11 23:39:50.404 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=184 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:39:50.405 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=28 commit=endpoint chars=37 commit_latency_ms=11302
+2026-09-11 23:39:50.405 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=28 sequence=185 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:39:50.406 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:28:185 endpoint_reason=MAX_DURATION text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:39:51.079 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=29 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1900 queue_ms=1422 inference_ms=673 first_result_ms=3994
+2026-09-11 23:39:51.079 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=29 hypothesis_changed=true display_chars=11 stable_chars=11
+2026-09-11 23:39:51.079 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=29 sequence=186 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="動かなくなってしまった"
+2026-09-11 23:39:51.080 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=29 commit=endpoint chars=11 commit_latency_ms=3994
+2026-09-11 23:39:51.080 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=29 sequence=187 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="動かなくなってしまった"
+2026-09-11 23:39:51.083 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:29:187 endpoint_reason=SILENCE text="動かなくなってしまった。"
+2026-09-11 23:39:51.965 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=499 inference_ms=885 first_result_ms=2991
+2026-09-11 23:39:51.965 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:39:51.965 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=188 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一夜を明かす"
+2026-09-11 23:39:52.075 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4871374 probability=0.84132963
+2026-09-11 23:39:52.776 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=30 pause_candidate_ms=300 segment_audio_ms=3800
+2026-09-11 23:39:52.883 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=30 pause_candidate_ms=400 segment_audio_ms=3900
+2026-09-11 23:39:52.991 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=30 pause_recovered_ms=400 segment_audio_ms=4000
+2026-09-11 23:39:53.246 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=849 first_result_ms=4272
+2026-09-11 23:39:53.246 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:39:53.247 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=189 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一夜を明かすそういうことでした"
+2026-09-11 23:39:55.109 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=255 inference_ms=1862 first_result_ms=6135
+2026-09-11 23:39:55.110 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:39:55.110 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=190 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:39:55.297 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.6409395 probability=0.99999523
+2026-09-11 23:39:56.208 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=827 first_result_ms=7234
+2026-09-11 23:39:56.208 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=31 stable_chars=0
+2026-09-11 23:39:56.209 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=191 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでしたここから南"
+2026-09-11 23:39:56.976 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=30 pause_summary max_silence_ms=400 candidates_300=1 candidates_400=1 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:39:56.977 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=30 forced_endpoint_ms=8000
+2026-09-11 23:39:57.330 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=235 inference_ms=1121 first_result_ms=8356
+2026-09-11 23:39:57.331 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:39:57.331 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=192 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたとい彼はこのあとここから南に"
+2026-09-11 23:39:58.488 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.9289494 probability=0.9997682
+2026-09-11 23:39:59.948 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=356 inference_ms=2616 first_result_ms=10974
+2026-09-11 23:39:59.949 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:39:59.949 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=193 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:39:59.949 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=30 commit=endpoint chars=26 commit_latency_ms=10974
+2026-09-11 23:39:59.950 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=30 sequence=194 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:39:59.953 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:30:194 endpoint_reason=MAX_DURATION text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:40:00.502 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=161 inference_ms=552 first_result_ms=3513
+2026-09-11 23:40:00.502 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:40:00.503 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=31 sequence=195 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="親御さん"
+2026-09-11 23:40:01.686 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.3293006 probability=0.99933684
+2026-09-11 23:40:02.281 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_candidate_ms=300 segment_audio_ms=5300
+2026-09-11 23:40:02.388 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_candidate_ms=400 segment_audio_ms=5400
+2026-09-11 23:40:02.475 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_recovered_ms=400 segment_audio_ms=5500
+2026-09-11 23:40:02.604 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=1589 first_result_ms=5615
+2026-09-11 23:40:02.604 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:40:02.604 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=31 sequence=196 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:40:02.774 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_candidate_ms=300 segment_audio_ms=5800
+2026-09-11 23:40:02.879 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_candidate_ms=400 segment_audio_ms=5900
+2026-09-11 23:40:02.988 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_candidate_ms=500 segment_audio_ms=6000
+2026-09-11 23:40:02.988 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=31 pause_summary max_silence_ms=500 candidates_300=2 candidates_400=2 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:40:03.623 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=848 first_result_ms=6634
+2026-09-11 23:40:03.624 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 hypothesis_changed=true display_chars=29 stable_chars=0
+2026-09-11 23:40:03.624 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=31 sequence=197 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけども今親御さんが迎えに来ているとうん"
+2026-09-11 23:40:03.774 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=32 pause_candidate_ms=300 segment_audio_ms=800
+2026-09-11 23:40:03.880 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=32 pause_candidate_ms=400 segment_audio_ms=900
+2026-09-11 23:40:03.986 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=32 pause_candidate_ms=500 segment_audio_ms=1000
+2026-09-11 23:40:03.987 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=32 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:40:04.896 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.3890511 probability=0.8242118
+2026-09-11 23:40:05.320 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=6000 queue_ms=635 inference_ms=1696 first_result_ms=8331
+2026-09-11 23:40:05.321 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 hypothesis_changed=true display_chars=34 stable_chars=34
+2026-09-11 23:40:05.321 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=31 sequence=198 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけれども今親御さんが迎えに来ているということです"
+2026-09-11 23:40:05.321 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=31 commit=endpoint chars=34 commit_latency_ms=8331
+2026-09-11 23:40:05.322 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=31 sequence=199 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="木更津まで帰るんですけれども今親御さんが迎えに来ているということです"
+2026-09-11 23:40:05.323 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:31:199 endpoint_reason=SILENCE text="木更津まで帰るんですけれども今親御さんが迎えに来ているということです。"
+2026-09-11 23:40:05.682 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=32 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1000 queue_ms=1335 inference_ms=360 first_result_ms=2705
+2026-09-11 23:40:05.682 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=32 hypothesis_changed=true display_chars=1 stable_chars=1
+2026-09-11 23:40:05.683 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=32 sequence=200 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="一"
+2026-09-11 23:40:05.683 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=32 commit=endpoint chars=1 commit_latency_ms=2705
+2026-09-11 23:40:05.683 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=32 sequence=201 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="一"
+2026-09-11 23:40:05.684 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:32:201 endpoint_reason=SILENCE text="一。"
+2026-09-11 23:40:06.819 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=205 inference_ms=1135 first_result_ms=2317
+2026-09-11 23:40:06.819 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=5 stable_chars=0
+2026-09-11 23:40:06.819 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=202 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央"
+2026-09-11 23:40:07.759 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=441 first_result_ms=3258
+2026-09-11 23:40:07.760 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=11 stable_chars=0
+2026-09-11 23:40:07.760 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=203 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央三十圏庁です"
+2026-09-11 23:40:08.082 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.28155 probability=0.9999924
+2026-09-11 23:40:08.145 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=239 first_result_ms=3644
+2026-09-11 23:40:08.146 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=14 stable_chars=0
+2026-09-11 23:40:08.146 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=204 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央三十圏庁ですここは"
+2026-09-11 23:40:09.375 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=866 first_result_ms=4874
+2026-09-11 23:40:09.376 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=15 stable_chars=0
+2026-09-11 23:40:09.376 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=205 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:40:10.243 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=561 first_result_ms=5742
+2026-09-11 23:40:10.243 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=17 stable_chars=0
+2026-09-11 23:40:10.244 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=206 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅"
+2026-09-11 23:40:10.701 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=410 first_result_ms=6200
+2026-09-11 23:40:10.702 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=21 stable_chars=0
+2026-09-11 23:40:10.702 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=207 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅社のため"
+2026-09-11 23:40:11.250 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=2 inference_ms=332 first_result_ms=6749
+2026-09-11 23:40:11.251 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=23 stable_chars=0
+2026-09-11 23:40:11.251 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=208 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です帰宅社のため一時"
+2026-09-11 23:40:11.278 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=3.0520563 probability=0.99999636
+2026-09-11 23:40:12.494 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=33 pause_summary max_silence_ms=200 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:12.495 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=33 forced_endpoint_ms=8000
+2026-09-11 23:40:13.493 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=34 pause_candidate_ms=300 segment_audio_ms=1000
+2026-09-11 23:40:13.578 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=34 pause_recovered_ms=300 segment_audio_ms=1100
+2026-09-11 23:40:13.634 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=2120 first_result_ms=9133
+2026-09-11 23:40:13.634 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=48 stable_chars=0
+2026-09-11 23:40:13.635 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=209 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="千葉市中央区にある千葉県庁です帰宅社のため一時事故は昨日の夜七時に帰宅困難者のための一時滞在施設"
+2026-09-11 23:40:14.476 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4159234 probability=0.9999969
+2026-09-11 23:40:15.324 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=1140 inference_ms=1689 first_result_ms=10823
+2026-09-11 23:40:15.324 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 hypothesis_changed=true display_chars=15 stable_chars=15
+2026-09-11 23:40:15.324 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=210 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:40:15.324 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=33 commit=endpoint chars=15 commit_latency_ms=10823
+2026-09-11 23:40:15.324 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=33 sequence=211 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:40:15.326 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:33:211 endpoint_reason=MAX_DURATION text="千葉市中央区にある千葉県庁です"
+2026-09-11 23:40:15.824 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=41 inference_ms=499 first_result_ms=3339
+2026-09-11 23:40:15.824 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:40:15.824 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=212 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="県庁"
+2026-09-11 23:40:16.141 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=238 first_result_ms=3656
+2026-09-11 23:40:16.141 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=5 stable_chars=0
+2026-09-11 23:40:16.142 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=213 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="県庁全体で"
+2026-09-11 23:40:17.471 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=975 first_result_ms=4986
+2026-09-11 23:40:17.472 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=16 stable_chars=0
+2026-09-11 23:40:17.472 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=214 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁全体で千八百"
+2026-09-11 23:40:17.692 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9125291 probability=0.99999774
+2026-09-11 23:40:18.193 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=500 first_result_ms=5708
+2026-09-11 23:40:18.193 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=20 stable_chars=0
+2026-09-11 23:40:18.194 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=215 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百三浦先生"
+2026-09-11 23:40:19.125 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=837 first_result_ms=6640
+2026-09-11 23:40:19.125 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=21 stable_chars=0
+2026-09-11 23:40:19.125 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=216 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百三浦先生と"
+2026-09-11 23:40:20.490 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=34 pause_summary max_silence_ms=300 candidates_300=1 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:20.492 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=34 forced_endpoint_ms=8000
+2026-09-11 23:40:20.897 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.9980474 probability=0.9999219
+2026-09-11 23:40:21.108 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=4 inference_ms=1621 first_result_ms=8623
+2026-09-11 23:40:21.108 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:40:21.109 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=217 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この建物をはじめ県庁これで千八百人の方が身を寄せたということです"
+2026-09-11 23:40:24.085 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.6056098 probability=0.99996907
+2026-09-11 23:40:24.869 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=617 inference_ms=3760 first_result_ms=12384
+2026-09-11 23:40:24.870 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 hypothesis_changed=true display_chars=32 stable_chars=32
+2026-09-11 23:40:24.870 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=218 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:40:24.870 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=34 commit=endpoint chars=32 commit_latency_ms=12384
+2026-09-11 23:40:24.870 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=34 sequence=219 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:40:24.872 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:34:219 endpoint_reason=MAX_DURATION text="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:40:25.334 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=977 inference_ms=463 first_result_ms=4853
+2026-09-11 23:40:25.334 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:40:25.334 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=220 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="五十"
+2026-09-11 23:40:26.570 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=845 inference_ms=1235 first_result_ms=6089
+2026-09-11 23:40:26.571 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:40:26.571 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=221 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この上にあるロビーにも最大で五十人の方"
+2026-09-11 23:40:27.282 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.8334912 probability=0.99975836
+2026-09-11 23:40:27.408 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=526 first_result_ms=6927
+2026-09-11 23:40:27.408 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 hypothesis_changed=true display_chars=19 stable_chars=0
+2026-09-11 23:40:27.408 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=222 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この上にあるロビーにも最大で五十人の方"
+2026-09-11 23:40:28.476 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=35 pause_summary max_silence_ms=200 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:28.476 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=35 forced_endpoint_ms=8000
+2026-09-11 23:40:29.222 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1746 first_result_ms=8741
+2026-09-11 23:40:29.223 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:40:29.223 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=223 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="この上にあるロビーにもおよそ五十人の方が身を寄せました"
+2026-09-11 23:40:30.489 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2242151 probability=0.99994135
+2026-09-11 23:40:30.926 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=748 inference_ms=1702 first_result_ms=10445
+2026-09-11 23:40:30.927 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 hypothesis_changed=true display_chars=27 stable_chars=27
+2026-09-11 23:40:30.927 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=224 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この上にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:40:30.928 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=35 commit=endpoint chars=27 commit_latency_ms=10445
+2026-09-11 23:40:30.928 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=35 sequence=225 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="この上にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:40:30.929 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:35:225 endpoint_reason=MAX_DURATION text="この上にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:40:31.375 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=37 inference_ms=447 first_result_ms=2694
+2026-09-11 23:40:31.375 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=1 stable_chars=0
+2026-09-11 23:40:31.376 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=226 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配"
+2026-09-11 23:40:31.932 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=442 first_result_ms=3251
+2026-09-11 23:40:31.932 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=6 stable_chars=0
+2026-09-11 23:40:31.932 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=227 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られました"
+2026-09-11 23:40:32.307 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=0 inference_ms=228 first_result_ms=3626
+2026-09-11 23:40:32.307 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=8 stable_chars=0
+2026-09-11 23:40:32.307 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=228 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="配られました更に"
+2026-09-11 23:40:33.623 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=935 first_result_ms=4942
+2026-09-11 23:40:33.623 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=12 stable_chars=0
+2026-09-11 23:40:33.623 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=229 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配られました"
+2026-09-11 23:40:33.675 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.0688746 probability=0.999991
+2026-09-11 23:40:35.242 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=1352 first_result_ms=6561
+2026-09-11 23:40:35.242 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=17 stable_chars=0
+2026-09-11 23:40:35.242 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=230 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="水とタオルが配られました体を冷やす"
+2026-09-11 23:40:36.681 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=36 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:36.682 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=36 forced_endpoint_ms=8000
+2026-09-11 23:40:36.873 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.4159855 probability=0.99980354
+2026-09-11 23:40:37.599 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1916 first_result_ms=8918
+2026-09-11 23:40:37.599 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:40:37.599 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=231 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="水とタオルが配希望者には体を冷やさないようにアルミ製"
+2026-09-11 23:40:38.789 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=37 pause_candidate_ms=300 segment_audio_ms=2100
+2026-09-11 23:40:38.875 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=37 pause_candidate_ms=400 segment_audio_ms=2200
+2026-09-11 23:40:38.986 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=37 pause_candidate_ms=500 segment_audio_ms=2300
+2026-09-11 23:40:38.986 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=37 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:40:40.091 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.6965375 probability=0.99999774
+2026-09-11 23:40:40.432 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=918 inference_ms=2832 first_result_ms=11751
+2026-09-11 23:40:40.433 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 hypothesis_changed=true display_chars=29 stable_chars=29
+2026-09-11 23:40:40.433 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=232 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:40:40.433 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=36 commit=endpoint chars=29 commit_latency_ms=11751
+2026-09-11 23:40:40.433 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=36 sequence=233 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:40:40.435 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:36:233 endpoint_reason=MAX_DURATION text="さらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:40:41.498 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=37 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=2300 queue_ms=1447 inference_ms=1064 first_result_ms=4825
+2026-09-11 23:40:41.498 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=37 hypothesis_changed=true display_chars=12 stable_chars=12
+2026-09-11 23:40:41.499 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=37 sequence=234 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そして毛布も配られました"
+2026-09-11 23:40:41.499 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=37 commit=endpoint chars=12 commit_latency_ms=4825
+2026-09-11 23:40:41.499 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=37 sequence=235 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="そして毛布も配られました"
+2026-09-11 23:40:41.500 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:37:235 endpoint_reason=SILENCE text="そして毛布も配られました。"
+2026-09-11 23:40:42.895 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=215 inference_ms=1395 first_result_ms=3803
+2026-09-11 23:40:42.895 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:40:42.895 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=236 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="男子大学"
+2026-09-11 23:40:43.288 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.1226157 probability=0.99999356
+2026-09-11 23:40:44.247 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=2 inference_ms=1171 first_result_ms=5155
+2026-09-11 23:40:44.255 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:40:44.256 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=237 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:40:44.880 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=582 first_result_ms=5788
+2026-09-11 23:40:44.880 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=29 stable_chars=0
+2026-09-11 23:40:44.881 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=238 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中"
+2026-09-11 23:40:45.757 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=868 first_result_ms=6665
+2026-09-11 23:40:45.758 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=32 stable_chars=0
+2026-09-11 23:40:45.758 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=239 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました途中この元"
+2026-09-11 23:40:46.487 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.0244546 probability=0.9999966
+2026-09-11 23:40:46.948 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=1 inference_ms=849 first_result_ms=7856
+2026-09-11 23:40:46.949 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=38 stable_chars=0
+2026-09-11 23:40:46.949 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=240 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="ここで一夜を明かしたという男子大学生に富山から帰省する途中この最寄りの本地場"
+2026-09-11 23:40:47.084 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=38 pause_summary max_silence_ms=100 candidates_300=0 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:47.086 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=38 forced_endpoint_ms=8000
+2026-09-11 23:40:48.785 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=39 pause_candidate_ms=300 segment_audio_ms=1700
+2026-09-11 23:40:48.893 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=39 pause_candidate_ms=400 segment_audio_ms=1800
+2026-09-11 23:40:48.979 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=39 pause_candidate_ms=500 segment_audio_ms=1900
+2026-09-11 23:40:48.979 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=39 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:40:49.682 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.1231104 probability=0.999937
+2026-09-11 23:40:50.526 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=1 inference_ms=3439 first_result_ms=11434
+2026-09-11 23:40:50.527 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 hypothesis_changed=true display_chars=37 stable_chars=37
+2026-09-11 23:40:50.527 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=241 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:40:50.527 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=38 commit=endpoint chars=37 commit_latency_ms=11434
+2026-09-11 23:40:50.527 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=38 sequence=242 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:40:50.529 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:38:242 endpoint_reason=MAX_DURATION text="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中"
+2026-09-11 23:40:51.634 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=39 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1900 queue_ms=1549 inference_ms=1105 first_result_ms=4560
+2026-09-11 23:40:51.634 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=39 hypothesis_changed=true display_chars=11 stable_chars=11
+2026-09-11 23:40:51.634 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=39 sequence=243 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="動かなくなってしまった"
+2026-09-11 23:40:51.634 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=39 commit=endpoint chars=11 commit_latency_ms=4560
+2026-09-11 23:40:51.634 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=39 sequence=244 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="動かなくなってしまった"
+2026-09-11 23:40:51.636 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:39:244 endpoint_reason=SILENCE text="動かなくなってしまった。"
+2026-09-11 23:40:52.508 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=454 inference_ms=873 first_result_ms=3517
+2026-09-11 23:40:52.509 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:40:52.509 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=245 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="決めたと"
+2026-09-11 23:40:52.880 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.2249062 probability=0.16290724
+2026-09-11 23:40:52.880 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=40 pause_candidate_ms=300 segment_audio_ms=3900
+2026-09-11 23:40:52.984 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=40 pause_recovered_ms=300 segment_audio_ms=4000
+2026-09-11 23:40:54.738 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1753 first_result_ms=5747
+2026-09-11 23:40:54.739 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=26 stable_chars=0
+2026-09-11 23:40:54.739 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=246 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:40:55.220 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=444 first_result_ms=6229
+2026-09-11 23:40:55.220 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=30 stable_chars=0
+2026-09-11 23:40:55.220 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=247 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでしたこのあと"
+2026-09-11 23:40:56.083 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.97155625 probability=0.99992883
+2026-09-11 23:40:56.243 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=850 first_result_ms=7252
+2026-09-11 23:40:56.243 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=35 stable_chars=0
+2026-09-11 23:40:56.243 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=248 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでしたこのあとここから南"
+2026-09-11 23:40:56.991 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=40 pause_summary max_silence_ms=300 candidates_300=1 candidates_400=0 candidates_500=0 candidates_600=0 endpoint_reason=MAX_DURATION
+2026-09-11 23:40:56.992 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=40 forced_endpoint_ms=8000
+2026-09-11 23:40:57.115 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=254 inference_ms=871 first_result_ms=8124
+2026-09-11 23:40:57.115 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=36 stable_chars=0
+2026-09-11 23:40:57.116 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=249 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="そしてここで一夜を明かすことを決めたということで彼はこのあとここから南に"
+2026-09-11 23:40:59.295 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=1.8707094 probability=0.99966323
+2026-09-11 23:40:59.638 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 kind=final endpoint=true endpoint_reason=MAX_DURATION audio_ms=8000 queue_ms=124 inference_ms=2522 first_result_ms=10647
+2026-09-11 23:40:59.638 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 hypothesis_changed=true display_chars=26 stable_chars=26
+2026-09-11 23:40:59.638 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=250 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:40:59.639 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=40 commit=endpoint chars=26 commit_latency_ms=10647
+2026-09-11 23:40:59.639 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=40 sequence=251 state=final endpoint=true endpoint_reason=MAX_DURATION draft_translation_ready=false text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:40:59.641 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:40:251 endpoint_reason=MAX_DURATION text="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:41:00.049 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=452 inference_ms=410 first_result_ms=3065
+2026-09-11 23:41:00.049 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:41:00.049 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=252 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="もう"
+2026-09-11 23:41:00.636 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=231 first_result_ms=3652
+2026-09-11 23:41:00.636 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 hypothesis_changed=true display_chars=4 stable_chars=0
+2026-09-11 23:41:00.636 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=253 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="もうがい"
+2026-09-11 23:41:02.275 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_candidate_ms=300 segment_audio_ms=5300
+2026-09-11 23:41:02.330 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 kind=final endpoint=false endpoint_reason=NONE audio_ms=4000 queue_ms=0 inference_ms=1341 first_result_ms=5346
+2026-09-11 23:41:02.330 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:41:02.330 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=254 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=true text="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:41:02.382 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_candidate_ms=400 segment_audio_ms=5400
+2026-09-11 23:41:02.490 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=2.1574037 probability=0.4461173
+2026-09-11 23:41:02.490 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_recovered_ms=400 segment_audio_ms=5500
+2026-09-11 23:41:02.790 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_candidate_ms=300 segment_audio_ms=5800
+2026-09-11 23:41:02.872 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_candidate_ms=400 segment_audio_ms=5900
+2026-09-11 23:41:02.979 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_candidate_ms=500 segment_audio_ms=6000
+2026-09-11 23:41:02.979 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=41 pause_summary max_silence_ms=500 candidates_300=2 candidates_400=2 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:41:03.202 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=411 first_result_ms=6218
+2026-09-11 23:41:03.202 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 hypothesis_changed=true display_chars=27 stable_chars=0
+2026-09-11 23:41:03.202 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=255 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:41:03.789 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=42 pause_candidate_ms=300 segment_audio_ms=800
+2026-09-11 23:41:03.874 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=42 pause_candidate_ms=400 segment_audio_ms=900
+2026-09-11 23:41:03.981 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=42 pause_candidate_ms=500 segment_audio_ms=1000
+2026-09-11 23:41:03.981 +0800 10633 28129 28162 D LinguaLive.Recognize: segment=42 pause_summary max_silence_ms=500 candidates_300=1 candidates_400=1 candidates_500=1 candidates_600=0 endpoint_reason=SILENCE
+2026-09-11 23:41:05.687 +0800 10633 28129 28162 D LinguaLive.Vad: engine=silero chunks=100 average_ms=0.9682453 probability=0.9999901
+2026-09-11 23:41:05.786 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=6000 queue_ms=223 inference_ms=2583 first_result_ms=8802
+2026-09-11 23:41:05.787 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 hypothesis_changed=true display_chars=32 stable_chars=32
+2026-09-11 23:41:05.787 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=256 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="木更津まで帰るんですけど今親御さんが迎えに来ているということです"
+2026-09-11 23:41:05.787 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=41 commit=endpoint chars=32 commit_latency_ms=8802
+2026-09-11 23:41:05.787 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=41 sequence=257 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="木更津まで帰るんですけど今親御さんが迎えに来ているということです"
+2026-09-11 23:41:05.788 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:41:257 endpoint_reason=SILENCE text="木更津まで帰るんですけど今親御さんが迎えに来ているということです。"
+2026-09-11 23:41:07.097 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=42 kind=final endpoint=true endpoint_reason=SILENCE audio_ms=1000 queue_ms=1807 inference_ms=1309 first_result_ms=4105
+2026-09-11 23:41:07.098 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=42 hypothesis_changed=true display_chars=4 stable_chars=4
+2026-09-11 23:41:07.098 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=42 sequence=258 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="この位置"
+2026-09-11 23:41:07.098 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=42 commit=endpoint chars=4 commit_latency_ms=4105
+2026-09-11 23:41:07.098 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=42 sequence=259 state=final endpoint=true endpoint_reason=SILENCE draft_translation_ready=false text="この位置"
+2026-09-11 23:41:07.099 +0800 10633 28129 28129 D LinguaLive.ASR.Text: event=resolved_final key=1:42:259 endpoint_reason=SILENCE text="この位置。"
+2026-09-11 23:41:07.932 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=43 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=325 inference_ms=833 first_result_ms=3331
+2026-09-11 23:41:07.932 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=43 hypothesis_changed=true display_chars=2 stable_chars=0
+2026-09-11 23:41:07.932 +0800 10633 28129 28219 D LinguaLive.ASR.Text: session=1 segment=43 sequence=260 state=partial endpoint=false endpoint_reason=NONE draft_translation_ready=false text="県庁"
+2026-09-11 23:41:08.314 +0800 10633 28129 28219 D LinguaLive.Recognize: segment=43 kind=partial endpoint=false endpoint_reason=NONE audio_ms=1000 queue_ms=1 inference_ms=314 first_result_ms=3713

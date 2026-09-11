@@ -1,0 +1,16 @@
+LinguaLive ASR model log
+started_at=2026-09-12T00:33:10.425+08:00
+package=app.lingualive.caption
+version=0.3.22 (37)
+device=Xiaomi Redmi K20 Pro Premium Edition
+android=11 sdk=30
+uid=10633 owner_pid=13309
+part=1 uid_filter=application
+log_type=asr
+asr_model=ReazonSpeech-Zipformer-ja-int8
+translation_model=OPUS-MT-ja-zh
+input_language=ja
+target_language=zh-CN
+audio_source=internal
+warning=log may contain recognized or translated text and local paths
+--- logcat ---

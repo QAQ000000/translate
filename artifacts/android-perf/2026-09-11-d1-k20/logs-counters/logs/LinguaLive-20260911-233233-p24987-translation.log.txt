@@ -1,0 +1,292 @@
+LinguaLive translation model log
+started_at=2026-09-11T23:32:34.165+08:00
+package=app.lingualive.caption
+version=0.3.22 (37)
+device=Xiaomi Redmi K20 Pro Premium Edition
+android=11 sdk=30
+uid=10633 owner_pid=24987
+part=1 uid_filter=application
+log_type=translation
+asr_model=ReazonSpeech-Zipformer-ja-int8
+translation_model=OPUS-MT-ja-zh
+input_language=ja
+target_language=zh-CN
+audio_source=internal
+warning=log may contain recognized or translated text and local paths
+--- logcat ---
+2026-09-11 23:32:47.300 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=20
+2026-09-11 23:32:47.300 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=1 event=request source="途中この最寄りの本千葉駅で電車が止まって" prompt="途中この最寄りの本千葉駅で電車が止まって"
+2026-09-11 23:32:48.256 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=50 first_token_ms=168 decoder_ms=742 total_ms=954 tokens=8 budget=96 eos=true cap_hit=false output_tps=8.385744 decoder_tps=10.781672
+2026-09-11 23:32:48.257 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=1 event=result source="途中この最寄りの本千葉駅で電車が止まって" translation="在最近的车站,电车停下来了。"
+2026-09-11 23:32:48.268 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=1 event=applied stable=false superseded=false translation="在最近的车站,电车停下来了。"
+2026-09-11 23:32:50.011 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=0 chars=30
+2026-09-11 23:32:50.012 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=2 event=request source="途中最寄りの本千葉駅で電車が止まって動かなくなってしまった。" prompt="途中最寄りの本千葉駅で電車が止まって動かなくなってしまった。"
+2026-09-11 23:32:51.038 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=81 first_token_ms=146 decoder_ms=824 total_ms=1025 tokens=12 budget=96 eos=true cap_hit=false output_tps=11.707317 decoder_tps=14.563107
+2026-09-11 23:32:51.038 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=2 event=result source="途中最寄りの本千葉駅で電車が止まって動かなくなってしまった。" translation="在最近的车站,火车停下了,移动不动了。"
+2026-09-11 23:32:51.039 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=2 event=applied stable=true superseded=false translation="在最近的车站,火车停下了,移动不动了。"
+2026-09-11 23:32:52.260 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=87 chars=26
+2026-09-11 23:32:52.260 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=3 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:32:53.671 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=35 first_token_ms=88 decoder_ms=1135 total_ms=1410 tokens=12 budget=96 eos=true cap_hit=false output_tps=8.510638 decoder_tps=10.572687
+2026-09-11 23:32:53.671 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=3 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:32:53.672 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=3 event=applied stable=false superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:32:55.181 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=32
+2026-09-11 23:32:55.181 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=4 event=request source="そしてここで一夜を明かすことを決めたということでした今回はで彼は" prompt="そしてここで一夜を明かすことを決めたということでした今回はで彼は"
+2026-09-11 23:32:56.329 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=70 first_token_ms=166 decoder_ms=896 total_ms=1146 tokens=12 budget=96 eos=true cap_hit=false output_tps=10.471204 decoder_tps=13.392858
+2026-09-11 23:32:56.329 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=4 event=result source="そしてここで一夜を明かすことを決めたということでした今回はで彼は" translation="我决定在这里过夜,所以,这一次,他决定。"
+2026-09-11 23:32:56.333 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=4 event=applied stable=false superseded=false translation="我决定在这里过夜,所以,这一次,他决定。"
+2026-09-11 23:33:00.247 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=2 chars=26
+2026-09-11 23:33:00.247 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=5 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:33:01.462 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=109 first_token_ms=99 decoder_ms=931 total_ms=1214 tokens=12 budget=96 eos=true cap_hit=false output_tps=9.884679 decoder_tps=12.889366
+2026-09-11 23:33:01.462 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=5 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:33:01.463 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=5 event=applied stable=true superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:33:01.546 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=351 chars=27
+2026-09-11 23:33:01.546 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=6 event=request source="木更津まで帰るんですけども今親御さんが迎えに来ていると" prompt="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:33:03.084 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=103 first_token_ms=79 decoder_ms=1201 total_ms=1537 tokens=16 budget=96 eos=true cap_hit=false output_tps=10.409889 decoder_tps=13.322231
+2026-09-11 23:33:03.084 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=6 event=result source="木更津まで帰るんですけども今親御さんが迎えに来ていると" translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:33:03.084 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=6 event=applied stable=false superseded=false translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:33:04.857 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=34
+2026-09-11 23:33:04.857 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=7 event=request source="木更津まで帰るんですけれど今親御さんが迎えに来ているということです。" prompt="木更津まで帰るんですけれど今親御さんが迎えに来ているということです。"
+2026-09-11 23:33:06.096 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=90 first_token_ms=41 decoder_ms=912 total_ms=1237 tokens=15 budget=96 eos=true cap_hit=false output_tps=12.126112 decoder_tps=16.447369
+2026-09-11 23:33:06.096 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=7 event=result source="木更津まで帰るんですけれど今親御さんが迎えに来ているということです。" translation="我决定回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:33:06.096 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=7 event=applied stable=true superseded=false translation="我决定回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:33:08.024 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=5 chars=17
+2026-09-11 23:33:08.024 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=8 event=request source="一、千葉市中央区にある千葉県庁です" prompt="一、千葉市中央区にある千葉県庁です"
+2026-09-11 23:33:08.816 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=41 first_token_ms=135 decoder_ms=642 total_ms=791 tokens=9 budget=96 eos=true cap_hit=false output_tps=11.378002 decoder_tps=14.018692
+2026-09-11 23:33:08.817 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=8 event=result source="一、千葉市中央区にある千葉県庁です" translation="一、千叶市中央区内的千叶县厅"
+2026-09-11 23:33:08.817 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=8 event=applied stable=false superseded=false translation="一、千叶市中央区内的千叶县厅"
+2026-09-11 23:33:11.280 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=3 chars=32
+2026-09-11 23:33:11.281 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=9 event=request source="一、千葉市中央区にある千葉県庁です帰宅一時東京都は昨日の夜七時に" prompt="一、千葉市中央区にある千葉県庁です帰宅一時東京都は昨日の夜七時に"
+2026-09-11 23:33:12.520 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=77 first_token_ms=107 decoder_ms=937 total_ms=1238 tokens=17 budget=96 eos=true cap_hit=false output_tps=13.731826 decoder_tps=18.14301
+2026-09-11 23:33:12.520 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=9 event=result source="一、千葉市中央区にある千葉県庁です帰宅一時東京都は昨日の夜七時に" translation="一、千叶市中央区千叶县厅 家宅一时的东京昨天晚上七点"
+2026-09-11 23:33:12.521 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=9 event=applied stable=false superseded=false translation="一、千叶市中央区千叶县厅 家宅一时的东京昨天晚上七点"
+2026-09-11 23:33:15.623 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=7 chars=17
+2026-09-11 23:33:15.623 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=10 event=request source="一、千葉市中央区にある千葉県庁です" prompt="一、千葉市中央区にある千葉県庁です"
+2026-09-11 23:33:16.498 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=176 first_token_ms=99 decoder_ms=590 total_ms=873 tokens=9 budget=96 eos=true cap_hit=false output_tps=10.3092785 decoder_tps=15.254237
+2026-09-11 23:33:16.498 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=10 event=result source="一、千葉市中央区にある千葉県庁です" translation="一、千叶市中央区内的千叶县厅"
+2026-09-11 23:33:16.499 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=10 event=applied stable=true superseded=false translation="一、千叶市中央区内的千叶县厅"
+2026-09-11 23:33:16.583 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=756 chars=16
+2026-09-11 23:33:16.583 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=11 event=request source="この建物をはじめ県庁全体で千八百" prompt="この建物をはじめ県庁全体で千八百"
+2026-09-11 23:33:17.406 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=47 first_token_ms=163 decoder_ms=675 total_ms=821 tokens=10 budget=96 eos=true cap_hit=false output_tps=12.180268 decoder_tps=14.814815
+2026-09-11 23:33:17.406 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=11 event=result source="この建物をはじめ県庁全体で千八百" translation="从该建筑开始,整个县政府共1000"
+2026-09-11 23:33:17.406 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=11 event=applied stable=false superseded=false translation="从该建筑开始,整个县政府共1000"
+2026-09-11 23:33:19.548 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=32
+2026-09-11 23:33:19.549 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=12 event=request source="この建物をはじこの時間帯で千八百人の方が身を寄せたということです" prompt="この建物をはじこの時間帯で千八百人の方が身を寄せたということです"
+2026-09-11 23:33:20.784 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=75 first_token_ms=154 decoder_ms=1030 total_ms=1234 tokens=12 budget=96 eos=true cap_hit=false output_tps=9.724473 decoder_tps=11.650485
+2026-09-11 23:33:20.784 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=12 event=result source="この建物をはじこの時間帯で千八百人の方が身を寄せたということです" translation="据说,在这段时间里,有1000人从这里出发。"
+2026-09-11 23:33:20.785 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=12 event=applied stable=false superseded=false translation="据说,在这段时间里,有1000人从这里出发。"
+2026-09-11 23:33:24.291 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1 chars=32
+2026-09-11 23:33:24.291 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=13 event=request source="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです" prompt="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:33:26.059 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=102 first_token_ms=132 decoder_ms=1462 total_ms=1767 tokens=15 budget=96 eos=true cap_hit=false output_tps=8.488964 decoder_tps=10.259918
+2026-09-11 23:33:26.068 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=13 event=result source="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです" translation="也就是说,从该建筑物开始,整个县厅有1000人参与。"
+2026-09-11 23:33:26.068 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=13 event=applied stable=false superseded=false translation="也就是说,从该建筑物开始,整个县厅有1000人参与。"
+2026-09-11 23:33:26.894 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=2 chars=32
+2026-09-11 23:33:26.894 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=14 event=request source="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです" prompt="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:33:29.441 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=160 first_token_ms=275 decoder_ms=1791 total_ms=2546 tokens=15 budget=96 eos=true cap_hit=false output_tps=5.891595 decoder_tps=8.37521
+2026-09-11 23:33:29.441 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=14 event=result source="この建物をはじめ県庁全体で千八百人の方が身を寄せたということです" translation="也就是说,从该建筑物开始,整个县厅有1000人参与。"
+2026-09-11 23:33:29.441 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=14 event=applied stable=true superseded=false translation="也就是说,从该建筑物开始,整个县厅有1000人参与。"
+2026-09-11 23:33:29.525 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1600 chars=21
+2026-09-11 23:33:29.525 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=15 event=request source="こしたこのおよそ五十人の方が身を寄せました" prompt="こしたこのおよそ五十人の方が身を寄せました"
+2026-09-11 23:33:31.419 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=37 first_token_ms=335 decoder_ms=1670 total_ms=1894 tokens=9 budget=96 eos=true cap_hit=false output_tps=4.7518477 decoder_tps=5.3892217
+2026-09-11 23:33:31.420 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=15 event=result source="こしたこのおよそ五十人の方が身を寄せました" translation="这几天,大约五十个人已经走了。"
+2026-09-11 23:33:31.420 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=15 event=applied stable=false superseded=false translation="这几天,大约五十个人已经走了。"
+2026-09-11 23:33:33.985 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1 chars=25
+2026-09-11 23:33:33.985 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=16 event=request source="こちら身を寄せましたきょう水とタオルが配られました" prompt="こちら身を寄せましたきょう水とタオルが配られました"
+2026-09-11 23:33:38.829 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=180 first_token_ms=383 decoder_ms=4262 total_ms=4843 tokens=12 budget=96 eos=true cap_hit=false output_tps=2.477803 decoder_tps=2.8155797
+2026-09-11 23:33:38.829 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=16 event=result source="こちら身を寄せましたきょう水とタオルが配られました" translation="今天,我来到这里,我送了水,毛巾。"
+2026-09-11 23:33:38.829 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=16 event=applied stable=false superseded=false translation="今天,我来到这里,我送了水,毛巾。"
+2026-09-11 23:33:41.955 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=39
+2026-09-11 23:33:41.955 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=17 event=request source="こちら身を寄せましたさらに希望者には体を冷やさないようにアルミ製の保温のシート" prompt="こちら身を寄せましたさらに希望者には体を冷やさないようにアルミ製の保温のシート"
+2026-09-11 23:33:48.134 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=232 first_token_ms=328 decoder_ms=4863 total_ms=6176 tokens=27 budget=96 eos=true cap_hit=false output_tps=4.371762 decoder_tps=5.5521283
+2026-09-11 23:33:48.134 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=17 event=result source="こちら身を寄せましたさらに希望者には体を冷やさないようにアルミ製の保温のシート" translation="佢哋系我哋嘅身体,希望佢哋唔会冷,好似佢哋用铝制嘅保暖纸"
+2026-09-11 23:33:48.135 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=17 event=applied stable=true superseded=false translation="佢哋系我哋嘅身体,希望佢哋唔会冷,好似佢哋用铝制嘅保暖纸"
+2026-09-11 23:33:48.159 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=5485 chars=13
+2026-09-11 23:33:48.159 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=18 event=request source="それや毛布も配られました。" prompt="それや毛布も配られました。"
+2026-09-11 23:33:49.836 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=70 first_token_ms=224 decoder_ms=1356 total_ms=1675 tokens=8 budget=96 eos=true cap_hit=false output_tps=4.776119 decoder_tps=5.899705
+2026-09-11 23:33:49.836 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=18 event=result source="それや毛布も配られました。" translation="还把毯子给交了。"
+2026-09-11 23:33:49.841 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=18 event=applied stable=true superseded=false translation="还把毯子给交了。"
+2026-09-11 23:33:52.732 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=48
+2026-09-11 23:33:52.732 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=19 event=request source="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった" prompt="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった"
+2026-09-11 23:33:56.181 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=191 first_token_ms=202 decoder_ms=2693 total_ms=3448 tokens=23 budget=96 eos=true cap_hit=false output_tps=6.6705337 decoder_tps=8.540661
+2026-09-11 23:33:56.181 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=19 event=result source="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった" translation="我听到一个男孩,他告诉我她在这里说了一夜,然后在离开富山回家路上变得不动了。"
+2026-09-11 23:33:56.181 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=19 event=applied stable=true superseded=false translation="我听到一个男孩,他告诉我她在这里说了一夜,然后在离开富山回家路上变得不动了。"
+2026-09-11 23:33:56.200 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=3469 chars=1
+2026-09-11 23:33:56.201 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=20 event=request source="。" prompt="。"
+2026-09-11 23:33:56.544 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=24 first_token_ms=72 decoder_ms=269 total_ms=342 tokens=2 budget=96 eos=true cap_hit=false output_tps=5.8479533 decoder_tps=7.434944
+2026-09-11 23:33:56.544 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=20 event=result source="。" translation="的。"
+2026-09-11 23:33:56.545 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=20 event=applied stable=true superseded=false translation="的。"
+2026-09-11 23:33:56.628 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1559 chars=26
+2026-09-11 23:33:56.628 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=21 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:33:58.088 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=47 first_token_ms=162 decoder_ms=1142 total_ms=1459 tokens=12 budget=96 eos=true cap_hit=false output_tps=8.224812 decoder_tps=10.507881
+2026-09-11 23:33:58.089 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=21 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:33:58.089 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=21 event=applied stable=false superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:34:02.005 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=9 chars=26
+2026-09-11 23:34:02.005 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=22 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:34:04.221 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=122 first_token_ms=170 decoder_ms=1698 total_ms=2216 tokens=12 budget=96 eos=true cap_hit=false output_tps=5.4151626 decoder_tps=7.0671377
+2026-09-11 23:34:04.222 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=22 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:34:04.222 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=22 event=applied stable=true superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:34:04.304 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1116 chars=27
+2026-09-11 23:34:04.305 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=23 event=request source="木更津まで帰るんですけども今親御さんが迎えに来ていると" prompt="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:34:06.396 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=112 first_token_ms=202 decoder_ms=1666 total_ms=2091 tokens=16 budget=96 eos=true cap_hit=false output_tps=7.651841 decoder_tps=9.603842
+2026-09-11 23:34:06.396 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=23 event=result source="木更津まで帰るんですけども今親御さんが迎えに来ていると" translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:34:06.397 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=23 event=applied stable=false superseded=true translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:34:06.397 +0800 10633 24987 24987 D LinguaLive.Schedule: discard kind=draft reason=stable_pending
+2026-09-11 23:34:06.416 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=400 chars=34
+2026-09-11 23:34:06.416 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=24 event=request source="木更津まで帰るんですけども今親御さんが迎えに来ているということです。" prompt="木更津まで帰るんですけども今親御さんが迎えに来ているということです。"
+2026-09-11 23:34:08.193 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=112 first_token_ms=204 decoder_ms=1360 total_ms=1776 tokens=15 budget=96 eos=true cap_hit=false output_tps=8.445946 decoder_tps=11.029411
+2026-09-11 23:34:08.193 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=24 event=result source="木更津まで帰るんですけども今親御さんが迎えに来ているということです。" translation="虽然已经回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:34:08.193 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=24 event=applied stable=true superseded=false translation="虽然已经回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:34:08.205 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1332 chars=5
+2026-09-11 23:34:08.205 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=25 event=request source="この位置。" prompt="この位置。"
+2026-09-11 23:34:08.823 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=106 first_token_ms=139 decoder_ms=397 total_ms=607 tokens=3 budget=96 eos=true cap_hit=false output_tps=4.9423394 decoder_tps=7.556675
+2026-09-11 23:34:08.823 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=25 event=result source="この位置。" translation="这个位置。"
+2026-09-11 23:34:08.824 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=25 event=applied stable=true superseded=false translation="这个位置。"
+2026-09-11 23:34:10.162 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=81 chars=15
+2026-09-11 23:34:10.162 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=26 event=request source="千葉市中央区にある千葉県庁です" prompt="千葉市中央区にある千葉県庁です"
+2026-09-11 23:34:11.019 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=48 first_token_ms=175 decoder_ms=727 total_ms=856 tokens=8 budget=96 eos=true cap_hit=false output_tps=9.345795 decoder_tps=11.004127
+2026-09-11 23:34:11.020 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=26 event=result source="千葉市中央区にある千葉県庁です" translation="千叶市中央区内的千叶县厅"
+2026-09-11 23:34:11.021 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=26 event=applied stable=false superseded=false translation="千叶市中央区内的千叶县厅"
+2026-09-11 23:34:12.229 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=82 chars=32
+2026-09-11 23:34:12.229 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=27 event=request source="千葉市中央区にある千葉県庁です事故は昨日の夜七時に帰宅困難者のた" prompt="千葉市中央区にある千葉県庁です事故は昨日の夜七時に帰宅困難者のた"
+2026-09-11 23:34:14.119 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=141 first_token_ms=150 decoder_ms=1471 total_ms=1889 tokens=18 budget=96 eos=true cap_hit=false output_tps=9.5288515 decoder_tps=12.236574
+2026-09-11 23:34:14.119 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=27 event=result source="千葉市中央区にある千葉県庁です事故は昨日の夜七時に帰宅困難者のた" translation="千叶市中央区千叶县厅发生的事故,昨天夜里7点就很难回家。"
+2026-09-11 23:34:14.119 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=27 event=applied stable=false superseded=false translation="千叶市中央区千叶县厅发生的事故,昨天夜里7点就很难回家。"
+2026-09-11 23:34:16.533 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=22
+2026-09-11 23:34:16.533 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=28 event=request source="千葉県庁ですこの建物をはじめ県庁全体で千八百" prompt="千葉県庁ですこの建物をはじめ県庁全体で千八百"
+2026-09-11 23:34:17.483 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=55 first_token_ms=81 decoder_ms=765 total_ms=949 tokens=13 budget=96 eos=true cap_hit=false output_tps=13.69863 decoder_tps=16.993464
+2026-09-11 23:34:17.484 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=28 event=result source="千葉県庁ですこの建物をはじめ県庁全体で千八百" translation="千叶县厅,这个建筑物,整个县厅一千八百"
+2026-09-11 23:34:17.485 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=28 event=applied stable=false superseded=false translation="千叶县厅,这个建筑物,整个县厅一千八百"
+2026-09-11 23:34:18.960 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=82 chars=32
+2026-09-11 23:34:18.960 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=29 event=request source="千葉県庁ですこの建物をはじこの時間帯で千八百人の方が身を寄せたと" prompt="千葉県庁ですこの建物をはじこの時間帯で千八百人の方が身を寄せたと"
+2026-09-11 23:34:20.641 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=95 first_token_ms=142 decoder_ms=1257 total_ms=1678 tokens=20 budget=96 eos=true cap_hit=false output_tps=11.918951 decoder_tps=15.910899
+2026-09-11 23:34:20.641 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=29 event=result source="千葉県庁ですこの建物をはじこの時間帯で千八百人の方が身を寄せたと" translation="千叶县厅表示,这座建筑在开始这个时间段时,有1000人前来。"
+2026-09-11 23:34:20.642 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=29 event=applied stable=false superseded=false translation="千叶县厅表示,这座建筑在开始这个时间段时,有1000人前来。"
+2026-09-11 23:34:23.757 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=6 chars=38
+2026-09-11 23:34:23.758 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=30 event=request source="千葉県庁ですこの建物をはじめ県庁全体で千八百人の方が身を寄せたということです" prompt="千葉県庁ですこの建物をはじめ県庁全体で千八百人の方が身を寄せたということです"
+2026-09-11 23:34:25.085 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=101 first_token_ms=226 decoder_ms=974 total_ms=1326 tokens=15 budget=96 eos=true cap_hit=false output_tps=11.312217 decoder_tps=15.400411
+2026-09-11 23:34:25.085 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=30 event=result source="千葉県庁ですこの建物をはじめ県庁全体で千八百人の方が身を寄せたということです" translation="这是千叶县厅,包括该建筑物的县厅全体1000人更多的人。"
+2026-09-11 23:34:25.085 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=30 event=applied stable=true superseded=false translation="这是千叶县厅,包括该建筑物的县厅全体1000人更多的人。"
+2026-09-11 23:34:25.181 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1102 chars=19
+2026-09-11 23:34:25.181 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=31 event=request source="この上にあるロビーにも最大で五十人の方" prompt="この上にあるロビーにも最大で五十人の方"
+2026-09-11 23:34:26.396 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=75 first_token_ms=35 decoder_ms=896 total_ms=1214 tokens=9 budget=96 eos=true cap_hit=false output_tps=7.413509 decoder_tps=10.044642
+2026-09-11 23:34:26.397 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=31 event=result source="この上にあるロビーにも最大で五十人の方" translation="大堂顶部有五十个人,最多"
+2026-09-11 23:34:26.428 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=31 event=applied stable=false superseded=false translation="大堂顶部有五十个人,最多"
+2026-09-11 23:34:28.009 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=86 chars=27
+2026-09-11 23:34:28.009 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=32 event=request source="この上にあるロビーにもおよそ五十人の方が身を寄せました" prompt="この上にあるロビーにもおよそ五十人の方が身を寄せました"
+2026-09-11 23:34:29.921 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=187 first_token_ms=267 decoder_ms=1448 total_ms=1910 tokens=11 budget=96 eos=true cap_hit=false output_tps=5.7591624 decoder_tps=7.596685
+2026-09-11 23:34:29.921 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=32 event=result source="この上にあるロビーにもおよそ五十人の方が身を寄せました" translation="他们中的大多数人都住在那里,大约有五十个人。"
+2026-09-11 23:34:29.935 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=32 event=applied stable=false superseded=false translation="他们中的大多数人都住在那里,大约有五十个人。"
+2026-09-11 23:34:31.975 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1 chars=32
+2026-09-11 23:34:31.976 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=33 event=request source="この上にあるロビーにも最大で五十人の方が身を寄せました水とタオル" prompt="この上にあるロビーにも最大で五十人の方が身を寄せました水とタオル"
+2026-09-11 23:34:33.276 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=54 first_token_ms=68 decoder_ms=1069 total_ms=1299 tokens=17 budget=96 eos=true cap_hit=false output_tps=13.08699 decoder_tps=15.902713
+2026-09-11 23:34:33.276 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=33 event=result source="この上にあるロビーにも最大で五十人の方が身を寄せました水とタオル" translation="在上面的大厅里,最多有五十个人亲身奉行的水和毛巾。"
+2026-09-11 23:34:33.276 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=33 event=applied stable=false superseded=false translation="在上面的大厅里,最多有五十个人亲身奉行的水和毛巾。"
+2026-09-11 23:34:36.215 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=27
+2026-09-11 23:34:36.216 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=34 event=request source="この上にあるロビーにも最大で五十人の方が身を寄せました" prompt="この上にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:34:37.800 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=102 first_token_ms=264 decoder_ms=1321 total_ms=1584 tokens=13 budget=96 eos=true cap_hit=false output_tps=8.20707 decoder_tps=9.841029
+2026-09-11 23:34:37.800 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=34 event=result source="この上にあるロビーにも最大で五十人の方が身を寄せました" translation="在上面的大厅里,最多有五十个人在身边。"
+2026-09-11 23:34:37.801 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=34 event=applied stable=true superseded=false translation="在上面的大厅里,最多有五十个人在身边。"
+2026-09-11 23:34:38.876 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=19 chars=42
+2026-09-11 23:34:38.876 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=35 event=request source="さらに希望者には体を冷やさないようにアルミ製の保温のシートそして毛布も配られました。" prompt="さらに希望者には体を冷やさないようにアルミ製の保温のシートそして毛布も配られました。"
+2026-09-11 23:34:40.888 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=66 first_token_ms=87 decoder_ms=1557 total_ms=2011 tokens=21 budget=96 eos=true cap_hit=false output_tps=10.442566 decoder_tps=13.487476
+2026-09-11 23:34:40.888 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=35 event=result source="さらに希望者には体を冷やさないようにアルミ製の保温のシートそして毛布も配られました。" translation="此外,还为希望者提供铝制保温座椅和毯子,以避免身体冷却。"
+2026-09-11 23:34:40.889 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=35 event=applied stable=true superseded=false translation="此外,还为希望者提供铝制保温座椅和毯子,以避免身体冷却。"
+2026-09-11 23:34:40.930 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1244 chars=3
+2026-09-11 23:34:40.931 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=36 event=request source="ここで" prompt="ここで"
+2026-09-11 23:34:41.321 +0800 10633 24987 25023 D LinguaLive.Translate: marian encoder_ms=109 first_token_ms=118 decoder_ms=233 total_ms=389 tokens=1 budget=96 eos=true cap_hit=false output_tps=2.570694 decoder_tps=4.2918453
+2026-09-11 23:34:41.322 +0800 10633 24987 25023 D LinguaLive.Translation.Text: request_id=36 event=result source="ここで" translation="在此"
+2026-09-11 23:34:41.324 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=36 event=applied stable=true superseded=false translation="在此"
+2026-09-11 23:35:23.031 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=17
+2026-09-11 23:35:23.032 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=1 event=request source="この階段の上にあるロビーにもですね" prompt="この階段の上にあるロビーにもですね"
+2026-09-11 23:35:23.889 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=50 first_token_ms=92 decoder_ms=691 total_ms=856 tokens=10 budget=96 eos=true cap_hit=false output_tps=11.682243 decoder_tps=14.47178
+2026-09-11 23:35:23.889 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=1 event=result source="この階段の上にあるロビーにもですね" translation="楼梯间的大厅里也有这样的东西。"
+2026-09-11 23:35:23.890 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=1 event=applied stable=false superseded=false translation="楼梯间的大厅里也有这样的东西。"
+2026-09-11 23:35:25.908 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=5 chars=32
+2026-09-11 23:35:25.908 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=2 event=request source="この階段の上にあるロビーにもですね五十はい最大で五十人の方が身を" prompt="この階段の上にあるロビーにもですね五十はい最大で五十人の方が身を"
+2026-09-11 23:35:27.194 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=64 first_token_ms=165 decoder_ms=1001 total_ms=1285 tokens=15 budget=96 eos=true cap_hit=false output_tps=11.673152 decoder_tps=14.985015
+2026-09-11 23:35:27.194 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=2 event=result source="この階段の上にあるロビーにもですね五十はい最大で五十人の方が身を" translation="楼梯间的大厅里,有五十个人,最多五十个人。"
+2026-09-11 23:35:27.195 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=2 event=applied stable=false superseded=false translation="楼梯间的大厅里,有五十个人,最多五十个人。"
+2026-09-11 23:35:30.830 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=2 chars=30
+2026-09-11 23:35:30.830 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=3 event=request source="この階段の上にあるロビーにも最大で五十人の方が身を寄せました" prompt="この階段の上にあるロビーにも最大で五十人の方が身を寄せました"
+2026-09-11 23:35:31.841 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=59 first_token_ms=121 decoder_ms=732 total_ms=1010 tokens=14 budget=96 eos=true cap_hit=false output_tps=13.861386 decoder_tps=19.125683
+2026-09-11 23:35:31.841 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=3 event=result source="この階段の上にあるロビーにも最大で五十人の方が身を寄せました" translation="楼梯间的大厅里,有五十个人,他们最多。"
+2026-09-11 23:35:31.841 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=3 event=applied stable=true superseded=false translation="楼梯间的大厅里,有五十个人,他们最多。"
+2026-09-11 23:35:31.928 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=760 chars=20
+2026-09-11 23:35:31.928 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=4 event=request source="身を寄せた方たちには水とタオルが配られま" prompt="身を寄せた方たちには水とタオルが配られま"
+2026-09-11 23:35:32.597 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=68 first_token_ms=133 decoder_ms=504 total_ms=668 tokens=10 budget=96 eos=true cap_hit=false output_tps=14.97006 decoder_tps=19.84127
+2026-09-11 23:35:32.597 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=4 event=result source="身を寄せた方たちには水とタオルが配られま" translation="身边的人,都配上了水和毛巾。"
+2026-09-11 23:35:32.598 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=4 event=applied stable=false superseded=false translation="身边的人,都配上了水和毛巾。"
+2026-09-11 23:35:34.446 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=1 chars=31
+2026-09-11 23:35:34.447 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=5 event=request source="身を寄せた方たちには水とタオルが配られまさらに希望者にはですね" prompt="身を寄せた方たちには水とタオルが配られまさらに希望者にはですね"
+2026-09-11 23:35:35.918 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=78 first_token_ms=123 decoder_ms=1191 total_ms=1470 tokens=18 budget=96 eos=true cap_hit=false output_tps=12.244898 decoder_tps=15.11335
+2026-09-11 23:35:35.919 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=5 event=result source="身を寄せた方たちには水とタオルが配られまさらに希望者にはですね" translation="佢哋有水,有毛巾,有水,有希望,有希望。"
+2026-09-11 23:35:35.919 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=5 event=applied stable=false superseded=false translation="佢哋有水,有毛巾,有水,有希望,有希望。"
+2026-09-11 23:35:39.450 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=3 chars=25
+2026-09-11 23:35:39.450 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=6 event=request source="そして身を寄せた方たちには水とタオルが配られました" prompt="そして身を寄せた方たちには水とタオルが配られました"
+2026-09-11 23:35:40.545 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=45 first_token_ms=112 decoder_ms=866 total_ms=1094 tokens=11 budget=96 eos=true cap_hit=false output_tps=10.054845 decoder_tps=12.702079
+2026-09-11 23:35:40.546 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=6 event=result source="そして身を寄せた方たちには水とタオルが配られました" translation="他们在那里,他们把水和毛巾都给了他们。"
+2026-09-11 23:35:40.546 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=6 event=applied stable=true superseded=false translation="他们在那里,他们把水和毛巾都给了他们。"
+2026-09-11 23:35:40.568 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=739 chars=22
+2026-09-11 23:35:40.569 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=7 event=request source="アルミ製の保温のシートや毛布も配られました。" prompt="アルミ製の保温のシートや毛布も配られました。"
+2026-09-11 23:35:41.778 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=182 first_token_ms=143 decoder_ms=838 total_ms=1209 tokens=12 budget=96 eos=true cap_hit=false output_tps=9.925558 decoder_tps=14.319809
+2026-09-11 23:35:41.779 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=7 event=result source="アルミ製の保温のシートや毛布も配られました。" translation="还配有铝制保温座椅和毛毯。"
+2026-09-11 23:35:41.780 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=7 event=applied stable=true superseded=false translation="还配有铝制保温座椅和毛毯。"
+2026-09-11 23:35:43.687 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=3 chars=27
+2026-09-11 23:35:43.688 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=8 event=request source="ここで一夜を明かしたという男子大学生にお話を聞きました" prompt="ここで一夜を明かしたという男子大学生にお話を聞きました"
+2026-09-11 23:35:44.772 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=45 first_token_ms=76 decoder_ms=886 total_ms=1083 tokens=11 budget=96 eos=true cap_hit=false output_tps=10.156971 decoder_tps=12.41535
+2026-09-11 23:35:44.772 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=8 event=result source="ここで一夜を明かしたという男子大学生にお話を聞きました" translation="我听到一个男孩,她在这里发现了一晚上。"
+2026-09-11 23:35:44.772 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=8 event=applied stable=false superseded=false translation="我听到一个男孩,她在这里发现了一晚上。"
+2026-09-11 23:35:46.512 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=7 chars=32
+2026-09-11 23:35:46.512 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=9 event=request source="ここで一夜を明かしたという男子大学生にお話を聞きましたこの元この" prompt="ここで一夜を明かしたという男子大学生にお話を聞きましたこの元この"
+2026-09-11 23:35:47.500 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=96 first_token_ms=84 decoder_ms=734 total_ms=988 tokens=12 budget=96 eos=true cap_hit=false output_tps=12.145749 decoder_tps=16.348774
+2026-09-11 23:35:47.501 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=9 event=result source="ここで一夜を明かしたという男子大学生にお話を聞きましたこの元この" translation="我听到一个学生说了一晚上在这里,这是第一次。"
+2026-09-11 23:35:47.501 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=9 event=applied stable=false superseded=false translation="我听到一个学生说了一晚上在这里,这是第一次。"
+2026-09-11 23:35:50.055 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=48
+2026-09-11 23:35:50.055 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=10 event=request source="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった" prompt="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった"
+2026-09-11 23:35:52.084 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=84 first_token_ms=129 decoder_ms=1567 total_ms=2028 tokens=23 budget=96 eos=true cap_hit=false output_tps=11.341223 decoder_tps=14.677728
+2026-09-11 23:35:52.084 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=10 event=result source="ここで一夜を明かしたという男子大学生にお話を聞きました富山から帰省する途中動かなくなってしまった" translation="我听到一个男孩,他告诉我她在这里说了一夜,然后在离开富山回家路上变得不动了。"
+2026-09-11 23:35:52.084 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=10 event=applied stable=true superseded=false translation="我听到一个男孩,他告诉我她在这里说了一夜,然后在离开富山回家路上变得不动了。"
+2026-09-11 23:35:52.103 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=2049 chars=1
+2026-09-11 23:35:52.104 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=11 event=request source="。" prompt="。"
+2026-09-11 23:35:52.434 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=64 first_token_ms=91 decoder_ms=250 total_ms=330 tokens=2 budget=96 eos=true cap_hit=false output_tps=6.060606 decoder_tps=8.0
+2026-09-11 23:35:52.434 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=11 event=result source="。" translation="的。"
+2026-09-11 23:35:52.435 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=11 event=applied stable=true superseded=false translation="的。"
+2026-09-11 23:35:54.299 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=2 chars=26
+2026-09-11 23:35:54.299 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=12 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:35:55.215 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=35 first_token_ms=94 decoder_ms=789 total_ms=915 tokens=12 budget=96 eos=true cap_hit=false output_tps=13.114754 decoder_tps=15.2091255
+2026-09-11 23:35:55.215 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=12 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:35:55.216 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=12 event=applied stable=false superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:35:56.318 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=83 chars=32
+2026-09-11 23:35:56.318 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=13 event=request source="そしてここで一夜を明かすことを決めたとい彼はこのあとここから南に" prompt="そしてここで一夜を明かすことを決めたとい彼はこのあとここから南に"
+2026-09-11 23:35:57.443 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=37 first_token_ms=103 decoder_ms=977 total_ms=1125 tokens=13 budget=96 eos=true cap_hit=false output_tps=11.555555 decoder_tps=13.306039
+2026-09-11 23:35:57.444 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=13 event=result source="そしてここで一夜を明かすことを決めたとい彼はこのあとここから南に" translation="他决定在这里过夜,然后,他决定从这里到南方。"
+2026-09-11 23:35:57.444 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=13 event=applied stable=false superseded=false translation="他决定在这里过夜,然后,他决定从这里到南方。"
+2026-09-11 23:36:00.990 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=3 chars=26
+2026-09-11 23:36:00.990 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=14 event=request source="そしてここで一夜を明かすことを決めたということでした" prompt="そしてここで一夜を明かすことを決めたということでした"
+2026-09-11 23:36:02.440 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=114 first_token_ms=249 decoder_ms=1167 total_ms=1449 tokens=12 budget=96 eos=true cap_hit=false output_tps=8.281573 decoder_tps=10.282776
+2026-09-11 23:36:02.440 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=14 event=result source="そしてここで一夜を明かすことを決めたということでした" translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:36:02.440 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=14 event=applied stable=true superseded=false translation="我决定在这里,在这里,我为你画一个晚上。"
+2026-09-11 23:36:02.524 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=542 chars=27
+2026-09-11 23:36:02.524 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=15 event=request source="木更津まで帰るんですけども今親御さんが迎えに来ていると" prompt="木更津まで帰るんですけども今親御さんが迎えに来ていると"
+2026-09-11 23:36:04.193 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=81 first_token_ms=111 decoder_ms=1363 total_ms=1668 tokens=16 budget=96 eos=true cap_hit=false output_tps=9.592326 decoder_tps=11.7388115
+2026-09-11 23:36:04.194 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=15 event=result source="木更津まで帰るんですけども今親御さんが迎えに来ていると" translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:36:04.194 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=15 event=applied stable=false superseded=false translation="我刚从大树回来,但是现在我爸妈来接你了。"
+2026-09-11 23:36:05.204 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=14 chars=34
+2026-09-11 23:36:05.204 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=16 event=request source="木更津まで帰るんですけども今親御さんが迎えに来ているということです。" prompt="木更津まで帰るんですけども今親御さんが迎えに来ているということです。"
+2026-09-11 23:36:06.749 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=99 first_token_ms=137 decoder_ms=1247 total_ms=1544 tokens=15 budget=96 eos=true cap_hit=false output_tps=9.715026 decoder_tps=12.02887
+2026-09-11 23:36:06.749 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=16 event=result source="木更津まで帰るんですけども今親御さんが迎えに来ているということです。" translation="虽然已经回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:36:06.750 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=16 event=applied stable=true superseded=false translation="虽然已经回到木更津,但是现在父母已经来接我了。"
+2026-09-11 23:36:06.777 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=983 chars=5
+2026-09-11 23:36:06.777 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=17 event=request source="この位置。" prompt="この位置。"
+2026-09-11 23:36:07.179 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=27 first_token_ms=88 decoder_ms=331 total_ms=401 tokens=3 budget=96 eos=true cap_hit=false output_tps=7.4812965 decoder_tps=9.063444
+2026-09-11 23:36:07.179 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=17 event=result source="この位置。" translation="这个位置。"
+2026-09-11 23:36:07.179 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=17 event=applied stable=true superseded=false translation="这个位置。"
+2026-09-11 23:36:09.178 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=draft queue_ms=7 chars=15
+2026-09-11 23:36:09.178 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=18 event=request source="千葉市中央区にある千葉県庁です" prompt="千葉市中央区にある千葉県庁です"
+2026-09-11 23:36:10.024 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=100 first_token_ms=137 decoder_ms=640 total_ms=842 tokens=8 budget=96 eos=true cap_hit=false output_tps=9.501187 decoder_tps=12.5
+2026-09-11 23:36:10.024 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=18 event=result source="千葉市中央区にある千葉県庁です" translation="千叶市中央区内的千叶县厅"
+2026-09-11 23:36:10.024 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=18 event=applied stable=false superseded=false translation="千叶市中央区内的千叶县厅"
+2026-09-11 23:36:10.839 +0800 10633 24987 24987 D LinguaLive.Schedule: dispatch kind=stable queue_ms=1 chars=15
+2026-09-11 23:36:10.839 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=19 event=request source="千葉市中央区にある千葉県庁です" prompt="千葉市中央区にある千葉県庁です"
+2026-09-11 23:36:11.554 +0800 10633 24987 27635 D LinguaLive.Translate: marian encoder_ms=21 first_token_ms=143 decoder_ms=584 total_ms=714 tokens=8 budget=96 eos=true cap_hit=false output_tps=11.204482 decoder_tps=13.69863
+2026-09-11 23:36:11.554 +0800 10633 24987 27635 D LinguaLive.Translation.Text: request_id=19 event=result source="千葉市中央区にある千葉県庁です" translation="千叶市中央区内的千叶县厅"
+2026-09-11 23:36:11.555 +0800 10633 24987 24987 D LinguaLive.Translation.Text: request_id=19 event=applied stable=true superseded=false translation="千叶市中央区内的千叶县厅"

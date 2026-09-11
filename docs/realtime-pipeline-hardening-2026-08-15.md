@@ -57,6 +57,27 @@
 - 设备验收仍待补：主线程阻塞 500 ms 后只显示最新草稿、复合水位拒绝旧草稿、终态清槽后
   pending/runnable 归零。
 
+当前进度（2026-09-12，D1 设备验收）：
+
+- 在 Redmi K20 Pro（Android 11）上用同签名 release 构建实测 60 秒真实日语音频
+  （内部音频采集 + ReazonSpeech + OPUS-MT）。证据见
+  `artifacts/android-perf/2026-09-11-d1-k20/`。
+- 计数器结果：`scope=stop offered=79 coalesced=0 applied=65 stale_rejected=14
+  pending=false drain_scheduled=false`。与 ASR 事件逐项自洽（`state=partial` 79 条 =
+  offered 79；applied 65 + stale_rejected 14 = 79）。
+- `stale_rejected=14`（18%）证实水位在真实链路上生效：产生于最新稳定字幕之前的草稿被丢弃，
+  不再回刷覆盖稳定字幕。这正是 3.9 要修的行为。
+- 终态清槽已验收：停止摘要 `pending=false drain_scheduled=false`，停止后仅剩主进程，
+  `:caption` 已退出。优雅停止的尾句走 STOP endpoint → stable 派发 → 译文
+  `event=applied stable=true` 提交完成。
+- `coalesced=0` 属预期：ReazonSpeech 约 1.3 partial/秒，远低于 32 ms 合并窗口，本次没有需要
+  合并的突发；合并路径的价值在突发或主线程受阻场景，尚未在设备上触发。
+- 仍缺证据：主线程阻塞 500 ms 的场景（需要测试版注入 stall）；D2 的 Perfetto 对照——atrace
+  在这台 MIUI 上抓不到第三方应用段（三次尝试均为 0 个应用段）。
+- 附带发现（与代码无关）：该设备 `adb install` 曾长时间卡死，root 诊断为 `/data` 的 ext4/VFS
+  层阻塞（D 状态进程停在 `iterate_dir` / `lookup_slow`，dmesg 有 `fec_decode_bufs` 与
+  `ext4_readdir`），重启后恢复；详见同目录 README。
+
 ## 1. 文档目的
 
 本文把 2026-08-15 的四专项代码审查转化为可以逐项实施和验收的优化计划。范围仅限：
