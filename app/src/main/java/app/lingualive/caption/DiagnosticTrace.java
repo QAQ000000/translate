@@ -6,6 +6,7 @@ import android.util.Log;
 final class DiagnosticTrace {
     static final String ASR_TEXT_TAG = "LinguaLive.ASR.Text";
     static final String TRANSLATION_TEXT_TAG = "LinguaLive.Translation.Text";
+    static final String PARTIAL_SLOT_TAG = "LinguaLive.PartialSlot";
     private static final int MAXIMUM_TEXT_LENGTH = 3_000;
 
     private static volatile boolean enabled;
@@ -85,6 +86,27 @@ final class DiagnosticTrace {
                 + " retryable=" + failure.retryable
                 + " source=\"" + escaped(failure.source) + "\""
                 + " message=\"" + escaped(failure.message) + "\"");
+    }
+
+    /**
+     * Coalescing counters for one recognition session. {@code coalesced} counts partials that were
+     * replaced before rendering, {@code staleRejected} counts partials dropped because a newer
+     * stable had already been accepted, and {@code pending}/{@code drainScheduled} expose any
+     * leftover state so a stop can be checked for a clean slot.
+     */
+    static void partialSlotSummary(String scope, long offered, long coalesced, long applied,
+                                   long staleRejected, boolean pending, boolean drainScheduled) {
+        if (!enabled) {
+            return;
+        }
+        Log.d(PARTIAL_SLOT_TAG, "scope=" + scope
+                + " event=summary"
+                + " offered=" + offered
+                + " coalesced=" + coalesced
+                + " applied=" + applied
+                + " stale_rejected=" + staleRejected
+                + " pending=" + pending
+                + " drain_scheduled=" + drainScheduled);
     }
 
     static String escaped(String value) {

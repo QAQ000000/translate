@@ -78,6 +78,27 @@ public final class LatestOnlySlotTest {
         assertFalse(slot.isDrainRequested());
     }
 
+    @Test
+    public void countsOffersAndCoalescedReplacements() {
+        LatestOnlySlot<String> slot = new LatestOnlySlot<>();
+
+        assertTrue(slot.offer("first"));
+        assertFalse(slot.offer("second"));
+        assertFalse(slot.offer("third"));
+
+        assertEquals(3L, slot.offeredCount());
+        assertEquals(2L, slot.coalescedCount());
+
+        assertEquals("third", slot.take());
+        slot.offer("fourth");
+        assertEquals(4L, slot.offeredCount());
+        assertEquals(2L, slot.coalescedCount());
+
+        slot.clear();
+        assertEquals(0L, slot.offeredCount());
+        assertEquals(0L, slot.coalescedCount());
+    }
+
     /**
      * Mirrors the service protocol: the producer publishes and posts a drain only when asked, and
      * the consumer takes the newest value, then re-posts while a value is still pending.

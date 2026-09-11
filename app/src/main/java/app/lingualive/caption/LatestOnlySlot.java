@@ -1,6 +1,7 @@
 package app.lingualive.caption;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -17,6 +18,8 @@ import java.util.function.Predicate;
 final class LatestOnlySlot<T> {
     private final AtomicReference<T> latest = new AtomicReference<>();
     private final AtomicBoolean drainRequested = new AtomicBoolean();
+    private final AtomicLong offeredCount = new AtomicLong();
+    private final AtomicLong coalescedCount = new AtomicLong();
 
     /**
      * Publishes {@code value} as the newest pending value.
@@ -28,7 +31,10 @@ final class LatestOnlySlot<T> {
         if (value == null) {
             throw new IllegalArgumentException("LatestOnlySlot rejects null values");
         }
-        latest.set(value);
+        if (latest.getAndSet(value) != null) {
+            coalescedCount.incrementAndGet();
+        }
+        offeredCount.incrementAndGet();
         return drainRequested.compareAndSet(false, true);
     }
 
@@ -46,10 +52,12 @@ final class LatestOnlySlot<T> {
         return latest.get() != null && drainRequested.compareAndSet(false, true);
     }
 
-    /** Drops the pending value and any pending drain request. */
+    /** Drops the pending value and any pending drain request, and resets the burst counters. */
     void clear() {
         latest.set(null);
         drainRequested.set(false);
+        offeredCount.set(0L);
+        coalescedCount.set(0L);
     }
 
     /**
@@ -77,5 +85,15 @@ final class LatestOnlySlot<T> {
 
     boolean isDrainRequested() {
         return drainRequested.get();
+    }
+
+    /** Total values published since the last {@link #clear()}. */
+    long offeredCount() {
+        return offeredCount.get();
+    }
+
+    /** Values that replaced an older pending value instead of being rendered separately. */
+    long coalescedCount() {
+        return coalescedCount.get();
     }
 }

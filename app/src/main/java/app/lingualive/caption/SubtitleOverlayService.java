@@ -124,6 +124,7 @@ public final class SubtitleOverlayService extends Service {
     private static final long DRAFT_TRANSLATION_RESULT_HOLD_MS = 80L;
     private static final long STABLE_PENDING_DRAIN_MS = 1_200L;
     private static final long PARTIAL_DRAIN_DELAY_MS = 32L;
+    private static final long PARTIAL_SUMMARY_INTERVAL = 50L;
     private static final long GRACEFUL_TRANSLATION_DRAIN_MS = 3_000L;
     private static final long GRACEFUL_TRANSLATION_POLL_MS = 50L;
     private static final int REMOTE_STABLE_TRANSLATION_CHARACTERS = 120;
@@ -242,6 +243,8 @@ public final class SubtitleOverlayService extends Service {
     private final LatestOnlySlot<PendingRemoteTranslationPartial> remotePartialSlot =
             new LatestOnlySlot<>();
     private final PartialSequenceGate partialSequenceGate = new PartialSequenceGate();
+    private long appliedPartialCount;
+    private long staleRejectedPartialCount;
     private int startX;
     private int startY;
     private int startWidth;
@@ -2236,24 +2239,41 @@ public final class SubtitleOverlayService extends Service {
         Trace.beginSection("LinguaLive#partialDrain");
         try {
             PendingRecognitionPartial next = recognitionPartialSlot.take();
-            if (next == null) {
-                return;
+            if (next != null && next.controllerGeneration == recognitionGeneration) {
+                if (partialSequenceGate.accepts(next.sessionId, next.sequence)) {
+                    applyRecognitionPartial(next.text, next.eventKey, next.draftTranslationReady);
+                    appliedPartialCount++;
+                    if (appliedPartialCount % PARTIAL_SUMMARY_INTERVAL == 0L) {
+                        logPartialSlotSummary("interval");
+                    }
+                } else {
+                    // A partial produced before the newest accepted stable must not repaint it.
+                    staleRejectedPartialCount++;
+                }
             }
-            if (next.controllerGeneration == recognitionGeneration
-                    && partialSequenceGate.accepts(next.sessionId, next.sequence)) {
-                applyRecognitionPartial(next.text, next.eventKey, next.draftTranslationReady);
-            }
+        } finally {
+            // Re-post whenever a value is still pending, covering a producer that publishes
+            // exactly as this drain finishes.
             if (recognitionPartialSlot.requestDrainIfPending()) {
                 mainHandler.postDelayed(partialDrainRunnable, PARTIAL_DRAIN_DELAY_MS);
             }
-        } finally {
             Trace.endSection();
         }
     }
 
+    private void logPartialSlotSummary(String scope) {
+        DiagnosticTrace.partialSlotSummary(scope, recognitionPartialSlot.offeredCount(),
+                recognitionPartialSlot.coalescedCount(), appliedPartialCount,
+                staleRejectedPartialCount, recognitionPartialSlot.hasPending(),
+                mainHandler.hasCallbacks(partialDrainRunnable));
+    }
+
     private void clearRecognitionPartial() {
+        logPartialSlotSummary("stop");
         recognitionPartialSlot.clear();
         mainHandler.removeCallbacks(partialDrainRunnable);
+        appliedPartialCount = 0L;
+        staleRejectedPartialCount = 0L;
     }
 
     private void applyRecognitionPartial(String text, String eventKey,
