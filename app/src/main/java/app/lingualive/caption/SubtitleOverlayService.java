@@ -627,6 +627,9 @@ public final class SubtitleOverlayService extends Service {
         Button appButton = menuButton("设置", this::openControlApp);
         appButton.setContentDescription("打开实时字幕设置");
         secondMenuRow.addView(appButton);
+        Button closeButton = menuButton("关闭", this::closeOverlayFromMenu);
+        closeButton.setContentDescription("停止识别翻译并关闭悬浮字幕");
+        secondMenuRow.addView(closeButton);
         overlayMenu.addView(secondMenuRow, marginTop(dp(4)));
         overlayRoot.addView(overlayMenu);
 
@@ -3127,6 +3130,12 @@ public final class SubtitleOverlayService extends Service {
             stopForeground(true);
             stopSelf();
         }));
+    }
+
+    private void closeOverlayFromMenu() {
+        activeCaptureGeneration = SettingsBridge.updateCaptureState(
+                this, false, MainActivity.RUNTIME_STOPPED, "");
+        hideOverlay();
     }
 
     private void handleOverlayWindowFailure(String message, RuntimeException error) {
