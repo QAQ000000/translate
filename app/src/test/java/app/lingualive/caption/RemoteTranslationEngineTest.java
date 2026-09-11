@@ -101,6 +101,49 @@ public final class RemoteTranslationEngineTest {
     }
 
     @Test
+    public void acceptsEndTurnStopReasonAsComplete() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"完整译文\"}}\n\n"
+                + "data: {\"type\":\"message_delta\","
+                + "\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n\n";
+
+        assertEquals("完整译文", readStream(stream).text);
+    }
+
+    @Test
+    public void rejectsMaxTokensStopReasonAsTruncated() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"半截译文\"}}\n\n"
+                + "data: {\"type\":\"message_delta\","
+                + "\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n\n";
+
+        try {
+            readStream(stream);
+            fail("Expected OutputTruncatedException");
+        } catch (RemoteTranslationEngine.OutputTruncatedException expected) {
+            assertTrue(expected.getMessage().contains("长度上限"));
+        }
+    }
+
+    @Test
+    public void rejectsMaxTokensStopReasonBeforeDoneMarker() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"半截\"}}\n\n"
+                + "data: {\"type\":\"message_delta\","
+                + "\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\n"
+                + "data: [DONE]\n\n";
+
+        try {
+            readStream(stream);
+            fail("Expected OutputTruncatedException");
+        } catch (RemoteTranslationEngine.OutputTruncatedException expected) {
+            // Expected: truncation is reported even for compat [DONE] terminals.
+        }
+    }
+
+    @Test
     public void errorEventFailsWithoutReturningAccumulatedText() throws Exception {
         String stream = "data: {\"type\":\"content_block_delta\","
                 + "\"delta\":{\"type\":\"text_delta\",\"text\":\"草稿\"}}\n\n"

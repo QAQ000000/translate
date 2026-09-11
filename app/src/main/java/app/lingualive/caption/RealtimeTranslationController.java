@@ -516,7 +516,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
         FailureKind kind;
         boolean retryable;
         FailurePhase resolvedPhase = phase;
-        if (error instanceof MarianTranslationEngine.OutputTruncatedException) {
+        if (error instanceof MarianTranslationEngine.OutputTruncatedException
+                || error instanceof RemoteTranslationEngine.OutputTruncatedException) {
             resolvedPhase = FailurePhase.OUTPUT;
             kind = FailureKind.OUTPUT_TRUNCATED;
             retryable = false;

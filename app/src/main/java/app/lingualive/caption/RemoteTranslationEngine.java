@@ -189,6 +189,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
         long firstDeltaAt = -1L;
         int deltaCount = 0;
         boolean terminalSeen = false;
+        String stopReason = "";
         String line;
         while ((line = reader.readLine()) != null) {
             if (!line.startsWith("data:")) {
@@ -214,6 +215,16 @@ final class RemoteTranslationEngine implements AutoCloseable {
                         ? "远程翻译返回错误"
                         : error.optString("message", "远程翻译返回错误"));
             }
+            if ("message_delta".equals(type)) {
+                JSONObject deltaPayload = event.optJSONObject("delta");
+                if (deltaPayload != null) {
+                    String reason = deltaPayload.optString("stop_reason", "");
+                    if (!reason.isEmpty()) {
+                        stopReason = reason;
+                    }
+                }
+                continue;
+            }
             String delta = textDelta(event);
             if (delta.isEmpty()) {
                 continue;
@@ -231,6 +242,9 @@ final class RemoteTranslationEngine implements AutoCloseable {
         }
         if (!terminalSeen) {
             throw new EOFException("远程翻译流在完成事件前断开");
+        }
+        if ("max_tokens".equals(stopReason)) {
+            throw new OutputTruncatedException();
         }
         String translation = result.toString().trim();
         if (listener != null && !translation.isEmpty()) {
@@ -258,7 +272,11 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private static String translationInstruction(String inputLanguage, String targetLanguage) {
         return "Translate live subtitles from " + languageName(inputLanguage)
                 + " to " + languageName(targetLanguage) + ". "
-                + "Return only the translation. Preserve names, numbers, tone and punctuation. "
+                + "The user message may start with an optional \"Previous context:\" line; "
+                + "it is provided only to disambiguate the subtitle and must never be "
+                + "translated, repeated or echoed. When it is present, translate only the "
+                + "text after \"Current subtitle:\". Return only the translation. "
+                + "Preserve names, numbers, tone and punctuation. "
                 + "Do not explain, summarize or invent text that the speaker has not completed.";
     }
 
@@ -412,6 +430,13 @@ final class RemoteTranslationEngine implements AutoCloseable {
             super("远程 API 返回 HTTP " + statusCode
                     + (detail == null || detail.isEmpty() ? "" : "：" + detail));
             this.statusCode = statusCode;
+        }
+    }
+
+    /** The stream ended because the server hit max_tokens; the text is incomplete. */
+    static final class OutputTruncatedException extends Exception {
+        OutputTruncatedException() {
+            super("远程翻译输出达到长度上限，结果不完整");
         }
     }
 }
