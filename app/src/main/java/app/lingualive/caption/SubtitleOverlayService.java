@@ -218,6 +218,8 @@ public final class SubtitleOverlayService extends Service {
     private long activeTranslationControllerRequestId = -1L;
     private int consecutiveTranslationFailures;
     private long translationCircuitOpenUntilMs;
+    private final TranslationProductionControl translationProductionControl =
+            new TranslationProductionControl();
     private final Set<String> consumedRecognitionEvents =
             Collections.synchronizedSet(new HashSet<>());
     private int activeFontSize = 26;
@@ -1622,6 +1624,7 @@ public final class SubtitleOverlayService extends Service {
                 engineName, targetLanguage, fixedTarget, translationCpuMask);
         consecutiveTranslationFailures = 0;
         translationCircuitOpenUntilMs = 0L;
+        translationProductionControl.onConfigurationChanged();
         translationStatus = "加载模型";
         updateTranslationView();
         createTranslationController();
@@ -1660,6 +1663,7 @@ public final class SubtitleOverlayService extends Service {
                 apiUrl, model, apiKey, inputLanguage, targetLanguage);
         consecutiveTranslationFailures = 0;
         translationCircuitOpenUntilMs = 0L;
+        translationProductionControl.onConfigurationChanged();
         translationStatus = "连接远程模型";
         updateTranslationView();
         createTranslationController();
@@ -1864,6 +1868,11 @@ public final class SubtitleOverlayService extends Service {
                     : Long.MAX_VALUE;
             if (failure.retryable) {
                 scheduleTranslationRecovery(TranslationRecoveryPolicy.CIRCUIT_OPEN_MS);
+            } else {
+                // Permanent failure: stop queueing work the current configuration can
+                // never complete; production resumes only after the configuration changes.
+                translationProductionControl.onPermanentFailure();
+                translationRequests.clear();
             }
         } else {
             scheduleTranslationRecovery(
@@ -2683,6 +2692,7 @@ public final class SubtitleOverlayService extends Service {
         translationControllerEpoch++;
         consecutiveTranslationFailures = 0;
         translationCircuitOpenUntilMs = 0L;
+        translationProductionControl.onConfigurationChanged();
         translationRequests.clear();
         semanticTranslationBuffer.clear();
         stableSourceBuffer.clear();
@@ -2705,6 +2715,11 @@ public final class SubtitleOverlayService extends Service {
 
     private void queueRecognizedTranslation(String text, boolean stable, String eventKey,
                                              boolean endpoint) {
+        if (!translationProductionControl.shouldProduce(translationRequests.hasPending())) {
+            // Permanent failure waits for a new configuration; overload waits for the
+            // queue to drain. The ASR source subtitle is unaffected either way.
+            return;
+        }
         if (text == null || !UnicodeText.hasWordContent(text)) {
             return;
         }
@@ -2729,7 +2744,8 @@ public final class SubtitleOverlayService extends Service {
                     eventKey);
         }
         if (translationRequests.consumeOverload()) {
-            translationStatus = "翻译积压，正在追赶；已暂停草稿";
+            translationProductionControl.onOverload();
+            translationStatus = "翻译已暂停：积压过多，建议更换更快的翻译模型";
             translationRequests.clearDraft();
             updateTranslationView();
         }
