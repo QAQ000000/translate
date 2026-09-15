@@ -2,6 +2,13 @@
 
 本文记录 LinguaLive 的用户可见变化。版本号与 `app/build.gradle` 保持一致。
 
+## 0.3.26 (41) - 2026-09-15
+
+### 改进
+
+- Anthropic 远程模型与 OpenAI Responses 兼容模型改为翻译模型列表中的两个独立选项，并分别保存地址、模型名和 API Key。
+- OpenAI 兼容模型使用 Base URL 配置，默认 `https://api.deepseek.com`，请求时自动补全 `/responses`。
+
 ## 0.3.25 (40) - 2026-09-15
 
 ### 新增

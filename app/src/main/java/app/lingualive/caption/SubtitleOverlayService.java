@@ -1542,9 +1542,12 @@ public final class SubtitleOverlayService extends Service {
             return;
         }
         String engineName = intent.getStringExtra(EXTRA_TRANSLATION_ENGINE);
-        boolean remote = "anthropic-remote".equalsIgnoreCase(engineName);
-        if (remote) {
-            configureRemoteTranslation();
+        boolean anthropicRemote = "anthropic-remote".equalsIgnoreCase(engineName);
+        boolean openAiRemote = "openai-responses-remote".equalsIgnoreCase(engineName);
+        if (anthropicRemote || openAiRemote) {
+            configureRemoteTranslation(openAiRemote
+                    ? RemoteApiFormat.OPENAI_RESPONSES
+                    : RemoteApiFormat.ANTHROPIC_MESSAGES);
             return;
         }
         String modelPath = intent == null ? null : intent.getStringExtra(EXTRA_TRANSLATION_MODEL_PATH);
@@ -1630,18 +1633,21 @@ public final class SubtitleOverlayService extends Service {
         createTranslationController();
     }
 
-    private void configureRemoteTranslation() {
-        String apiUrl = SettingsBridge.getString(this,
-                MainActivity.PREF_REMOTE_TRANSLATION_API_URL,
-                MainActivity.DEFAULT_REMOTE_TRANSLATION_API_URL);
-        String model = SettingsBridge.getString(this,
-                MainActivity.PREF_REMOTE_TRANSLATION_MODEL,
-                MainActivity.DEFAULT_REMOTE_TRANSLATION_MODEL);
-        String apiKey = SettingsBridge.getString(this,
-                MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
-        RemoteApiFormat apiFormat = RemoteApiFormat.fromId(SettingsBridge.getString(this,
-                MainActivity.PREF_REMOTE_TRANSLATION_API_FORMAT,
-                RemoteApiFormat.ANTHROPIC_MESSAGES.id));
+    private void configureRemoteTranslation(RemoteApiFormat apiFormat) {
+        boolean openAi = apiFormat == RemoteApiFormat.OPENAI_RESPONSES;
+        String apiUrl = SettingsBridge.getString(this, openAi
+                        ? MainActivity.PREF_OPENAI_TRANSLATION_BASE_URL
+                        : MainActivity.PREF_REMOTE_TRANSLATION_API_URL,
+                openAi ? MainActivity.DEFAULT_OPENAI_TRANSLATION_BASE_URL
+                        : MainActivity.DEFAULT_REMOTE_TRANSLATION_API_URL);
+        String model = SettingsBridge.getString(this, openAi
+                        ? MainActivity.PREF_OPENAI_TRANSLATION_MODEL
+                        : MainActivity.PREF_REMOTE_TRANSLATION_MODEL,
+                openAi ? MainActivity.DEFAULT_OPENAI_TRANSLATION_MODEL
+                        : MainActivity.DEFAULT_REMOTE_TRANSLATION_MODEL);
+        String apiKey = SettingsBridge.getString(this, openAi
+                ? MainActivity.PREF_OPENAI_TRANSLATION_API_KEY
+                : MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
         apiUrl = apiUrl == null ? "" : apiUrl.trim();
         model = model == null ? "" : model.trim();
         apiKey = apiKey == null ? "" : apiKey.trim();

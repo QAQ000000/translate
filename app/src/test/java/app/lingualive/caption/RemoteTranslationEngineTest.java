@@ -86,6 +86,21 @@ public final class RemoteTranslationEngineTest {
     }
 
     @Test
+    public void openAiBaseUrlResolvesToResponsesEndpoint() {
+        assertEquals("https://api.deepseek.com/responses",
+                RemoteTranslationEngine.normalizeApiUrl(
+                        "https://api.deepseek.com/", RemoteApiFormat.OPENAI_RESPONSES));
+        assertEquals("https://api.openai.com/v1/responses",
+                RemoteTranslationEngine.normalizeApiUrl(
+                        "https://api.openai.com/v1/responses",
+                        RemoteApiFormat.OPENAI_RESPONSES));
+        assertEquals("https://api.deepseek.com/anthropic/v1/messages",
+                RemoteTranslationEngine.normalizeApiUrl(
+                        "https://api.deepseek.com/anthropic/v1/messages",
+                        RemoteApiFormat.ANTHROPIC_MESSAGES));
+    }
+
+    @Test
     public void openAiDoneTextDoesNotDuplicateStreamedDeltas() throws Exception {
         String stream = "data: {\"type\":\"response.output_text.delta\","
                 + "\"delta\":\"完整\"}\n\n"
@@ -129,7 +144,7 @@ public final class RemoteTranslationEngineTest {
         AtomicReference<Request> captured = new AtomicReference<>();
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RemoteTranslationEngine engine = new RemoteTranslationEngine(
-                "https://api.example.test/v1/responses", "test-model", "test-key",
+                "https://api.example.test/v1", "test-model", "test-key",
                 RemoteApiFormat.OPENAI_RESPONSES,
                 request -> {
                     captured.set(request);
@@ -139,6 +154,7 @@ public final class RemoteTranslationEngineTest {
         try {
             engine.translate("Current subtitle: hello", "en", "zh", null);
             Request request = captured.get();
+            assertEquals("https://api.example.test/v1/responses", request.url().toString());
             assertEquals("Bearer test-key", request.header("Authorization"));
             assertEquals(null, request.header("x-api-key"));
             Buffer buffer = new Buffer();

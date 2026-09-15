@@ -80,11 +80,11 @@ final class RemoteTranslationEngine implements AutoCloseable {
                             MonotonicClock clock,
                             ScheduledExecutorService watchdogScheduler,
                             long requestDeadlineMs) {
-        this.apiUrl = require(apiUrl, "远程 API 地址为空");
-        this.model = require(model, "远程模型名为空");
-        this.apiKey = require(apiKey, "远程 API Key 为空");
         this.apiFormat = apiFormat == null
                 ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
+        this.apiUrl = normalizeApiUrl(require(apiUrl, "远程 API 地址为空"), this.apiFormat);
+        this.model = require(model, "远程模型名为空");
+        this.apiKey = require(apiKey, "远程 API Key 为空");
         if (!this.apiUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
             throw new IllegalArgumentException("远程 API 必须使用 HTTPS");
         }
@@ -419,6 +419,17 @@ final class RemoteTranslationEngine implements AutoCloseable {
             throw new IllegalArgumentException(message);
         }
         return result;
+    }
+
+    static String normalizeApiUrl(String value, RemoteApiFormat apiFormat) {
+        String url = value == null ? "" : value.trim();
+        if (apiFormat != RemoteApiFormat.OPENAI_RESPONSES || url.isEmpty()) {
+            return url;
+        }
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        return url.endsWith("/responses") ? url : url + "/responses";
     }
 
     private static ScheduledExecutorService newWatchdogScheduler() {

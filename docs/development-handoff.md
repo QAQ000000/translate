@@ -72,9 +72,10 @@ git diff --stat
 ### 翻译
 
 - 本地引擎：Marian/OPUS-MT ONNX、Bergamot、llama.cpp GGUF/HY-MT1.5。
-- 远程引擎：用户显式选择 Anthropic Messages 或 OpenAI Responses 格式，并配置完整
-  HTTPS 端点、模型名和 API Key；默认仍是 DeepSeek Anthropic 端点与
-  `deepseek-v4-flash`，应用不附带密钥。
+- 远程引擎在翻译模型列表中有两个独立模型项：Anthropic Messages 项配置完整 HTTPS
+  端点，OpenAI Responses 项配置 Base URL；两项使用不同的偏好键保存地址、模型名和
+  API Key。OpenAI 项默认 Base URL 为 `https://api.deepseek.com`、默认模型为
+  `deepseek-flash`，请求时自动在 Base URL 后补 `/responses`。应用不附带密钥。
 - 远程翻译只发送识别文字和必要上下文，不发送音频；SSE 增量译文会更新当前 draft，
   最终结果再提交为正式字幕。
 - Responses 请求使用 `instructions`、字符串 `input`、`stream:true`、

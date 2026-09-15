@@ -95,13 +95,20 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final String PREF_ASR_MODEL = "asr_model_id";
     private static final String PREF_TRANSLATION_MODEL = "translation_model_id";
     static final String REMOTE_TRANSLATION_MODEL_ID = "remote_anthropic";
+    static final String OPENAI_TRANSLATION_MODEL_ID = "remote_openai_responses";
     static final String PREF_REMOTE_TRANSLATION_API_URL = "remote_translation_api_url";
     static final String PREF_REMOTE_TRANSLATION_MODEL = "remote_translation_model";
     static final String PREF_REMOTE_TRANSLATION_API_KEY = "remote_translation_api_key";
-    static final String PREF_REMOTE_TRANSLATION_API_FORMAT = "remote_translation_api_format";
+    private static final String LEGACY_REMOTE_TRANSLATION_API_FORMAT =
+            "remote_translation_api_format";
     static final String DEFAULT_REMOTE_TRANSLATION_API_URL =
             "https://api.deepseek.com/anthropic/v1/messages";
     static final String DEFAULT_REMOTE_TRANSLATION_MODEL = "deepseek-v4-flash";
+    static final String PREF_OPENAI_TRANSLATION_BASE_URL = "openai_translation_base_url";
+    static final String PREF_OPENAI_TRANSLATION_MODEL = "openai_translation_model";
+    static final String PREF_OPENAI_TRANSLATION_API_KEY = "openai_translation_api_key";
+    static final String DEFAULT_OPENAI_TRANSLATION_BASE_URL = "https://api.deepseek.com";
+    static final String DEFAULT_OPENAI_TRANSLATION_MODEL = "deepseek-flash";
     private static final String PREF_TRANSLATION_ENABLED = "translation_enabled";
     private static final String PREF_INPUT_LANGUAGE = "input_language";
     private static final String PREF_TARGET_LANGUAGE = "target_language";
@@ -208,10 +215,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private LinearLayout asrModelAdvancedSection;
     private LinearLayout translationModelAdvancedSection;
     private LinearLayout remoteTranslationSettings;
-    private RadioGroup remoteTranslationApiFormatGroup;
     private EditText remoteTranslationApiUrlInput;
     private EditText remoteTranslationModelInput;
     private EditText remoteTranslationApiKeyInput;
+    private LinearLayout openAiTranslationSettings;
+    private EditText openAiTranslationBaseUrlInput;
+    private EditText openAiTranslationModelInput;
+    private EditText openAiTranslationApiKeyInput;
     private Button asrModelAdvancedButton;
     private Button translationModelAdvancedButton;
     private RadioGroup audioSourceGroup;
@@ -226,8 +236,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private int automaticDownloadRadioId;
     private int modelScopeDownloadRadioId;
     private int huggingFaceDownloadRadioId;
-    private int anthropicApiFormatRadioId;
-    private int openAiResponsesApiFormatRadioId;
     private View translationModelRow;
     private View targetLanguageRow;
     private View[] mainPages;
@@ -312,6 +320,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         selectedMainPage = savedInstanceState == null
                 ? 0 : savedInstanceState.getInt(STATE_SELECTED_MAIN_PAGE, 0);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        migrateCombinedRemoteTranslationSettings();
         modelCatalog = loadModelCatalog();
         if (!preferences.contains(PREF_CAPTURE_DESIRED)) {
             SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
@@ -330,6 +339,33 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         uiReady = true;
         preferences.registerOnSharedPreferenceChangeListener(capturePreferenceListener);
         refreshModels();
+    }
+
+    private void migrateCombinedRemoteTranslationSettings() {
+        if (!"openai_responses".equals(preferences.getString(
+                LEGACY_REMOTE_TRANSLATION_API_FORMAT, ""))) {
+            return;
+        }
+        SharedPreferences.Editor editor = preferences.edit();
+        if (!preferences.contains(PREF_OPENAI_TRANSLATION_BASE_URL)) {
+            editor.putString(PREF_OPENAI_TRANSLATION_BASE_URL,
+                    preferences.getString(PREF_REMOTE_TRANSLATION_API_URL,
+                            DEFAULT_OPENAI_TRANSLATION_BASE_URL));
+        }
+        if (!preferences.contains(PREF_OPENAI_TRANSLATION_MODEL)) {
+            editor.putString(PREF_OPENAI_TRANSLATION_MODEL,
+                    preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
+                            DEFAULT_OPENAI_TRANSLATION_MODEL));
+        }
+        if (!preferences.contains(PREF_OPENAI_TRANSLATION_API_KEY)) {
+            editor.putString(PREF_OPENAI_TRANSLATION_API_KEY,
+                    preferences.getString(PREF_REMOTE_TRANSLATION_API_KEY, ""));
+        }
+        if (REMOTE_TRANSLATION_MODEL_ID.equals(
+                preferences.getString(PREF_TRANSLATION_MODEL, ""))) {
+            editor.putString(PREF_TRANSLATION_MODEL, OPENAI_TRANSLATION_MODEL_ID);
+        }
+        editor.remove(LEGACY_REMOTE_TRANSLATION_API_FORMAT).apply();
     }
 
     @Override
@@ -604,6 +640,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         modelsContent.addView(translationModelPicker);
         remoteTranslationSettings = createRemoteTranslationSettings();
         modelsContent.addView(remoteTranslationSettings,
+                views.margins(0, ui.spacingCompact, 0, 0));
+        openAiTranslationSettings = createOpenAiTranslationSettings();
+        modelsContent.addView(openAiTranslationSettings,
                 views.margins(0, ui.spacingCompact, 0, 0));
         translationModelAdvancedButton = views.textButton("显示性能与高级设置");
         translationModelAdvancedButton.setId(R.id.action_translation_model_advanced);
@@ -1138,39 +1177,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         section.setBackground(views.roundedBackground(ui.surface, 8, views.dp(1), ui.outline));
 
         TextView description = views.sectionDescription(
-                "支持 Anthropic Messages 和 OpenAI Responses 流式接口。配置只保存在本机应用私有存储中。");
+                "使用 Anthropic Messages 兼容流式接口。配置只保存在本机应用私有存储中。");
         section.addView(description);
-
-        section.addView(views.fieldLabel("API 格式"),
-                views.margins(0, ui.spacingCompact, 0, 0));
-        remoteTranslationApiFormatGroup = new RadioGroup(this);
-        remoteTranslationApiFormatGroup.setOrientation(RadioGroup.HORIZONTAL);
-        remoteTranslationApiFormatGroup.setPadding(
-                views.dp(3), views.dp(3), views.dp(3), views.dp(3));
-        remoteTranslationApiFormatGroup.setBackground(views.segmentedContainerBackground());
-        RadioButton anthropic = new RadioButton(this);
-        anthropicApiFormatRadioId = R.id.remote_api_format_anthropic;
-        anthropic.setId(anthropicApiFormatRadioId);
-        anthropic.setText("Anthropic");
-        anthropic.setContentDescription("Anthropic Messages API");
-        views.configureSegmentButton(anthropic);
-        remoteTranslationApiFormatGroup.addView(anthropic, new RadioGroup.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        RadioButton responses = new RadioButton(this);
-        openAiResponsesApiFormatRadioId = R.id.remote_api_format_openai_responses;
-        responses.setId(openAiResponsesApiFormatRadioId);
-        responses.setText("Responses");
-        responses.setContentDescription("OpenAI Responses API");
-        views.configureSegmentButton(responses);
-        remoteTranslationApiFormatGroup.addView(responses, new RadioGroup.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        RemoteApiFormat savedFormat = selectedRemoteApiFormat();
-        remoteTranslationApiFormatGroup.check(savedFormat == RemoteApiFormat.OPENAI_RESPONSES
-                ? openAiResponsesApiFormatRadioId : anthropicApiFormatRadioId);
-        views.refreshSegmentedGroup(remoteTranslationApiFormatGroup);
-        remoteTranslationApiFormatGroup.setOnCheckedChangeListener((group, checkedId) ->
-                views.refreshSegmentedGroup(group));
-        section.addView(remoteTranslationApiFormatGroup);
 
         section.addView(views.fieldLabel("API 地址"), views.margins(0, ui.spacingCompact, 0, 0));
         remoteTranslationApiUrlInput = views.remoteConfigInput(
@@ -1210,7 +1218,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String apiUrl = textValue(remoteTranslationApiUrlInput);
         String model = textValue(remoteTranslationModelInput);
         String apiKey = textValue(remoteTranslationApiKeyInput);
-        RemoteApiFormat apiFormat = selectedRemoteApiFormatFromControls();
         String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -1220,35 +1227,97 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .putString(PREF_REMOTE_TRANSLATION_API_URL, apiUrl)
                 .putString(PREF_REMOTE_TRANSLATION_MODEL, model)
                 .putString(PREF_REMOTE_TRANSLATION_API_KEY, apiKey)
-                .putString(PREF_REMOTE_TRANSLATION_API_FORMAT, apiFormat.id)
                 .apply();
-        Toast.makeText(this, "远程模型配置已保存", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Anthropic 模型配置已保存", Toast.LENGTH_SHORT).show();
+        onConfigurationChanged();
+    }
+
+    private LinearLayout createOpenAiTranslationSettings() {
+        LinearLayout section = new LinearLayout(this);
+        section.setId(R.id.openai_translation_settings);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(ui.spacingItem, ui.spacingCompact,
+                ui.spacingItem, ui.spacingItem);
+        section.setBackground(views.roundedBackground(ui.surface, 8, views.dp(1), ui.outline));
+
+        section.addView(views.sectionDescription(
+                "使用 OpenAI Responses 兼容流式接口。Base URL 默认使用 DeepSeek。"));
+        section.addView(views.fieldLabel("Base URL"),
+                views.margins(0, ui.spacingCompact, 0, 0));
+        openAiTranslationBaseUrlInput = views.remoteConfigInput(
+                R.id.input_openai_translation_base_url,
+                DEFAULT_OPENAI_TRANSLATION_BASE_URL,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        openAiTranslationBaseUrlInput.setText(preferences.getString(
+                PREF_OPENAI_TRANSLATION_BASE_URL, DEFAULT_OPENAI_TRANSLATION_BASE_URL));
+        section.addView(openAiTranslationBaseUrlInput);
+
+        section.addView(views.fieldLabel("模型名"),
+                views.margins(0, ui.spacingCompact, 0, 0));
+        openAiTranslationModelInput = views.remoteConfigInput(
+                R.id.input_openai_translation_model, "模型名称", InputType.TYPE_CLASS_TEXT);
+        openAiTranslationModelInput.setText(preferences.getString(
+                PREF_OPENAI_TRANSLATION_MODEL, DEFAULT_OPENAI_TRANSLATION_MODEL));
+        section.addView(openAiTranslationModelInput);
+
+        section.addView(views.fieldLabel("API Key"),
+                views.margins(0, ui.spacingCompact, 0, 0));
+        openAiTranslationApiKeyInput = views.remoteConfigInput(
+                R.id.input_openai_translation_api_key, "输入 API Key",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        openAiTranslationApiKeyInput.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        openAiTranslationApiKeyInput.setText(preferences.getString(
+                PREF_OPENAI_TRANSLATION_API_KEY, ""));
+        section.addView(openAiTranslationApiKeyInput);
+
+        Button save = views.compactOutlinedButton("保存 OpenAI 配置");
+        save.setId(R.id.action_save_openai_translation);
+        save.setOnClickListener(view -> saveOpenAiTranslationSettings());
+        section.addView(save, views.margins(0, ui.spacingItem, 0, 0));
+        section.setVisibility(View.GONE);
+        return section;
+    }
+
+    private void saveOpenAiTranslationSettings() {
+        String baseUrl = textValue(openAiTranslationBaseUrlInput);
+        String model = textValue(openAiTranslationModelInput);
+        String apiKey = textValue(openAiTranslationApiKeyInput);
+        String error = remoteTranslationConfigurationError(baseUrl, model, apiKey);
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        preferences.edit()
+                .putString(PREF_OPENAI_TRANSLATION_BASE_URL, baseUrl)
+                .putString(PREF_OPENAI_TRANSLATION_MODEL, model)
+                .putString(PREF_OPENAI_TRANSLATION_API_KEY, apiKey)
+                .apply();
+        Toast.makeText(this, "OpenAI 兼容模型配置已保存", Toast.LENGTH_SHORT).show();
         onConfigurationChanged();
     }
 
     private boolean isRemoteTranslationSelected() {
+        return isAnthropicTranslationSelected() || isOpenAiTranslationSelected();
+    }
+
+    private boolean isAnthropicTranslationSelected() {
         return REMOTE_TRANSLATION_MODEL_ID.equals(
                 preferences.getString(PREF_TRANSLATION_MODEL, ""));
     }
 
-    private RemoteApiFormat selectedRemoteApiFormat() {
-        return RemoteApiFormat.fromId(preferences.getString(
-                PREF_REMOTE_TRANSLATION_API_FORMAT,
-                RemoteApiFormat.ANTHROPIC_MESSAGES.id));
-    }
-
-    private RemoteApiFormat selectedRemoteApiFormatFromControls() {
-        return remoteTranslationApiFormatGroup != null
-                && remoteTranslationApiFormatGroup.getCheckedRadioButtonId()
-                == openAiResponsesApiFormatRadioId
-                ? RemoteApiFormat.OPENAI_RESPONSES
-                : RemoteApiFormat.ANTHROPIC_MESSAGES;
+    private boolean isOpenAiTranslationSelected() {
+        return OPENAI_TRANSLATION_MODEL_ID.equals(
+                preferences.getString(PREF_TRANSLATION_MODEL, ""));
     }
 
     private void updateRemoteTranslationSettingsVisibility() {
         if (remoteTranslationSettings != null) {
             remoteTranslationSettings.setVisibility(
-                    isRemoteTranslationSelected() ? View.VISIBLE : View.GONE);
+                    isAnthropicTranslationSelected() ? View.VISIBLE : View.GONE);
+        }
+        if (openAiTranslationSettings != null) {
+            openAiTranslationSettings.setVisibility(
+                    isOpenAiTranslationSelected() ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1770,6 +1839,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelRepository.ModelInfo translation = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
         boolean remoteTranslation = isRemoteTranslationSelected();
+        boolean openAiTranslation = isOpenAiTranslationSelected();
         Intent intent = new Intent(this, SubtitleOverlayService.class);
         intent.setAction(action);
         intent.putExtra(SubtitleOverlayService.EXTRA_TEXT, subtitleInput.getText().toString());
@@ -1785,8 +1855,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_MODEL, asr == null ? "" : asr.name);
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL,
                 remoteTranslation
-                        ? preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
-                        DEFAULT_REMOTE_TRANSLATION_MODEL)
+                        ? preferences.getString(openAiTranslation
+                                        ? PREF_OPENAI_TRANSLATION_MODEL
+                                        : PREF_REMOTE_TRANSLATION_MODEL,
+                                openAiTranslation
+                                        ? DEFAULT_OPENAI_TRANSLATION_MODEL
+                                        : DEFAULT_REMOTE_TRANSLATION_MODEL)
                         : (translation == null ? "" : translation.name));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL_PATH,
                 translation == null || translation.entryFile == null
@@ -1794,7 +1868,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_MODEL_DIRECTORY,
                 translation == null ? "" : translation.directory.getAbsolutePath());
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_ENGINE,
-                remoteTranslation ? "anthropic-remote"
+                remoteTranslation ? (openAiTranslation
+                        ? "openai-responses-remote" : "anthropic-remote")
                         : (translation == null ? "" : translation.engine));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_FORMAT,
                 translation == null ? "" : translation.format);
@@ -2520,12 +2595,19 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void probeRemoteTranslationModel(ModelOperationCoordinator.Handle handle) {
-        String apiUrl = preferences.getString(PREF_REMOTE_TRANSLATION_API_URL,
-                DEFAULT_REMOTE_TRANSLATION_API_URL).trim();
-        String model = preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
-                DEFAULT_REMOTE_TRANSLATION_MODEL).trim();
-        String apiKey = preferences.getString(PREF_REMOTE_TRANSLATION_API_KEY, "").trim();
-        RemoteApiFormat apiFormat = selectedRemoteApiFormat();
+        boolean openAi = isOpenAiTranslationSelected();
+        String apiUrl = preferences.getString(openAi
+                        ? PREF_OPENAI_TRANSLATION_BASE_URL : PREF_REMOTE_TRANSLATION_API_URL,
+                openAi ? DEFAULT_OPENAI_TRANSLATION_BASE_URL
+                        : DEFAULT_REMOTE_TRANSLATION_API_URL).trim();
+        String model = preferences.getString(openAi
+                        ? PREF_OPENAI_TRANSLATION_MODEL : PREF_REMOTE_TRANSLATION_MODEL,
+                openAi ? DEFAULT_OPENAI_TRANSLATION_MODEL
+                        : DEFAULT_REMOTE_TRANSLATION_MODEL).trim();
+        String apiKey = preferences.getString(openAi
+                ? PREF_OPENAI_TRANSLATION_API_KEY : PREF_REMOTE_TRANSLATION_API_KEY, "").trim();
+        RemoteApiFormat apiFormat = openAi
+                ? RemoteApiFormat.OPENAI_RESPONSES : RemoteApiFormat.ANTHROPIC_MESSAGES;
         String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
         if (error != null) {
             ModelOperationCoordinator.complete(handle, false, error, ui.stateWarning);
@@ -2714,7 +2796,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return;
         }
         String wanted = preferences.getString(preferenceKey, "");
-        if (allowsRemote && REMOTE_TRANSLATION_MODEL_ID.equals(wanted)) {
+        if (allowsRemote && (REMOTE_TRANSLATION_MODEL_ID.equals(wanted)
+                || OPENAI_TRANSLATION_MODEL_ID.equals(wanted))) {
             renderRemoteTranslationPicker();
         } else if (!models.isEmpty()) {
             int selection = defaultModelSelection(models);
@@ -2752,10 +2835,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (translationModelPicker == null) {
             return;
         }
-        translationModelPicker.setText(views.styledModelChoice(
-                "远程模型\nAnthropic Messages / OpenAI Responses · 质量与速度取决于服务商"));
+        boolean openAi = isOpenAiTranslationSelected();
+        translationModelPicker.setText(views.styledModelChoice(openAi
+                ? "OpenAI 兼容模型\nResponses API · 用户配置 Base URL、模型和 Key"
+                : "远程模型\nAnthropic Messages API · 质量与速度取决于服务商"));
         translationModelPicker.setContentDescription(
-                "当前翻译模型：远程模型。点击更换模型");
+                "当前翻译模型：" + (openAi ? "OpenAI 兼容模型" : "远程模型")
+                        + "。点击更换模型");
         views.setStateDescription(translationModelPicker, "已配置，当前已选择");
     }
 
@@ -2826,7 +2912,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             }
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setGravity(Gravity.BOTTOM);
-            int height = models.size() + (allowsRemote ? 1 : 0) > 5
+            int height = models.size() + (allowsRemote ? 2 : 0) > 5
                     ? (int) (getResources().getDisplayMetrics().heightPixels * 0.78f)
                     : ViewGroup.LayoutParams.WRAP_CONTENT;
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height);
@@ -2845,11 +2931,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(
                 java.util.Locale.ROOT);
         if (allowsRemote && (normalizedQuery.isEmpty()
-                || "远程模型 anthropic openai responses api".contains(normalizedQuery))) {
+                || "远程模型 anthropic messages api".contains(normalizedQuery))) {
             matchCount++;
             RadioButton remoteChoice = new RadioButton(this);
             remoteChoice.setText(views.styledModelChoice(
-                    "远程模型\nAnthropic Messages / OpenAI Responses · 用户自定义地址、模型和 Key"));
+                    "远程模型\nAnthropic Messages API · 用户自定义地址、模型和 Key"));
             remoteChoice.setChecked(REMOTE_TRANSLATION_MODEL_ID.equals(selectedId));
             remoteChoice.setButtonTintList(new ColorStateList(
                     new int[][]{
@@ -2867,10 +2953,38 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             views.setStateDescription(remoteChoice,
                     remoteChoice.isChecked() ? "已选择" : "未选择");
             remoteChoice.setOnClickListener(view -> {
-                selectRemoteTranslationModel();
+                selectRemoteTranslationModel(REMOTE_TRANSLATION_MODEL_ID);
                 dialog.dismiss();
             });
             choices.addView(remoteChoice, views.margins(0, views.dp(6), 0, 0));
+        }
+        if (allowsRemote && (normalizedQuery.isEmpty()
+                || "openai 兼容模型 responses api deepseek".contains(normalizedQuery))) {
+            matchCount++;
+            RadioButton openAiChoice = new RadioButton(this);
+            openAiChoice.setText(views.styledModelChoice(
+                    "OpenAI 兼容模型\nResponses API · 默认 DeepSeek Base URL"));
+            openAiChoice.setChecked(OPENAI_TRANSLATION_MODEL_ID.equals(selectedId));
+            openAiChoice.setButtonTintList(new ColorStateList(
+                    new int[][]{
+                            new int[]{android.R.attr.state_checked},
+                            new int[]{}
+                    },
+                    new int[]{ui.actionPrimary, ui.contentSecondary}));
+            views.configureModelChoiceText(openAiChoice, true);
+            openAiChoice.setBackground(views.rippleBackground(
+                    views.roundedBackground(openAiChoice.isChecked()
+                                    ? ui.actionPrimaryContainer : Color.TRANSPARENT,
+                            8, 0, Color.TRANSPARENT), 8, ui.ripple));
+            openAiChoice.setContentDescription("OpenAI 兼容模型"
+                    + (openAiChoice.isChecked() ? "，当前已选择" : ""));
+            views.setStateDescription(openAiChoice,
+                    openAiChoice.isChecked() ? "已选择" : "未选择");
+            openAiChoice.setOnClickListener(view -> {
+                selectRemoteTranslationModel(OPENAI_TRANSLATION_MODEL_ID);
+                dialog.dismiss();
+            });
+            choices.addView(openAiChoice, views.margins(0, views.dp(6), 0, 0));
         }
         for (ModelRepository.ModelInfo model : models) {
             if (!ModelProfile.matchesSearch(model, query)) {
@@ -2925,9 +3039,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         onConfigurationChanged();
     }
 
-    private void selectRemoteTranslationModel() {
+    private void selectRemoteTranslationModel(String modelId) {
         preferences.edit().putString(
-                PREF_TRANSLATION_MODEL, REMOTE_TRANSLATION_MODEL_ID).apply();
+                PREF_TRANSLATION_MODEL, modelId).apply();
         renderRemoteTranslationPicker();
         updateRemoteTranslationSettingsVisibility();
         updateModelProfileHints();
@@ -3069,10 +3183,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (!translationEnabled) {
             translationText = "已关闭";
         } else if (isRemoteTranslationSelected()) {
-            String remoteModel = preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
-                    DEFAULT_REMOTE_TRANSLATION_MODEL);
-            translationText = "远程模型（" + remoteModel + " / "
-                    + selectedRemoteApiFormat().displayName + "）";
+            boolean openAi = isOpenAiTranslationSelected();
+            String remoteModel = preferences.getString(openAi
+                            ? PREF_OPENAI_TRANSLATION_MODEL : PREF_REMOTE_TRANSLATION_MODEL,
+                    openAi ? DEFAULT_OPENAI_TRANSLATION_MODEL
+                            : DEFAULT_REMOTE_TRANSLATION_MODEL);
+            translationText = (openAi ? "OpenAI 兼容模型（" : "远程模型（")
+                    + remoteModel + " / "
+                    + (openAi ? "Responses API" : "Anthropic Messages") + "）";
         } else if (translation == null) {
             translationText = "已开启，但未发现可用翻译模型";
         } else {
@@ -3226,12 +3344,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return null;
         }
         if (isRemoteTranslationSelected()) {
+            boolean openAi = isOpenAiTranslationSelected();
             return remoteTranslationConfigurationError(
-                    preferences.getString(PREF_REMOTE_TRANSLATION_API_URL,
-                            DEFAULT_REMOTE_TRANSLATION_API_URL).trim(),
-                    preferences.getString(PREF_REMOTE_TRANSLATION_MODEL,
-                            DEFAULT_REMOTE_TRANSLATION_MODEL).trim(),
-                    preferences.getString(PREF_REMOTE_TRANSLATION_API_KEY, "").trim());
+                    preferences.getString(openAi
+                                    ? PREF_OPENAI_TRANSLATION_BASE_URL
+                                    : PREF_REMOTE_TRANSLATION_API_URL,
+                            openAi ? DEFAULT_OPENAI_TRANSLATION_BASE_URL
+                                    : DEFAULT_REMOTE_TRANSLATION_API_URL).trim(),
+                    preferences.getString(openAi
+                                    ? PREF_OPENAI_TRANSLATION_MODEL
+                                    : PREF_REMOTE_TRANSLATION_MODEL,
+                            openAi ? DEFAULT_OPENAI_TRANSLATION_MODEL
+                                    : DEFAULT_REMOTE_TRANSLATION_MODEL).trim(),
+                    preferences.getString(openAi
+                            ? PREF_OPENAI_TRANSLATION_API_KEY
+                            : PREF_REMOTE_TRANSLATION_API_KEY, "").trim());
         }
         ModelRepository.ModelInfo model = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
