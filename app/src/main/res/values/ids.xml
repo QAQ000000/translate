@@ -21,6 +21,8 @@
     <item name="picker_asr_model" type="id" />
     <item name="picker_translation_model" type="id" />
     <item name="remote_translation_settings" type="id" />
+    <item name="remote_api_format_anthropic" type="id" />
+    <item name="remote_api_format_openai_responses" type="id" />
     <item name="input_remote_translation_api_url" type="id" />
     <item name="input_remote_translation_model" type="id" />
     <item name="input_remote_translation_api_key" type="id" />

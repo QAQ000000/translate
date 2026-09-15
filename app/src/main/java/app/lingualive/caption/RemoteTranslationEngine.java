@@ -26,7 +26,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Minimal Anthropic Messages SSE client used by the optional remote translator. */
+/** Minimal SSE client for the optional user-configured remote translator. */
 final class RemoteTranslationEngine implements AutoCloseable {
     interface PartialListener {
         void onPartial(String text);
@@ -47,6 +47,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private final String apiUrl;
     private final String model;
     private final String apiKey;
+    private final RemoteApiFormat apiFormat;
     private final Call.Factory callFactory;
     private final MonotonicClock clock;
     private final ScheduledExecutorService watchdogScheduler;
@@ -55,7 +56,12 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private volatile Call activeCall;
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey) {
-        this(apiUrl, model, apiKey,
+        this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES);
+    }
+
+    RemoteTranslationEngine(String apiUrl, String model, String apiKey,
+                            RemoteApiFormat apiFormat) {
+        this(apiUrl, model, apiKey, apiFormat,
                 newHttpClient(),
                 android.os.SystemClock::elapsedRealtime,
                 newWatchdogScheduler(), REQUEST_DEADLINE_MS);
@@ -65,9 +71,20 @@ final class RemoteTranslationEngine implements AutoCloseable {
                             Call.Factory callFactory, MonotonicClock clock,
                             ScheduledExecutorService watchdogScheduler,
                             long requestDeadlineMs) {
+        this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES,
+                callFactory, clock, watchdogScheduler, requestDeadlineMs);
+    }
+
+    RemoteTranslationEngine(String apiUrl, String model, String apiKey,
+                            RemoteApiFormat apiFormat, Call.Factory callFactory,
+                            MonotonicClock clock,
+                            ScheduledExecutorService watchdogScheduler,
+                            long requestDeadlineMs) {
         this.apiUrl = require(apiUrl, "远程 API 地址为空");
         this.model = require(model, "远程模型名为空");
         this.apiKey = require(apiKey, "远程 API Key 为空");
+        this.apiFormat = apiFormat == null
+                ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
         if (!this.apiUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
             throw new IllegalArgumentException("远程 API 必须使用 HTTPS");
         }
@@ -93,13 +110,17 @@ final class RemoteTranslationEngine implements AutoCloseable {
         long startedAt = clock.nowMs();
         AtomicBoolean deadlineExceeded = new AtomicBoolean();
         String requestJson = requestBody(source, inputLanguage, targetLanguage).toString();
-        Request request = new Request.Builder()
+        Request.Builder requestBuilder = new Request.Builder()
                 .url(apiUrl)
                 .post(RequestBody.create(requestJson, JSON_MEDIA_TYPE))
-                .header("Accept", "text/event-stream")
-                .header("x-api-key", apiKey)
-                .header("anthropic-version", "2023-06-01")
-                .build();
+                .header("Accept", "text/event-stream");
+        if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+            requestBuilder.header("Authorization", "Bearer " + apiKey);
+        } else {
+            requestBuilder.header("x-api-key", apiKey)
+                    .header("anthropic-version", "2023-06-01");
+        }
+        Request request = requestBuilder.build();
         Call call = callFactory.newCall(request);
         activeCall = call;
         if (closed) {
@@ -128,7 +149,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
                 StreamResult stream;
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                         body.byteStream(), StandardCharsets.UTF_8))) {
-                    stream = readEventStream(reader, listener, clock);
+                    stream = readEventStream(reader, listener, clock, apiFormat);
                 }
                 if (closed) {
                     throw new CancellationException("远程翻译已取消");
@@ -171,7 +192,15 @@ final class RemoteTranslationEngine implements AutoCloseable {
 
     static StreamResult readEventStream(BufferedReader reader, PartialListener listener,
                                         MonotonicClock clock) throws Exception {
+        return readEventStream(reader, listener, clock,
+                RemoteApiFormat.ANTHROPIC_MESSAGES);
+    }
+
+    static StreamResult readEventStream(BufferedReader reader, PartialListener listener,
+                                        MonotonicClock clock,
+                                        RemoteApiFormat apiFormat) throws Exception {
         StringBuilder result = new StringBuilder();
+        String completedText = "";
         long lastPartialAt = 0L;
         long firstDeltaAt = -1L;
         int deltaCount = 0;
@@ -192,17 +221,37 @@ final class RemoteTranslationEngine implements AutoCloseable {
             }
             JSONObject event = new JSONObject(data);
             String type = event.optString("type");
-            if ("message_stop".equals(type)) {
+            if (isTerminalEvent(type, apiFormat)) {
                 terminalSeen = true;
                 break;
             }
             if ("error".equals(type)) {
-                JSONObject error = event.optJSONObject("error");
-                throw new IllegalStateException(error == null
-                        ? "远程翻译返回错误"
-                        : error.optString("message", "远程翻译返回错误"));
+                throw streamFailure(event.optJSONObject("error"),
+                        event.optString("message", "远程翻译返回错误"));
             }
-            if ("message_delta".equals(type)) {
+            if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+                if ("response.failed".equals(type)) {
+                    JSONObject response = event.optJSONObject("response");
+                    throw streamFailure(response == null ? null
+                            : response.optJSONObject("error"), "远程翻译请求失败");
+                }
+                if ("response.incomplete".equals(type)) {
+                    JSONObject response = event.optJSONObject("response");
+                    JSONObject detail = response == null ? null
+                            : response.optJSONObject("incomplete_details");
+                    if (detail != null && "max_output_tokens".equals(
+                            detail.optString("reason", ""))) {
+                        throw new OutputTruncatedException();
+                    }
+                    throw new IllegalStateException("远程翻译响应未完成");
+                }
+                if ("response.output_text.done".equals(type)) {
+                    completedText = event.optString("text", "");
+                    continue;
+                }
+            }
+            if (apiFormat == RemoteApiFormat.ANTHROPIC_MESSAGES
+                    && "message_delta".equals(type)) {
                 JSONObject deltaPayload = event.optJSONObject("delta");
                 if (deltaPayload != null) {
                     String reason = deltaPayload.optString("stop_reason", "");
@@ -212,7 +261,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
                 }
                 continue;
             }
-            String delta = textDelta(event);
+            String delta = textDelta(event, apiFormat);
             if (delta.isEmpty()) {
                 continue;
             }
@@ -233,6 +282,9 @@ final class RemoteTranslationEngine implements AutoCloseable {
         if ("max_tokens".equals(stopReason)) {
             throw new OutputTruncatedException();
         }
+        if (result.length() == 0 && !completedText.isEmpty()) {
+            result.append(completedText);
+        }
         String translation = result.toString().trim();
         if (listener != null && !translation.isEmpty()) {
             listener.onPartial(translation);
@@ -244,8 +296,15 @@ final class RemoteTranslationEngine implements AutoCloseable {
                                    String targetLanguage) throws Exception {
         JSONObject body = new JSONObject();
         body.put("model", model);
-        body.put("max_tokens", 512);
         body.put("stream", true);
+        if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+            body.put("max_output_tokens", 512);
+            body.put("store", false);
+            body.put("instructions", translationInstruction(inputLanguage, targetLanguage));
+            body.put("input", source == null ? "" : source.trim());
+            return body;
+        }
+        body.put("max_tokens", 512);
         body.put("thinking", new JSONObject().put("type", "disabled"));
         body.put("system", translationInstruction(inputLanguage, targetLanguage));
         JSONArray messages = new JSONArray();
@@ -290,10 +349,18 @@ final class RemoteTranslationEngine implements AutoCloseable {
     }
 
     static String textDelta(JSONObject event) {
+        return textDelta(event, RemoteApiFormat.ANTHROPIC_MESSAGES);
+    }
+
+    static String textDelta(JSONObject event, RemoteApiFormat apiFormat) {
         if (event == null) {
             return "";
         }
         String type = event.optString("type", "");
+        if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+            return "response.output_text.delta".equals(type)
+                    ? event.optString("delta", "") : "";
+        }
         if ("content_block_delta".equals(type)) {
             JSONObject delta = event.optJSONObject("delta");
             return delta != null && "text_delta".equals(delta.optString("type"))
@@ -305,6 +372,17 @@ final class RemoteTranslationEngine implements AutoCloseable {
                     ? block.optString("text", "") : "";
         }
         return "";
+    }
+
+    private static boolean isTerminalEvent(String type, RemoteApiFormat apiFormat) {
+        return apiFormat == RemoteApiFormat.OPENAI_RESPONSES
+                ? "response.completed".equals(type)
+                : "message_stop".equals(type);
+    }
+
+    private static IllegalStateException streamFailure(JSONObject error, String fallback) {
+        return new IllegalStateException(error == null
+                ? fallback : error.optString("message", fallback));
     }
 
     private static String readError(InputStream input) {

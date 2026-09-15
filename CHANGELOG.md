@@ -2,6 +2,16 @@
 
 本文记录 LinguaLive 的用户可见变化。版本号与 `app/build.gradle` 保持一致。
 
+## 0.3.25 (40) - 2026-09-15
+
+### 新增
+
+- 远程翻译新增 OpenAI Responses API 流式格式，可与原有 Anthropic Messages 格式显式切换。
+
+### 改进
+
+- Responses 模式使用 Bearer 认证，逐步处理 `response.output_text.delta`，并以 `store:false` 禁止服务端默认存储字幕请求。
+
 ## 0.3.24 (39) - 2026-09-12
 
 ### 改进

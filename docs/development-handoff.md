@@ -53,7 +53,7 @@ git diff --stat
   -> ASR partial / stable / endpoint
   -> StreamingTranscriptAssembler 与 StableSourceBuffer
   -> 断句、标点和语义翻译缓冲
-  -> 本地翻译引擎或 Anthropic 兼容远程翻译
+  -> 本地翻译引擎或 Anthropic Messages / OpenAI Responses 远程翻译
   -> committed/draft 双缓冲
   -> 可拖动、缩放和锁定穿透的悬浮字幕
 ```
@@ -72,10 +72,16 @@ git diff --stat
 ### 翻译
 
 - 本地引擎：Marian/OPUS-MT ONNX、Bergamot、llama.cpp GGUF/HY-MT1.5。
-- 远程引擎：用户配置 HTTPS Anthropic Messages 兼容端点、模型名和 API Key；默认示例
-  是 DeepSeek Anthropic 端点与 `deepseek-v4-flash`，应用不附带密钥。
+- 远程引擎：用户显式选择 Anthropic Messages 或 OpenAI Responses 格式，并配置完整
+  HTTPS 端点、模型名和 API Key；默认仍是 DeepSeek Anthropic 端点与
+  `deepseek-v4-flash`，应用不附带密钥。
 - 远程翻译只发送识别文字和必要上下文，不发送音频；SSE 增量译文会更新当前 draft，
   最终结果再提交为正式字幕。
+- Responses 请求使用 `instructions`、字符串 `input`、`stream:true`、
+  `max_output_tokens:512` 和 `store:false`；只累积 `response.output_text.delta`，
+  `response.output_text.done` 仅在没有 delta 时兜底，`response.completed` 才算成功完成。
+- `response.incomplete`、`response.failed` 和 `error` 不会提交已累积的半截译文；其中
+  `incomplete_details.reason=max_output_tokens` 归类为输出截断。
 - 远程 stable/draft 单次输入上限分别为 120/64 字符；本地语义模型仍使用较短的
   48/32 字符策略。
 - stable 请求优先且可重试，draft 可替换；旧代次和旧请求的结果不得覆盖新字幕。
@@ -95,7 +101,7 @@ WebSocket 字幕协议或自托管服务端。
 | `StableSourceBuffer.java` | 已提交原文与可变尾部，防止修订清空历史 |
 | `SemanticTranslationBuffer.java` | 跨 ASR 段积累翻译语义并控制提交边界 |
 | `RealtimeTranslationController.java` | 本地/远程引擎生命周期、请求合并、流式回调和失败分类 |
-| `RemoteTranslationEngine.java` | 最小 Anthropic Messages SSE 客户端与网络阶段指标 |
+| `RemoteTranslationEngine.java` | Anthropic Messages / OpenAI Responses SSE 客户端与网络阶段指标 |
 | `TranslationRequestQueue.java` | stable 优先、draft 可替换；当前 stable 上限只报警，尚未真正有界 |
 | `DiagnosticLogCapture.java` / `DiagnosticTrace.java` | 总链路、ASR 和翻译诊断日志 |
 | `ModelCatalog.java` / `ModelRepository.java` | 内置/外部目录解析、动态模型发现和完整性判断 |

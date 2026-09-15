@@ -2,7 +2,7 @@
 
 原生 Android 实时字幕工具。语音识别和字幕分段在设备端运行，翻译可选择本地模型或用户配置的远程模型；本地模型不打包进 APK，只有用户启用悬浮字幕时才启动前台服务并加载所需资源。
 
-当前版本：`0.3.24 (39)`。
+当前版本：`0.3.25 (40)`。
 
 ## 主要功能
 
@@ -83,9 +83,9 @@ SenseVoice 当前只有与运行时文件结构匹配的魔搭包，因此不提
 
 ## 远程翻译
 
-翻译模型选择器提供“远程模型（Anthropic API）”。用户需要填写 HTTPS API 地址、模型名和 API Key；默认示例为 DeepSeek Anthropic 兼容端点和 `deepseek-v4-flash`，应用不附带 API Key。
+翻译模型选择器提供“远程模型”。用户可显式选择 Anthropic Messages 或 OpenAI Responses API 格式，并填写完整的 HTTPS API 地址、模型名和 API Key；默认仍为 DeepSeek Anthropic 兼容端点和 `deepseek-v4-flash`，因此已有配置升级后行为不变。应用不附带 API Key。
 
-远程模式仍在设备端完成音频捕获和 ASR，只把待翻译文字及必要上下文发送到用户配置的接口。客户端使用 Anthropic Messages 请求格式和 SSE 增量响应，译文可在服务端生成完成前逐步显示。API Key 当前保存在应用私有 `SharedPreferences` 中，不会写入诊断日志，但尚未使用硬件密钥库加密；不要在共享设备上保存生产密钥。
+远程模式仍在设备端完成音频捕获和 ASR，只把待翻译文字及必要上下文发送到用户配置的接口。两种格式都通过 SSE 增量更新当前译文；OpenAI Responses 模式使用 `POST /v1/responses` 结构、Bearer 认证和 `response.output_text.delta` 事件，并发送 `store:false`。API Key 当前保存在应用私有 `SharedPreferences` 中，不会写入诊断日志，但尚未使用硬件密钥库加密；不要在共享设备上保存生产密钥。
 
 项目只支持设备端 ASR，不规划上传音频的远程识别或自托管服务端。
 

@@ -15,6 +15,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okio.BufferedSource;
+import okio.Buffer;
 import okio.Okio;
 import okio.Timeout;
 
@@ -28,6 +29,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class RemoteTranslationEngineTest {
     @Test
@@ -71,6 +73,86 @@ public final class RemoteTranslationEngineTest {
                         .put("text", "开始"));
 
         assertEquals("开始", RemoteTranslationEngine.textDelta(event));
+    }
+
+    @Test
+    public void extractsOpenAiResponsesTextDelta() throws Exception {
+        JSONObject event = new JSONObject()
+                .put("type", "response.output_text.delta")
+                .put("delta", "实时译文");
+
+        assertEquals("实时译文", RemoteTranslationEngine.textDelta(
+                event, RemoteApiFormat.OPENAI_RESPONSES));
+    }
+
+    @Test
+    public void openAiDoneTextDoesNotDuplicateStreamedDeltas() throws Exception {
+        String stream = "data: {\"type\":\"response.output_text.delta\","
+                + "\"delta\":\"完整\"}\n\n"
+                + "data: {\"type\":\"response.output_text.done\","
+                + "\"text\":\"完整\"}\n\n"
+                + "data: {\"type\":\"response.completed\",\"response\":{}}\n\n";
+
+        RemoteTranslationEngine.StreamResult result = readResponsesStream(stream);
+
+        assertEquals("完整", result.text);
+        assertEquals(1, result.deltaCount);
+    }
+
+    @Test
+    public void openAiDoneTextIsFallbackWhenGatewayOmitsDeltas() throws Exception {
+        String stream = "data: {\"type\":\"response.output_text.done\","
+                + "\"text\":\"完整译文\"}\n\n"
+                + "data: {\"type\":\"response.completed\",\"response\":{}}\n\n";
+
+        assertEquals("完整译文", readResponsesStream(stream).text);
+    }
+
+    @Test
+    public void rejectsOpenAiIncompleteMaxOutputTokens() throws Exception {
+        String stream = "data: {\"type\":\"response.output_text.delta\","
+                + "\"delta\":\"半截\"}\n\n"
+                + "data: {\"type\":\"response.incomplete\",\"response\":{"
+                + "\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n";
+
+        try {
+            readResponsesStream(stream);
+            fail("Expected OutputTruncatedException");
+        } catch (RemoteTranslationEngine.OutputTruncatedException expected) {
+            assertTrue(expected.getMessage().contains("长度上限"));
+        }
+    }
+
+    @Test
+    public void openAiResponsesRequestUsesBearerAuthAndResponsesBody() throws Exception {
+        String stream = "data: {\"type\":\"response.completed\",\"response\":{}}\n\n";
+        AtomicReference<Request> captured = new AtomicReference<>();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://api.example.test/v1/responses", "test-model", "test-key",
+                RemoteApiFormat.OPENAI_RESPONSES,
+                request -> {
+                    captured.set(request);
+                    return new FakeCall(new ByteArrayInputStream(
+                            stream.getBytes(StandardCharsets.UTF_8)), request);
+                }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        try {
+            engine.translate("Current subtitle: hello", "en", "zh", null);
+            Request request = captured.get();
+            assertEquals("Bearer test-key", request.header("Authorization"));
+            assertEquals(null, request.header("x-api-key"));
+            Buffer buffer = new Buffer();
+            request.body().writeTo(buffer);
+            JSONObject body = new JSONObject(buffer.readUtf8());
+            assertEquals("test-model", body.getString("model"));
+            assertEquals("Current subtitle: hello", body.getString("input"));
+            assertEquals(true, body.getBoolean("stream"));
+            assertEquals(false, body.getBoolean("store"));
+            assertEquals(512, body.getInt("max_output_tokens"));
+            assertTrue(body.getString("instructions").contains("Return only the translation"));
+        } finally {
+            engine.close();
+        }
     }
 
     @Test
@@ -253,21 +335,35 @@ public final class RemoteTranslationEngineTest {
         }
     }
 
+    private static RemoteTranslationEngine.StreamResult readResponsesStream(String value)
+            throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader(value))) {
+            return RemoteTranslationEngine.readEventStream(
+                    reader, null, RemoteTranslationEngineTest::nowMs,
+                    RemoteApiFormat.OPENAI_RESPONSES);
+        }
+    }
+
     private static long nowMs() {
         return System.nanoTime() / 1_000_000L;
     }
 
     private static final class FakeCall implements Call {
         private final InputStream input;
-        private final Request request = new Request.Builder()
-                .url("https://example.test/messages")
-                .build();
+        private final Request request;
         private volatile boolean executed;
         private volatile boolean canceled;
         int cancelCount;
 
         FakeCall(InputStream input) {
+            this(input, new Request.Builder()
+                    .url("https://example.test/messages")
+                    .build());
+        }
+
+        FakeCall(InputStream input, Request request) {
             this.input = input;
+            this.request = request;
         }
 
         @Override

@@ -83,6 +83,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private final String remoteApiUrl;
     private final String remoteModel;
     private final String remoteApiKey;
+    private final RemoteApiFormat remoteApiFormat;
     private final long cpuMask;
     private final Listener listener;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -123,6 +124,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.remoteApiUrl = "";
         this.remoteModel = "";
         this.remoteApiKey = "";
+        this.remoteApiFormat = RemoteApiFormat.ANTHROPIC_MESSAGES;
         this.cpuMask = CpuCoreSelection.sanitize(cpuMask,
                 CpuCoreSelection.defaultMask(
                         CpuCoreSelection.ROLE_TRANSLATION, this.engineName));
@@ -130,6 +132,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     public RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                         RemoteApiFormat apiFormat,
                                          String inputLanguage, String targetLanguage,
                                          Listener listener) {
         this.modelDirectory = null;
@@ -141,6 +144,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.remoteApiUrl = apiUrl == null ? "" : apiUrl.trim();
         this.remoteModel = model == null ? "" : model.trim();
         this.remoteApiKey = apiKey == null ? "" : apiKey.trim();
+        this.remoteApiFormat = apiFormat == null
+                ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
         this.cpuMask = 0L;
         this.listener = listener;
     }
@@ -154,7 +159,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 if (isRemote()) {
                     listener.onStatus("正在连接远程翻译…");
                     remoteEngine = new RemoteTranslationEngine(
-                            remoteApiUrl, remoteModel, remoteApiKey);
+                            remoteApiUrl, remoteModel, remoteApiKey, remoteApiFormat);
                 } else if (isQwen()) {
                     Log.d(TAG, "cpu_cores=" + CpuCoreSelection.coreList(cpuMask)
                             + " threads=" + CpuCoreSelection.threadCount(cpuMask));
@@ -238,11 +243,14 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     public boolean usesRemote(String apiUrl, String model, String apiKey,
+                              RemoteApiFormat apiFormat,
                               String sourceLanguage, String language) {
         return isRemote()
                 && remoteApiUrl.equals(apiUrl == null ? "" : apiUrl.trim())
                 && remoteModel.equals(model == null ? "" : model.trim())
                 && remoteApiKey.equals(apiKey == null ? "" : apiKey.trim())
+                && remoteApiFormat == (apiFormat == null
+                ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat)
                 && inputLanguage.equals(sourceLanguage == null ? "auto" : sourceLanguage)
                 && targetLanguage.equals(language == null ? "" : language);
     }

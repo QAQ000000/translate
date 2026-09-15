@@ -1639,6 +1639,9 @@ public final class SubtitleOverlayService extends Service {
                 MainActivity.DEFAULT_REMOTE_TRANSLATION_MODEL);
         String apiKey = SettingsBridge.getString(this,
                 MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
+        RemoteApiFormat apiFormat = RemoteApiFormat.fromId(SettingsBridge.getString(this,
+                MainActivity.PREF_REMOTE_TRANSLATION_API_FORMAT,
+                RemoteApiFormat.ANTHROPIC_MESSAGES.id));
         apiUrl = apiUrl == null ? "" : apiUrl.trim();
         model = model == null ? "" : model.trim();
         apiKey = apiKey == null ? "" : apiKey.trim();
@@ -1651,7 +1654,7 @@ public final class SubtitleOverlayService extends Service {
             return;
         }
         if (translationController != null && translationController.isRunning()
-                && translationController.usesRemote(apiUrl, model, apiKey,
+                && translationController.usesRemote(apiUrl, model, apiKey, apiFormat,
                 inputLanguage, targetLanguage)) {
             return;
         }
@@ -1660,7 +1663,7 @@ public final class SubtitleOverlayService extends Service {
         semanticDraftEnabled = true;
         clearTranslationHistory();
         translationControllerConfig = TranslationControllerConfig.remote(
-                apiUrl, model, apiKey, inputLanguage, targetLanguage);
+                apiUrl, model, apiKey, apiFormat, inputLanguage, targetLanguage);
         consecutiveTranslationFailures = 0;
         translationCircuitOpenUntilMs = 0L;
         translationProductionControl.onConfigurationChanged();
@@ -1808,7 +1811,8 @@ public final class SubtitleOverlayService extends Service {
                 };
         translationController = config.remote
                 ? new RealtimeTranslationController(config.remoteApiUrl,
-                config.remoteModel, config.remoteApiKey, config.inputLanguage,
+                config.remoteModel, config.remoteApiKey, config.remoteApiFormat,
+                config.inputLanguage,
                 config.targetLanguage, listener)
                 : new RealtimeTranslationController(config.modelDirectory,
                 config.modelFile, config.engineName, config.targetLanguage,
@@ -2901,6 +2905,7 @@ public final class SubtitleOverlayService extends Service {
         final String remoteApiUrl;
         final String remoteModel;
         final String remoteApiKey;
+        final RemoteApiFormat remoteApiFormat;
         final String inputLanguage;
 
         TranslationControllerConfig(File modelDirectory, File modelFile, String engineName,
@@ -2916,11 +2921,14 @@ public final class SubtitleOverlayService extends Service {
             this.remoteApiUrl = "";
             this.remoteModel = "";
             this.remoteApiKey = "";
+            this.remoteApiFormat = RemoteApiFormat.ANTHROPIC_MESSAGES;
             this.inputLanguage = "auto";
         }
 
         private TranslationControllerConfig(String remoteApiUrl, String remoteModel,
-                                            String remoteApiKey, String inputLanguage,
+                                            String remoteApiKey,
+                                            RemoteApiFormat remoteApiFormat,
+                                            String inputLanguage,
                                             String targetLanguage) {
             this.modelDirectory = null;
             this.modelFile = null;
@@ -2932,14 +2940,17 @@ public final class SubtitleOverlayService extends Service {
             this.remoteApiUrl = remoteApiUrl;
             this.remoteModel = remoteModel;
             this.remoteApiKey = remoteApiKey;
+            this.remoteApiFormat = remoteApiFormat;
             this.inputLanguage = inputLanguage;
         }
 
         static TranslationControllerConfig remote(String remoteApiUrl, String remoteModel,
-                                                  String remoteApiKey, String inputLanguage,
+                                                  String remoteApiKey,
+                                                  RemoteApiFormat remoteApiFormat,
+                                                  String inputLanguage,
                                                   String targetLanguage) {
             return new TranslationControllerConfig(remoteApiUrl, remoteModel,
-                    remoteApiKey, inputLanguage, targetLanguage);
+                    remoteApiKey, remoteApiFormat, inputLanguage, targetLanguage);
         }
     }
 
