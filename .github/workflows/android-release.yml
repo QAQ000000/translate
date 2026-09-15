@@ -42,6 +42,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          # The legacy "tools" package in the action default was removed from
+          # current SDK repositories. cmdline-tools are installed by the action.
+          packages: platform-tools
 
       - name: Install Android build dependencies
         shell: bash
