@@ -3,16 +3,21 @@ package app.lingualive.caption;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import okhttp3.Call;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executors;
@@ -20,7 +25,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 /** Minimal Anthropic Messages SSE client used by the optional remote translator. */
 final class RemoteTranslationEngine implements AutoCloseable {
@@ -32,36 +36,33 @@ final class RemoteTranslationEngine implements AutoCloseable {
         long nowMs();
     }
 
-    interface ConnectionFactory {
-        HttpURLConnection open(String url) throws IOException;
-    }
-
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 45_000;
     private static final int MAX_ERROR_BYTES = 4096;
     private static final long REQUEST_DEADLINE_MS = 30_000L;
     private static final long PARTIAL_CALLBACK_INTERVAL_MS = 40L;
+    private static final MediaType JSON_MEDIA_TYPE =
+            MediaType.get("application/json; charset=utf-8");
 
     private final String apiUrl;
     private final String model;
     private final String apiKey;
-    private final ConnectionFactory connectionFactory;
+    private final Call.Factory callFactory;
     private final MonotonicClock clock;
     private final ScheduledExecutorService watchdogScheduler;
     private final long requestDeadlineMs;
     private volatile boolean closed;
-    private volatile HttpURLConnection activeConnection;
-    private volatile InputStream activeResponseStream;
+    private volatile Call activeCall;
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey) {
         this(apiUrl, model, apiKey,
-                url -> (HttpURLConnection) new URL(url).openConnection(),
+                newHttpClient(),
                 android.os.SystemClock::elapsedRealtime,
                 newWatchdogScheduler(), REQUEST_DEADLINE_MS);
     }
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey,
-                            ConnectionFactory connectionFactory, MonotonicClock clock,
+                            Call.Factory callFactory, MonotonicClock clock,
                             ScheduledExecutorService watchdogScheduler,
                             long requestDeadlineMs) {
         this.apiUrl = require(apiUrl, "远程 API 地址为空");
@@ -70,10 +71,10 @@ final class RemoteTranslationEngine implements AutoCloseable {
         if (!this.apiUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
             throw new IllegalArgumentException("远程 API 必须使用 HTTPS");
         }
-        if (connectionFactory == null || clock == null || watchdogScheduler == null) {
+        if (callFactory == null || clock == null || watchdogScheduler == null) {
             throw new IllegalArgumentException("远程翻译运行依赖为空");
         }
-        this.connectionFactory = connectionFactory;
+        this.callFactory = callFactory;
         this.clock = clock;
         this.watchdogScheduler = watchdogScheduler;
         this.requestDeadlineMs = Math.max(1L, requestDeadlineMs);
@@ -90,72 +91,63 @@ final class RemoteTranslationEngine implements AutoCloseable {
             throw new CancellationException("远程翻译已关闭");
         }
         long startedAt = clock.nowMs();
-        HttpURLConnection connection = connectionFactory.open(apiUrl);
-        AtomicReference<InputStream> responseStream = new AtomicReference<>();
         AtomicBoolean deadlineExceeded = new AtomicBoolean();
-        activeConnection = connection;
+        String requestJson = requestBody(source, inputLanguage, targetLanguage).toString();
+        Request request = new Request.Builder()
+                .url(apiUrl)
+                .post(RequestBody.create(requestJson, JSON_MEDIA_TYPE))
+                .header("Accept", "text/event-stream")
+                .header("x-api-key", apiKey)
+                .header("anthropic-version", "2023-06-01")
+                .build();
+        Call call = callFactory.newCall(request);
+        activeCall = call;
         if (closed) {
-            connection.disconnect();
+            call.cancel();
             throw new CancellationException("远程翻译已关闭");
         }
         ScheduledFuture<?> watchdog = null;
         try {
             watchdog = watchdogScheduler.schedule(() -> {
                 deadlineExceeded.set(true);
-                closeQuietly(responseStream.get());
-                connection.disconnect();
+                call.cancel();
             }, requestDeadlineMs, TimeUnit.MILLISECONDS);
-            connection.setRequestMethod("POST");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            connection.setRequestProperty("Accept", "text/event-stream");
-            connection.setRequestProperty("x-api-key", apiKey);
-            connection.setRequestProperty("anthropic-version", "2023-06-01");
-
-            byte[] request = requestBody(source, inputLanguage, targetLanguage)
-                    .toString().getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(request.length);
-            try (OutputStream output = connection.getOutputStream()) {
-                output.write(request);
+            try (Response response = call.execute()) {
+                long headersAt = clock.nowMs();
+                ResponseBody body = response.body();
+                if (!response.isSuccessful()) {
+                    String detail = body == null ? "" : readError(body.byteStream());
+                    throw new RemoteApiException(response.code(), detail);
+                }
+                if (body == null) {
+                    throw new EOFException("远程翻译响应为空");
+                }
+                if (closed) {
+                    throw new CancellationException("远程翻译已取消");
+                }
+                StreamResult stream;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        body.byteStream(), StandardCharsets.UTF_8))) {
+                    stream = readEventStream(reader, listener, clock);
+                }
+                if (closed) {
+                    throw new CancellationException("远程翻译已取消");
+                }
+                if (deadlineExceeded.get()) {
+                    throw new SocketTimeoutException("远程翻译超过总时限");
+                }
+                String translation = stream.text;
+                long finishedAt = stream.finishedAtMs;
+                return new Result(translation,
+                        Math.max(0L, headersAt - startedAt),
+                        stream.firstDeltaAtMs < 0L
+                                ? -1L : Math.max(0L, stream.firstDeltaAtMs - startedAt),
+                        Math.max(0L, finishedAt - headersAt),
+                        Math.max(0L, finishedAt - startedAt),
+                        stream.deltaCount,
+                        source == null ? 0 : source.length(),
+                        translation.length());
             }
-
-            int status = connection.getResponseCode();
-            long headersAt = clock.nowMs();
-            if (status < 200 || status >= 300) {
-                String detail = readError(connection.getErrorStream());
-                throw new RemoteApiException(status, detail);
-            }
-
-            InputStream input = connection.getInputStream();
-            responseStream.set(input);
-            activeResponseStream = input;
-            if (closed) {
-                throw new CancellationException("远程翻译已取消");
-            }
-            StreamResult stream;
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    input, StandardCharsets.UTF_8))) {
-                stream = readEventStream(reader, listener, clock);
-            }
-            if (closed) {
-                throw new CancellationException("远程翻译已取消");
-            }
-            if (deadlineExceeded.get()) {
-                throw new SocketTimeoutException("远程翻译超过总时限");
-            }
-            String translation = stream.text;
-            long finishedAt = stream.finishedAtMs;
-            return new Result(translation,
-                    Math.max(0L, headersAt - startedAt),
-                    stream.firstDeltaAtMs < 0L
-                            ? -1L : Math.max(0L, stream.firstDeltaAtMs - startedAt),
-                    Math.max(0L, finishedAt - headersAt),
-                    Math.max(0L, finishedAt - startedAt),
-                    stream.deltaCount,
-                    source == null ? 0 : source.length(),
-                    translation.length());
         } catch (Exception error) {
             if (closed) {
                 throw new CancellationException("远程翻译已取消");
@@ -171,14 +163,9 @@ final class RemoteTranslationEngine implements AutoCloseable {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
-            if (activeResponseStream == responseStream.get()) {
-                activeResponseStream = null;
+            if (activeCall == call) {
+                activeCall = null;
             }
-            closeQuietly(responseStream.get());
-            if (activeConnection == connection) {
-                activeConnection = null;
-            }
-            connection.disconnect();
         }
     }
 
@@ -364,13 +351,11 @@ final class RemoteTranslationEngine implements AutoCloseable {
         });
     }
 
-    private static void closeQuietly(InputStream input) {
-        if (input != null) {
-            try {
-                input.close();
-            } catch (IOException ignored) {
-            }
-        }
+    private static OkHttpClient newHttpClient() {
+        return new OkHttpClient.Builder()
+                .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build();
     }
 
     /**
@@ -379,23 +364,18 @@ final class RemoteTranslationEngine implements AutoCloseable {
      * subtitle supersedes an in-flight draft and must not wait for it.
      */
     void cancelActiveRequest() {
-        InputStream response = activeResponseStream;
-        closeQuietly(response);
-        HttpURLConnection connection = activeConnection;
-        if (connection != null) {
-            connection.disconnect();
+        Call call = activeCall;
+        if (call != null) {
+            call.cancel();
         }
     }
 
     @Override
     public void close() {
         closed = true;
-        InputStream response = activeResponseStream;
-        activeResponseStream = null;
-        closeQuietly(response);
-        HttpURLConnection connection = activeConnection;
-        if (connection != null) {
-            connection.disconnect();
+        Call call = activeCall;
+        if (call != null) {
+            call.cancel();
         }
         watchdogScheduler.shutdownNow();
     }

@@ -7,17 +7,24 @@ import static org.junit.Assert.fail;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.MediaType;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import okio.BufferedSource;
+import okio.Okio;
+import okio.Timeout;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.StringReader;
-import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -160,11 +167,11 @@ public final class RemoteTranslationEngineTest {
     @Test
     public void requestDeadlineUnblocksAStreamThatNeverTerminates() throws Exception {
         BlockingInputStream input = new BlockingInputStream();
-        FakeConnection connection = new FakeConnection(input);
+        FakeCall call = new FakeCall(input);
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RemoteTranslationEngine engine = new RemoteTranslationEngine(
                 "https://example.test/messages", "test-model", "test-key",
-                ignored -> connection, RemoteTranslationEngineTest::nowMs,
+                ignored -> call, RemoteTranslationEngineTest::nowMs,
                 scheduler, 100L);
         try {
             engine.translate("source", "en", "zh", null);
@@ -174,23 +181,23 @@ public final class RemoteTranslationEngineTest {
         } finally {
             engine.close();
         }
-        assertTrue(connection.disconnectCount >= 1);
+        assertTrue(call.cancelCount >= 1);
     }
 
     @Test
     public void completedRequestCancelsItsWatchdog() throws Exception {
         String stream = "data: {\"type\":\"message_stop\"}\n\n";
-        FakeConnection connection = new FakeConnection(new ByteArrayInputStream(
+        FakeCall call = new FakeCall(new ByteArrayInputStream(
                 stream.getBytes(StandardCharsets.UTF_8)));
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RemoteTranslationEngine engine = new RemoteTranslationEngine(
                 "https://example.test/messages", "test-model", "test-key",
-                ignored -> connection, RemoteTranslationEngineTest::nowMs,
+                ignored -> call, RemoteTranslationEngineTest::nowMs,
                 scheduler, 100L);
         try {
             engine.translate("source", "en", "zh", null);
             Thread.sleep(180L);
-            assertEquals(1, connection.disconnectCount);
+            assertEquals(0, call.cancelCount);
         } finally {
             engine.close();
         }
@@ -198,9 +205,9 @@ public final class RemoteTranslationEngineTest {
 
     @Test
     public void cancelActiveRequestAbortsInFlightRequestWithoutClosingEngine() throws Exception {
-        java.util.concurrent.atomic.AtomicReference<FakeConnection> next =
+        java.util.concurrent.atomic.AtomicReference<FakeCall> next =
                 new java.util.concurrent.atomic.AtomicReference<>(
-                        new FakeConnection(new BlockingInputStream()));
+                        new FakeCall(new BlockingInputStream()));
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RemoteTranslationEngine engine = new RemoteTranslationEngine(
                 "https://example.test/messages", "test-model", "test-key",
@@ -218,13 +225,18 @@ public final class RemoteTranslationEngineTest {
         try {
             worker.start();
             Thread.sleep(200L);
+            Thread cancelThread = Thread.currentThread();
             engine.cancelActiveRequest();
             worker.join(5_000L);
             assertTrue("in-flight request must fail after cancel, got " + failure.get(),
                     failure.get() instanceof EOFException);
+            BlockingInputStream canceledInput = (BlockingInputStream) next.get().input;
+            assertTrue("response stream must be closed by its worker, not the cancel caller",
+                    canceledInput.closeThread != cancelThread);
+            assertEquals(worker, canceledInput.closeThread);
 
             String stream = "data: {\"type\":\"message_stop\"}\n\n";
-            next.set(new FakeConnection(new ByteArrayInputStream(
+            next.set(new FakeCall(new ByteArrayInputStream(
                     stream.getBytes(StandardCharsets.UTF_8))));
             assertEquals("engine stays usable after request-scoped cancel",
                     "", engine.translate("source", "en", "zh", null));
@@ -245,56 +257,117 @@ public final class RemoteTranslationEngineTest {
         return System.nanoTime() / 1_000_000L;
     }
 
-    private static final class FakeConnection extends HttpURLConnection {
+    private static final class FakeCall implements Call {
         private final InputStream input;
-        private final ByteArrayOutputStream output = new ByteArrayOutputStream();
-        int disconnectCount;
+        private final Request request = new Request.Builder()
+                .url("https://example.test/messages")
+                .build();
+        private volatile boolean executed;
+        private volatile boolean canceled;
+        int cancelCount;
 
-        FakeConnection(InputStream input) throws Exception {
-            super(new URL("https://example.test/messages"));
+        FakeCall(InputStream input) {
             this.input = input;
         }
 
         @Override
-        public void disconnect() {
-            disconnectCount++;
-            try {
-                input.close();
-            } catch (IOException ignored) {
+        public Request request() {
+            return request;
+        }
+
+        @Override
+        public synchronized Response execute() {
+            executed = true;
+            BufferedSource source = Okio.buffer(Okio.source(input));
+            ResponseBody body = new ResponseBody() {
+                @Override
+                public MediaType contentType() {
+                    return MediaType.get("text/event-stream; charset=utf-8");
+                }
+
+                @Override
+                public long contentLength() {
+                    return -1L;
+                }
+
+                @Override
+                public BufferedSource source() {
+                    return source;
+                }
+            };
+            return new Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build();
+        }
+
+        @Override
+        public void enqueue(Callback responseCallback) {
+            throw new UnsupportedOperationException("not used");
+        }
+
+        @Override
+        public void cancel() {
+            canceled = true;
+            cancelCount++;
+            if (input instanceof BlockingInputStream) {
+                ((BlockingInputStream) input).cancelRead();
             }
         }
 
         @Override
-        public boolean usingProxy() {
-            return false;
+        public boolean isExecuted() {
+            return executed;
         }
 
         @Override
-        public void connect() {
+        public boolean isCanceled() {
+            return canceled;
         }
 
         @Override
-        public OutputStream getOutputStream() {
-            return output;
+        public Timeout timeout() {
+            return Timeout.NONE;
         }
 
         @Override
-        public int getResponseCode() {
-            return HTTP_OK;
+        public <T> T tag(Class<? extends T> type) {
+            return null;
         }
 
         @Override
-        public InputStream getInputStream() {
-            return input;
+        public <T> T tag(kotlin.reflect.KClass<T> type) {
+            return null;
+        }
+
+        @Override
+        public <T> T tag(Class<T> type,
+                         kotlin.jvm.functions.Function0<? extends T> compute) {
+            return compute.invoke();
+        }
+
+        @Override
+        public <T> T tag(kotlin.reflect.KClass<T> type,
+                         kotlin.jvm.functions.Function0<? extends T> compute) {
+            return compute.invoke();
+        }
+
+        @Override
+        public Call clone() {
+            return new FakeCall(input);
         }
     }
 
     private static final class BlockingInputStream extends InputStream {
-        private boolean closed;
+        private boolean ended;
+        volatile Thread closeThread;
 
         @Override
         public synchronized int read() throws IOException {
-            while (!closed) {
+            while (!ended) {
                 try {
                     wait();
                 } catch (InterruptedException error) {
@@ -305,9 +378,15 @@ public final class RemoteTranslationEngineTest {
             return -1;
         }
 
+        synchronized void cancelRead() {
+            ended = true;
+            notifyAll();
+        }
+
         @Override
         public synchronized void close() {
-            closed = true;
+            closeThread = Thread.currentThread();
+            ended = true;
             notifyAll();
         }
     }
