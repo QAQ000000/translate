@@ -1494,8 +1494,12 @@ public final class SubtitleOverlayService extends Service {
         if (menuExpanded) {
             subtitleView.setMaxLines(1);
             translationView.setMaxLines(1);
+            subtitleView.setEllipsize(TextUtils.TruncateAt.START);
+            translationView.setEllipsize(TextUtils.TruncateAt.START);
             return;
         }
+        subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+        translationView.setEllipsize(TextUtils.TruncateAt.END);
         int effectiveHeight = menuExpanded && collapsedOverlayHeight > 0
                 ? collapsedOverlayHeight
                 : (layoutParams != null ? layoutParams.height : 0);
@@ -2979,7 +2983,6 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void renderSubtitleText() {
-        String display = lastRecognitionText.replace('\n', ' ').replace('\r', ' ').trim();
         float fontPixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, activeFontSize,
                 getResources().getDisplayMetrics());
         int availableTextWidth = Math.max(1, currentOverlayWidth()
@@ -2987,9 +2990,8 @@ public final class SubtitleOverlayService extends Service {
         int visibleLines = Math.max(1, subtitleView.getMaxLines());
         int maximumCharacters = Math.max(16, Math.min(160,
                 Math.round((availableTextWidth / Math.max(1f, fontPixels)) * visibleLines)));
-        if (display.length() > maximumCharacters) {
-            display = "…" + UnicodeText.safeSuffix(display, maximumCharacters - 1);
-        }
+        String display = OverlayCaptionDisplayPolicy.recognitionText(
+                lastRecognitionText, maximumCharacters, menuExpanded);
         subtitleView.setText(display);
     }
 
