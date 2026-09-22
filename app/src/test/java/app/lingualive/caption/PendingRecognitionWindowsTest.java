@@ -70,6 +70,38 @@ public final class PendingRecognitionWindowsTest {
     }
 
     @Test
+    public void criticalWindowsCanTemporarilyExceedCapacityWithoutDroppingEndpoint()
+            throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.ACCEPTED,
+                queue.offer(window(1, true, true, 1L)));
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.ACCEPTED,
+                queue.offer(window(2, true, true, 2L)));
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.DEFERRED,
+                queue.offer(window(3, true, true, 3L)));
+
+        assertEquals(1, queue.poll(0L).segmentId);
+        assertEquals(2, queue.poll(0L).segmentId);
+        assertEquals(3, queue.poll(0L).segmentId);
+    }
+
+    @Test
+    public void criticalOverflowRemainsBounded() {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            RealtimeRecognitionController.PendingRecognitionWindows.OfferResult result =
+                    queue.offer(window(segment, true, true, segment));
+            assertTrue(result == RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.ACCEPTED
+                    || result == RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.DEFERRED);
+        }
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.OVERLOADED,
+                queue.offer(window(7, true, true, 7L)));
+    }
+
+    @Test
     public void engineLeaseAcquisitionCanStopWithoutWaitingForTimeout() throws Exception {
         Semaphore unavailable = new Semaphore(0);
 

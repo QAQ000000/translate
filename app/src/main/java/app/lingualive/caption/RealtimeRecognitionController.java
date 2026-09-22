@@ -515,6 +515,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         if (result == PendingRecognitionWindows.OfferResult.REPLACED
                 || result == PendingRecognitionWindows.OfferResult.DROPPED_PARTIAL) {
             listener.onStatus("正在追赶实时音频…");
+        } else if (result == PendingRecognitionWindows.OfferResult.DEFERRED) {
+            listener.onStatus("识别队列短暂积压，正在保留完整句…");
         } else {
             listener.onStatus(finalCorrection ? "正在修正字幕上下文…" : "正在识别连续语音…");
         }
@@ -810,7 +812,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     }
 
     static final class PendingRecognitionWindows {
-        enum OfferResult { ACCEPTED, REPLACED, DROPPED_PARTIAL, OVERLOADED }
+        enum OfferResult { ACCEPTED, REPLACED, DROPPED_PARTIAL, DEFERRED, OVERLOADED }
+        private static final int MAXIMUM_CRITICAL_OVERFLOW_WINDOWS = 4;
         private final int capacity;
         private final java.util.ArrayDeque<RecognitionWindow> queue =
                 new java.util.ArrayDeque<>();
@@ -825,7 +828,12 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 if (window.endpoint) {
                     boolean replaced = removeSegment(window.segmentId);
                     if (queue.size() >= capacity && !removeOldestPartial()) {
-                        return OfferResult.OVERLOADED;
+                        if (queue.size() >= capacity + MAXIMUM_CRITICAL_OVERFLOW_WINDOWS) {
+                            return OfferResult.OVERLOADED;
+                        }
+                        offerEndpoint(window);
+                        lock.notifyAll();
+                        return OfferResult.DEFERRED;
                     }
                     offerEndpoint(window);
                     lock.notifyAll();
@@ -858,6 +866,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         lock.notifyAll();
                         return OfferResult.DROPPED_PARTIAL;
                     }
+                }
+                if (queue.size() < capacity + MAXIMUM_CRITICAL_OVERFLOW_WINDOWS) {
+                    queue.offerLast(window);
+                    lock.notifyAll();
+                    return OfferResult.DEFERRED;
                 }
                 return OfferResult.OVERLOADED;
             }
