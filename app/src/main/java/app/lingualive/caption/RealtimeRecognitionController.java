@@ -49,6 +49,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private static final int SILENCE_ENDPOINT_READS = 5;
     private static final int MAXIMUM_PENDING_WINDOWS = 3;
     private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
+    private static final long AUDIO_READ_IDLE_SLEEP_MS = 5L;
     private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
     private static final long ENGINE_LEASE_TIMEOUT_MS = 35_000L;
     private static final long GRACEFUL_INFERENCE_DRAIN_MS = 3_000L;
@@ -288,7 +289,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             int pausesAt500Ms = 0;
             int pausesAt600Ms = 0;
             while (acceptingAudio.get()) {
-                int read = openedRecorder.read(readBuffer, 0, readBuffer.length);
+                // Non-blocking reads keep recorder ownership on this thread during shutdown.
+                int read = openedRecorder.read(readBuffer, 0, readBuffer.length,
+                        AudioRecord.READ_NON_BLOCKING);
                 if (read < 0) {
                     if (!acceptingAudio.get()) {
                         break;
@@ -296,6 +299,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
                 }
                 if (read == 0) {
+                    SystemClock.sleep(AUDIO_READ_IDLE_SLEEP_MS);
                     continue;
                 }
                 boolean hasVoice;
@@ -451,7 +455,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     private void captureOnlineAudio(AudioRecord openedRecorder) throws Exception {
         short[] readBuffer = new short[READ_SAMPLES];
         while (acceptingAudio.get()) {
-            int read = openedRecorder.read(readBuffer, 0, readBuffer.length);
+            int read = openedRecorder.read(readBuffer, 0, readBuffer.length,
+                    AudioRecord.READ_NON_BLOCKING);
             if (read < 0) {
                 if (!acceptingAudio.get()) {
                     return;
@@ -459,6 +464,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
             }
             if (read == 0) {
+                SystemClock.sleep(AUDIO_READ_IDLE_SLEEP_MS);
                 continue;
             }
             short[] samples = new short[read];
@@ -1040,7 +1046,6 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
         gracefulStopRequested.set(true);
         acceptingAudio.set(false);
-        releaseRecorder();
     }
 
     private void abortPipeline() {
@@ -1059,7 +1064,6 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 Log.w(TAG, "ASR native cancel unavailable; waiting for worker completion", error);
             }
         }
-        releaseRecorder();
     }
 
     private void failPipeline(Throwable error) {
