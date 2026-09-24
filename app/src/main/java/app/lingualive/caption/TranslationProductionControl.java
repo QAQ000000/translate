@@ -7,8 +7,7 @@ package app.lingualive.caption;
  * <ul>
  *   <li>Permanent failure (HTTP 4xx, invalid configuration): production stops until the
  *   user saves a new configuration. ASR source text keeps displaying regardless.</li>
- *   <li>Overload: production pauses while the queue holds a backlog and resumes once the
- *   queue has fully drained, instead of growing without bound.</li>
+ *   <li>Overload: replaceable drafts pause while the bounded stable queue catches up.</li>
  * </ul>
  */
 final class TranslationProductionControl {
@@ -24,11 +23,13 @@ final class TranslationProductionControl {
         return overloadPaused;
     }
 
-    /**
-     * Returns true when a recognized event may enter the translation queue.
-     * A paused overload resumes as soon as the queue has fully drained.
-     */
-    boolean shouldProduce(boolean queueHasPending) {
+    /** Confirmed source is admitted unless the current configuration cannot translate it. */
+    boolean shouldProduceStable() {
+        return !permanentlyStopped;
+    }
+
+    /** Replaceable drafts pause until the stable backlog has fully drained. */
+    boolean shouldProduceDraft(boolean queueHasPending) {
         if (permanentlyStopped) {
             return false;
         }

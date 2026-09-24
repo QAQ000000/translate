@@ -167,7 +167,8 @@ final class RemoteTranslationEngine implements AutoCloseable {
                         Math.max(0L, finishedAt - startedAt),
                         stream.deltaCount,
                         source == null ? 0 : source.length(),
-                        translation.length());
+                        translation.length(), stream.inputTokens,
+                        stream.cachedInputTokens, stream.outputTokens);
             }
         } catch (Exception error) {
             if (closed) {
@@ -206,6 +207,9 @@ final class RemoteTranslationEngine implements AutoCloseable {
         int deltaCount = 0;
         boolean terminalSeen = false;
         String stopReason = "";
+        int inputTokens = -1;
+        int cachedInputTokens = -1;
+        int outputTokens = -1;
         String line;
         while ((line = reader.readLine()) != null) {
             if (!line.startsWith("data:")) {
@@ -221,6 +225,23 @@ final class RemoteTranslationEngine implements AutoCloseable {
             }
             JSONObject event = new JSONObject(data);
             String type = event.optString("type");
+            JSONObject usage = usagePayload(event, apiFormat);
+            if (usage != null) {
+                inputTokens = nonNegativeOrPrevious(
+                        usage.optInt("input_tokens", -1), inputTokens);
+                outputTokens = nonNegativeOrPrevious(
+                        usage.optInt("output_tokens", -1), outputTokens);
+                if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+                    JSONObject details = usage.optJSONObject("input_tokens_details");
+                    if (details != null) {
+                        cachedInputTokens = nonNegativeOrPrevious(
+                                details.optInt("cached_tokens", -1), cachedInputTokens);
+                    }
+                } else {
+                    cachedInputTokens = nonNegativeOrPrevious(
+                            usage.optInt("cache_read_input_tokens", -1), cachedInputTokens);
+                }
+            }
             if (isTerminalEvent(type, apiFormat)) {
                 terminalSeen = true;
                 break;
@@ -289,7 +310,25 @@ final class RemoteTranslationEngine implements AutoCloseable {
         if (listener != null && !translation.isEmpty()) {
             listener.onPartial(translation);
         }
-        return new StreamResult(translation, firstDeltaAt, clock.nowMs(), deltaCount);
+        return new StreamResult(translation, firstDeltaAt, clock.nowMs(), deltaCount,
+                inputTokens, cachedInputTokens, outputTokens);
+    }
+
+    private static JSONObject usagePayload(JSONObject event, RemoteApiFormat apiFormat) {
+        if (event == null) {
+            return null;
+        }
+        if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+            JSONObject response = event.optJSONObject("response");
+            return response == null ? null : response.optJSONObject("usage");
+        }
+        JSONObject message = event.optJSONObject("message");
+        JSONObject usage = message == null ? null : message.optJSONObject("usage");
+        return usage != null ? usage : event.optJSONObject("usage");
+    }
+
+    private static int nonNegativeOrPrevious(int value, int previous) {
+        return value >= 0 ? value : previous;
     }
 
     private JSONObject requestBody(String source, String inputLanguage,
@@ -474,12 +513,19 @@ final class RemoteTranslationEngine implements AutoCloseable {
         final long firstDeltaAtMs;
         final long finishedAtMs;
         final int deltaCount;
+        final int inputTokens;
+        final int cachedInputTokens;
+        final int outputTokens;
 
-        StreamResult(String text, long firstDeltaAtMs, long finishedAtMs, int deltaCount) {
+        StreamResult(String text, long firstDeltaAtMs, long finishedAtMs, int deltaCount,
+                     int inputTokens, int cachedInputTokens, int outputTokens) {
             this.text = text;
             this.firstDeltaAtMs = firstDeltaAtMs;
             this.finishedAtMs = finishedAtMs;
             this.deltaCount = deltaCount;
+            this.inputTokens = inputTokens;
+            this.cachedInputTokens = cachedInputTokens;
+            this.outputTokens = outputTokens;
         }
     }
 
@@ -492,9 +538,13 @@ final class RemoteTranslationEngine implements AutoCloseable {
         final int deltaCount;
         final int inputCharacters;
         final int outputCharacters;
+        final int inputTokens;
+        final int cachedInputTokens;
+        final int outputTokens;
 
         Result(String text, long headersMs, long firstDeltaMs, long streamMs, long totalMs,
-               int deltaCount, int inputCharacters, int outputCharacters) {
+               int deltaCount, int inputCharacters, int outputCharacters,
+               int inputTokens, int cachedInputTokens, int outputTokens) {
             this.text = text == null ? "" : text;
             this.headersMs = headersMs;
             this.firstDeltaMs = firstDeltaMs;
@@ -503,6 +553,9 @@ final class RemoteTranslationEngine implements AutoCloseable {
             this.deltaCount = deltaCount;
             this.inputCharacters = inputCharacters;
             this.outputCharacters = outputCharacters;
+            this.inputTokens = inputTokens;
+            this.cachedInputTokens = cachedInputTokens;
+            this.outputTokens = outputTokens;
         }
     }
 

@@ -1,14 +1,16 @@
 package app.lingualive.caption;
 
 import java.util.ArrayDeque;
-import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Keeps confirmed clauses lossless while coalescing replaceable live drafts. */
+/** Keeps a bounded recent backlog of confirmed clauses and coalesces replaceable drafts. */
 final class TranslationRequestQueue {
     private static final int MAXIMUM_REQUEST_CHARACTERS = 20;
     private static final int MAXIMUM_STABLE_REQUESTS = 24;
     private static final int MAXIMUM_PENDING_CHARACTERS = 2400;
+    private static final int MAXIMUM_ACCEPTED_KEYS = 512;
     static final long MAXIMUM_QUEUE_AGE_MS = 2_000L;
 
     static final class Request {
@@ -52,7 +54,8 @@ final class TranslationRequestQueue {
     private final ArrayDeque<Request> stableRequests = new ArrayDeque<>();
     private Request latestDraft;
     private boolean overloaded;
-    private final Set<String> acceptedKeys = new HashSet<>();
+    private int droppedStableRequests;
+    private final Set<String> acceptedKeys = new LinkedHashSet<>();
     private long anonymousEventSequence;
 
     void offerStable(String value, long nowMs) {
@@ -81,7 +84,7 @@ final class TranslationRequestQueue {
                 endpoint, mergeBarrier);
         if (!eventKey.isEmpty()) {
             if (accepted) {
-                acceptedKeys.add(eventKey);
+                rememberAcceptedKey(eventKey);
             } else if (previousRequests != null) {
                 stableRequests.clear();
                 stableRequests.addAll(previousRequests);
@@ -130,6 +133,7 @@ final class TranslationRequestQueue {
         if (last != null && last.attemptCount == 0 && !last.mergeBarrier) {
             String combined = last.text + separator(last.text, text) + text;
             if (combined.length() <= maximumCharacters) {
+                makeCharacterRoomFor(combined.length() - last.text.length());
                 stableRequests.removeLast();
                 stableRequests.offerLast(new Request(combined, true,
                         last.endpoint || endpoint, last.queuedAtMs,
@@ -140,9 +144,9 @@ final class TranslationRequestQueue {
         }
         if (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
                 || pendingCharacters() + text.length() > MAXIMUM_PENDING_CHARACTERS) {
-            // Stable source is lossless: enter catch-up mode, but retain the request.
             overloaded = true;
         }
+        makeRoomFor(text.length());
         stableRequests.offerLast(new Request(text, true, endpoint, nowMs, key, 0, mergeBarrier));
         return true;
     }
@@ -152,8 +156,11 @@ final class TranslationRequestQueue {
     }
 
     void offerDraft(String value, long nowMs, int maximumCharacters, String key) {
-        if (key != null && !key.isEmpty() && !acceptedKeys.add(key)) {
-            return;
+        if (key != null && !key.isEmpty()) {
+            if (acceptedKeys.contains(key)) {
+                return;
+            }
+            rememberAcceptedKey(key);
         }
         offerDraft(value, nowMs, maximumCharacters);
     }
@@ -196,6 +203,7 @@ final class TranslationRequestQueue {
         if (first != null && sameIdentity(first, request)) {
             return;
         }
+        makeRoomFor(request.text.length());
         stableRequests.offerFirst(new Request(request.text, true, request.endpoint,
                 request.queuedAtMs, request.key, request.attemptCount + 1,
                 request.mergeBarrier));
@@ -223,11 +231,53 @@ final class TranslationRequestQueue {
         return result;
     }
 
+    int consumeDroppedStableRequests() {
+        int result = droppedStableRequests;
+        droppedStableRequests = 0;
+        return result;
+    }
+
     void clear() {
         stableRequests.clear();
         latestDraft = null;
         overloaded = false;
+        droppedStableRequests = 0;
         acceptedKeys.clear();
+    }
+
+    private void makeRoomFor(int additionalCharacters) {
+        int required = Math.max(0, additionalCharacters);
+        while (!stableRequests.isEmpty()
+                && (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
+                || pendingCharacters() + required > MAXIMUM_PENDING_CHARACTERS)) {
+            stableRequests.pollFirst();
+            droppedStableRequests++;
+            overloaded = true;
+        }
+    }
+
+    private void makeCharacterRoomFor(int additionalCharacters) {
+        int required = Math.max(0, additionalCharacters);
+        while (stableRequests.size() > 1
+                && pendingCharacters() + required > MAXIMUM_PENDING_CHARACTERS) {
+            stableRequests.pollFirst();
+            droppedStableRequests++;
+            overloaded = true;
+        }
+    }
+
+    private void rememberAcceptedKey(String key) {
+        if (key == null || key.isEmpty() || !acceptedKeys.add(key)) {
+            return;
+        }
+        while (acceptedKeys.size() > MAXIMUM_ACCEPTED_KEYS) {
+            Iterator<String> iterator = acceptedKeys.iterator();
+            if (!iterator.hasNext()) {
+                return;
+            }
+            iterator.next();
+            iterator.remove();
+        }
     }
 
     private int pendingCharacters() {

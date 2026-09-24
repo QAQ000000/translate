@@ -10,8 +10,9 @@ public final class TranslationProductionControlTest {
     public void producesNormallyByDefault() {
         TranslationProductionControl control = new TranslationProductionControl();
 
-        assertTrue(control.shouldProduce(false));
-        assertTrue(control.shouldProduce(true));
+        assertTrue(control.shouldProduceStable());
+        assertTrue(control.shouldProduceDraft(false));
+        assertTrue(control.shouldProduceDraft(true));
     }
 
     @Test
@@ -20,28 +21,31 @@ public final class TranslationProductionControlTest {
 
         control.onPermanentFailure();
 
-        assertFalse(control.shouldProduce(false));
-        assertFalse(control.shouldProduce(true));
+        assertFalse(control.shouldProduceStable());
+        assertFalse(control.shouldProduceDraft(false));
+        assertFalse(control.shouldProduceDraft(true));
         assertTrue(control.isPermanentlyStopped());
 
         control.onConfigurationChanged();
 
-        assertTrue(control.shouldProduce(false));
+        assertTrue(control.shouldProduceStable());
+        assertTrue(control.shouldProduceDraft(false));
         assertFalse(control.isPermanentlyStopped());
     }
 
     @Test
-    public void overloadPausesProductionUntilQueueDrains() {
+    public void overloadPausesOnlyDraftProductionUntilQueueDrains() {
         TranslationProductionControl control = new TranslationProductionControl();
 
         control.onOverload();
 
         assertTrue(control.isOverloadPaused());
-        assertFalse("backlog blocks new offers", control.shouldProduce(true));
-        assertFalse("still draining", control.shouldProduce(true));
-        assertTrue("drained queue resumes production", control.shouldProduce(false));
+        assertTrue("stable source remains admissible", control.shouldProduceStable());
+        assertFalse("backlog blocks drafts", control.shouldProduceDraft(true));
+        assertFalse("still draining", control.shouldProduceDraft(true));
+        assertTrue("drained queue resumes drafts", control.shouldProduceDraft(false));
         assertFalse(control.isOverloadPaused());
-        assertTrue(control.shouldProduce(false));
+        assertTrue(control.shouldProduceDraft(false));
     }
 
     @Test
@@ -53,7 +57,8 @@ public final class TranslationProductionControlTest {
 
         assertFalse(control.isOverloadPaused());
         assertFalse("permanent stop does not resume on an empty queue",
-                control.shouldProduce(false));
+                control.shouldProduceDraft(false));
+        assertFalse(control.shouldProduceStable());
     }
 
     @Test
@@ -62,10 +67,11 @@ public final class TranslationProductionControlTest {
 
         control.onOverload();
         control.onConfigurationChanged();
-        assertTrue(control.shouldProduce(true));
+        assertTrue(control.shouldProduceDraft(true));
+        assertTrue(control.shouldProduceStable());
 
         control.onPermanentFailure();
         control.onConfigurationChanged();
-        assertTrue(control.shouldProduce(true));
+        assertTrue(control.shouldProduceDraft(true));
     }
 }

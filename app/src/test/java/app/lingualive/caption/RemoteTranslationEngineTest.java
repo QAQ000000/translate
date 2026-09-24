@@ -124,6 +124,21 @@ public final class RemoteTranslationEngineTest {
     }
 
     @Test
+    public void readsOpenAiResponsesCachedTokenUsageFromTerminalEvent() throws Exception {
+        String stream = "data: {\"type\":\"response.output_text.delta\","
+                + "\"delta\":\"译文\"}\n\n"
+                + "data: {\"type\":\"response.completed\",\"response\":{"
+                + "\"usage\":{\"input_tokens\":1200,\"output_tokens\":8,"
+                + "\"input_tokens_details\":{\"cached_tokens\":1024}}}}\n\n";
+
+        RemoteTranslationEngine.StreamResult result = readResponsesStream(stream);
+
+        assertEquals(1200, result.inputTokens);
+        assertEquals(1024, result.cachedInputTokens);
+        assertEquals(8, result.outputTokens);
+    }
+
+    @Test
     public void rejectsOpenAiIncompleteMaxOutputTokens() throws Exception {
         String stream = "data: {\"type\":\"response.output_text.delta\","
                 + "\"delta\":\"半截\"}\n\n"
@@ -194,6 +209,24 @@ public final class RemoteTranslationEngineTest {
 
         assertEquals("完整", result.text);
         assertEquals(1, result.deltaCount);
+    }
+
+    @Test
+    public void readsAnthropicCompatibleCachedTokenUsage() throws Exception {
+        String stream = "data: {\"type\":\"message_start\",\"message\":{"
+                + "\"usage\":{\"input_tokens\":140,"
+                + "\"cache_read_input_tokens\":96}}}\n\n"
+                + "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"译文\"}}\n\n"
+                + "data: {\"type\":\"message_delta\",\"usage\":{"
+                + "\"output_tokens\":7}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n\n";
+
+        RemoteTranslationEngine.StreamResult result = readStream(stream);
+
+        assertEquals(140, result.inputTokens);
+        assertEquals(96, result.cachedInputTokens);
+        assertEquals(7, result.outputTokens);
     }
 
     @Test

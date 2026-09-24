@@ -143,19 +143,29 @@ public final class TranslationRequestQueueTest {
     }
 
     @Test
-    public void stableRequestsRemainAvailableAfterCapacityIsReached() {
+    public void stableBacklogKeepsLatestRequestsWithinCapacity() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         for (int index = 0; index < 30; index++) {
-            queue.offerStable("稳定" + index, index, 3, "s:" + index);
+            queue.offerStable(String.format("%02d", index), index, 2, "s:" + index);
         }
 
         int count = 0;
+        String first = "";
+        String last = "";
         TranslationRequestQueue.Request request;
         while ((request = queue.poll()) != null) {
             assertTrue(request.stable);
+            if (count == 0) {
+                first = request.text;
+            }
+            last = request.text;
             count++;
         }
-        assertTrue(count >= 30);
+        assertEquals(24, count);
+        assertEquals("06", first);
+        assertEquals("29", last);
+        assertEquals(6, queue.consumeDroppedStableRequests());
+        assertTrue(queue.consumeOverload());
     }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Runs one translation request at a time and keeps only the newest caption. */
 public final class RealtimeTranslationController implements AutoCloseable {
     private static final String TAG = "LinguaLive.Translate";
+    private static final int REMOTE_RESULT_CACHE_ENTRIES = 64;
 
     public enum FailurePhase {
         INIT,
@@ -90,6 +91,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean drainQueued = new AtomicBoolean(false);
     private final Object requestLock = new Object();
+    private final ExactTranslationCache remoteResultCache;
 
     private volatile QwenTranslationEngine engine;
     private volatile MarianTranslationEngine marianEngine;
@@ -129,12 +131,21 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 CpuCoreSelection.defaultMask(
                         CpuCoreSelection.ROLE_TRANSLATION, this.engineName));
         this.listener = listener;
+        this.remoteResultCache = new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES);
     }
 
     public RealtimeTranslationController(String apiUrl, String model, String apiKey,
-                                         RemoteApiFormat apiFormat,
-                                         String inputLanguage, String targetLanguage,
-                                         Listener listener) {
+                                          RemoteApiFormat apiFormat,
+                                          String inputLanguage, String targetLanguage,
+                                          Listener listener) {
+        this(apiUrl, model, apiKey, apiFormat, inputLanguage, targetLanguage, listener,
+                new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES));
+    }
+
+    RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                  RemoteApiFormat apiFormat,
+                                  String inputLanguage, String targetLanguage,
+                                  Listener listener, ExactTranslationCache remoteResultCache) {
         this.modelDirectory = null;
         this.modelFile = null;
         this.engineName = "anthropic-remote";
@@ -148,6 +159,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
         this.cpuMask = 0L;
         this.listener = listener;
+        this.remoteResultCache = remoteResultCache == null
+                ? new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES) : remoteResultCache;
     }
 
     public void start() {
@@ -362,27 +375,45 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         listener.onStatus("正在翻译…");
                         String translation;
                         if (remoteEngine != null) {
-                            RemoteTranslationEngine activeRemote = remoteEngine;
-                            RemoteTranslationEngine.Result result =
-                                    activeRemote.translateWithMetrics(prompt, inputLanguage,
-                                    targetLanguage, partial -> {
-                                        boolean isLatestPartial;
-                                        synchronized (requestLock) {
-                                            isLatestPartial = requestId == latestRequestId;
-                                        }
-                                        if (isLatestPartial && running.get()) {
-                                            listener.onTranslationPartial(
-                                                    requestId, source, partial);
-                                        }
-                                    });
-                            translation = result.text;
-                            Log.d(TAG, "remote headers_ms=" + result.headersMs
-                                    + " first_delta_ms=" + result.firstDeltaMs
-                                    + " stream_ms=" + result.streamMs
-                                    + " total_ms=" + result.totalMs
-                                    + " delta_count=" + result.deltaCount
-                                    + " input_chars=" + result.inputCharacters
-                                    + " output_chars=" + result.outputCharacters);
+                            String cached = remoteResultCache.get(prompt);
+                            if (cached != null) {
+                                translation = cached;
+                                Log.d(TAG, "remote result_cache=hit hits="
+                                        + remoteResultCache.hitCount() + " misses="
+                                        + remoteResultCache.missCount() + " entries="
+                                        + remoteResultCache.size());
+                            } else {
+                                RemoteTranslationEngine activeRemote = remoteEngine;
+                                RemoteTranslationEngine.Result result =
+                                        activeRemote.translateWithMetrics(prompt, inputLanguage,
+                                        targetLanguage, partial -> {
+                                            boolean isLatestPartial;
+                                            synchronized (requestLock) {
+                                                isLatestPartial = requestId == latestRequestId;
+                                            }
+                                            if (isLatestPartial && running.get()) {
+                                                listener.onTranslationPartial(
+                                                        requestId, source, partial);
+                                            }
+                                        });
+                                translation = result.text;
+                                remoteResultCache.put(prompt, translation);
+                                Log.d(TAG, "remote result_cache=miss hits="
+                                        + remoteResultCache.hitCount() + " misses="
+                                        + remoteResultCache.missCount() + " entries="
+                                        + remoteResultCache.size()
+                                        + " provider_input_tokens=" + result.inputTokens
+                                        + " provider_cached_input_tokens="
+                                        + result.cachedInputTokens
+                                        + " provider_output_tokens=" + result.outputTokens
+                                        + " headers_ms=" + result.headersMs
+                                        + " first_delta_ms=" + result.firstDeltaMs
+                                        + " stream_ms=" + result.streamMs
+                                        + " total_ms=" + result.totalMs
+                                        + " delta_count=" + result.deltaCount
+                                        + " input_chars=" + result.inputCharacters
+                                        + " output_chars=" + result.outputCharacters);
+                            }
                         } else if (engine != null) {
                             QwenTranslationEngine.Result result =
                                     engine.translateWithMetrics(prompt, targetLanguage);
