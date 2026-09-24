@@ -85,6 +85,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private final String remoteModel;
     private final String remoteApiKey;
     private final RemoteApiFormat remoteApiFormat;
+    private final boolean disableReasoning;
     private final long cpuMask;
     private final Listener listener;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -127,6 +128,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.remoteModel = "";
         this.remoteApiKey = "";
         this.remoteApiFormat = RemoteApiFormat.ANTHROPIC_MESSAGES;
+        this.disableReasoning = true;
         this.cpuMask = CpuCoreSelection.sanitize(cpuMask,
                 CpuCoreSelection.defaultMask(
                         CpuCoreSelection.ROLE_TRANSLATION, this.engineName));
@@ -138,12 +140,28 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                           RemoteApiFormat apiFormat,
                                           String inputLanguage, String targetLanguage,
                                           Listener listener) {
-        this(apiUrl, model, apiKey, apiFormat, inputLanguage, targetLanguage, listener,
+        this(apiUrl, model, apiKey, apiFormat, true, inputLanguage, targetLanguage, listener,
                 new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES));
+    }
+
+    public RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                         RemoteApiFormat apiFormat, boolean disableReasoning,
+                                         String inputLanguage, String targetLanguage,
+                                         Listener listener) {
+        this(apiUrl, model, apiKey, apiFormat, disableReasoning, inputLanguage,
+                targetLanguage, listener, new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES));
     }
 
     RealtimeTranslationController(String apiUrl, String model, String apiKey,
                                   RemoteApiFormat apiFormat,
+                                  String inputLanguage, String targetLanguage,
+                                  Listener listener, ExactTranslationCache remoteResultCache) {
+        this(apiUrl, model, apiKey, apiFormat, true, inputLanguage, targetLanguage,
+                listener, remoteResultCache);
+    }
+
+    RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                  RemoteApiFormat apiFormat, boolean disableReasoning,
                                   String inputLanguage, String targetLanguage,
                                   Listener listener, ExactTranslationCache remoteResultCache) {
         this.modelDirectory = null;
@@ -157,6 +175,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.remoteApiKey = apiKey == null ? "" : apiKey.trim();
         this.remoteApiFormat = apiFormat == null
                 ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
+        this.disableReasoning = disableReasoning;
         this.cpuMask = 0L;
         this.listener = listener;
         this.remoteResultCache = remoteResultCache == null
@@ -172,7 +191,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 if (isRemote()) {
                     listener.onStatus("正在连接远程翻译…");
                     remoteEngine = new RemoteTranslationEngine(
-                            remoteApiUrl, remoteModel, remoteApiKey, remoteApiFormat);
+                            remoteApiUrl, remoteModel, remoteApiKey, remoteApiFormat,
+                            disableReasoning);
                 } else if (isQwen()) {
                     Log.d(TAG, "cpu_cores=" + CpuCoreSelection.coreList(cpuMask)
                             + " threads=" + CpuCoreSelection.threadCount(cpuMask));
@@ -258,12 +278,19 @@ public final class RealtimeTranslationController implements AutoCloseable {
     public boolean usesRemote(String apiUrl, String model, String apiKey,
                               RemoteApiFormat apiFormat,
                               String sourceLanguage, String language) {
+        return usesRemote(apiUrl, model, apiKey, apiFormat, true, sourceLanguage, language);
+    }
+
+    public boolean usesRemote(String apiUrl, String model, String apiKey,
+                              RemoteApiFormat apiFormat, boolean disableReasoning,
+                              String sourceLanguage, String language) {
         return isRemote()
                 && remoteApiUrl.equals(apiUrl == null ? "" : apiUrl.trim())
                 && remoteModel.equals(model == null ? "" : model.trim())
                 && remoteApiKey.equals(apiKey == null ? "" : apiKey.trim())
                 && remoteApiFormat == (apiFormat == null
                 ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat)
+                && this.disableReasoning == disableReasoning
                 && inputLanguage.equals(sourceLanguage == null ? "auto" : sourceLanguage)
                 && targetLanguage.equals(language == null ? "" : language);
     }

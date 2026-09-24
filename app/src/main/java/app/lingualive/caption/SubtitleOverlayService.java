@@ -1659,6 +1659,10 @@ public final class SubtitleOverlayService extends Service {
         String apiKey = SettingsBridge.getString(this, openAi
                 ? MainActivity.PREF_OPENAI_TRANSLATION_API_KEY
                 : MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
+        boolean disableReasoning = SettingsBridge.getBoolean(this, openAi
+                        ? MainActivity.PREF_OPENAI_TRANSLATION_DISABLE_REASONING
+                        : MainActivity.PREF_REMOTE_TRANSLATION_DISABLE_REASONING,
+                true);
         apiUrl = apiUrl == null ? "" : apiUrl.trim();
         model = model == null ? "" : model.trim();
         apiKey = apiKey == null ? "" : apiKey.trim();
@@ -1672,7 +1676,7 @@ public final class SubtitleOverlayService extends Service {
         }
         if (translationController != null && translationController.isRunning()
                 && translationController.usesRemote(apiUrl, model, apiKey, apiFormat,
-                inputLanguage, targetLanguage)) {
+                disableReasoning, inputLanguage, targetLanguage)) {
             return;
         }
         stopTranslation();
@@ -1680,7 +1684,8 @@ public final class SubtitleOverlayService extends Service {
         semanticDraftEnabled = true;
         clearTranslationHistory();
         translationControllerConfig = TranslationControllerConfig.remote(
-                apiUrl, model, apiKey, apiFormat, inputLanguage, targetLanguage);
+                apiUrl, model, apiKey, apiFormat, disableReasoning,
+                inputLanguage, targetLanguage);
         consecutiveTranslationFailures = 0;
         translationCircuitOpenUntilMs = 0L;
         translationProductionControl.onConfigurationChanged();
@@ -1829,6 +1834,7 @@ public final class SubtitleOverlayService extends Service {
         translationController = config.remote
                 ? new RealtimeTranslationController(config.remoteApiUrl,
                 config.remoteModel, config.remoteApiKey, config.remoteApiFormat,
+                config.disableReasoning,
                 config.inputLanguage,
                 config.targetLanguage, listener, remoteTranslationResultCache)
                 : new RealtimeTranslationController(config.modelDirectory,
@@ -2986,6 +2992,7 @@ public final class SubtitleOverlayService extends Service {
         final String remoteModel;
         final String remoteApiKey;
         final RemoteApiFormat remoteApiFormat;
+        final boolean disableReasoning;
         final String inputLanguage;
 
         TranslationControllerConfig(File modelDirectory, File modelFile, String engineName,
@@ -3002,12 +3009,14 @@ public final class SubtitleOverlayService extends Service {
             this.remoteModel = "";
             this.remoteApiKey = "";
             this.remoteApiFormat = RemoteApiFormat.ANTHROPIC_MESSAGES;
+            this.disableReasoning = true;
             this.inputLanguage = "auto";
         }
 
         private TranslationControllerConfig(String remoteApiUrl, String remoteModel,
                                             String remoteApiKey,
                                             RemoteApiFormat remoteApiFormat,
+                                            boolean disableReasoning,
                                             String inputLanguage,
                                             String targetLanguage) {
             this.modelDirectory = null;
@@ -3021,16 +3030,19 @@ public final class SubtitleOverlayService extends Service {
             this.remoteModel = remoteModel;
             this.remoteApiKey = remoteApiKey;
             this.remoteApiFormat = remoteApiFormat;
+            this.disableReasoning = disableReasoning;
             this.inputLanguage = inputLanguage;
         }
 
         static TranslationControllerConfig remote(String remoteApiUrl, String remoteModel,
                                                   String remoteApiKey,
                                                   RemoteApiFormat remoteApiFormat,
+                                                  boolean disableReasoning,
                                                   String inputLanguage,
                                                   String targetLanguage) {
             return new TranslationControllerConfig(remoteApiUrl, remoteModel,
-                    remoteApiKey, remoteApiFormat, inputLanguage, targetLanguage);
+                    remoteApiKey, remoteApiFormat, disableReasoning,
+                    inputLanguage, targetLanguage);
         }
     }
 

@@ -48,6 +48,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private final String model;
     private final String apiKey;
     private final RemoteApiFormat apiFormat;
+    private final boolean disableReasoning;
     private final Call.Factory callFactory;
     private final MonotonicClock clock;
     private final ScheduledExecutorService watchdogScheduler;
@@ -56,12 +57,17 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private volatile Call activeCall;
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey) {
-        this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES);
+        this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES, true);
     }
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey,
                             RemoteApiFormat apiFormat) {
-        this(apiUrl, model, apiKey, apiFormat,
+        this(apiUrl, model, apiKey, apiFormat, true);
+    }
+
+    RemoteTranslationEngine(String apiUrl, String model, String apiKey,
+                            RemoteApiFormat apiFormat, boolean disableReasoning) {
+        this(apiUrl, model, apiKey, apiFormat, disableReasoning,
                 newHttpClient(),
                 android.os.SystemClock::elapsedRealtime,
                 newWatchdogScheduler(), REQUEST_DEADLINE_MS);
@@ -72,7 +78,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
                             ScheduledExecutorService watchdogScheduler,
                             long requestDeadlineMs) {
         this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES,
-                callFactory, clock, watchdogScheduler, requestDeadlineMs);
+                true, callFactory, clock, watchdogScheduler, requestDeadlineMs);
     }
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey,
@@ -80,8 +86,18 @@ final class RemoteTranslationEngine implements AutoCloseable {
                             MonotonicClock clock,
                             ScheduledExecutorService watchdogScheduler,
                             long requestDeadlineMs) {
+        this(apiUrl, model, apiKey, apiFormat, true, callFactory, clock,
+                watchdogScheduler, requestDeadlineMs);
+    }
+
+    RemoteTranslationEngine(String apiUrl, String model, String apiKey,
+                            RemoteApiFormat apiFormat, boolean disableReasoning,
+                            Call.Factory callFactory, MonotonicClock clock,
+                            ScheduledExecutorService watchdogScheduler,
+                            long requestDeadlineMs) {
         this.apiFormat = apiFormat == null
                 ? RemoteApiFormat.ANTHROPIC_MESSAGES : apiFormat;
+        this.disableReasoning = disableReasoning;
         this.apiUrl = normalizeApiUrl(require(apiUrl, "远程 API 地址为空"), this.apiFormat);
         this.model = require(model, "远程模型名为空");
         this.apiKey = require(apiKey, "远程 API Key 为空");
@@ -339,12 +355,18 @@ final class RemoteTranslationEngine implements AutoCloseable {
         if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
             body.put("max_output_tokens", 512);
             body.put("store", false);
+            if (disableReasoning) {
+                // DeepSeek accepts "none"; strict OpenAI Responses providers may reject it.
+                body.put("reasoning", new JSONObject().put("effort", "none"));
+            }
             body.put("instructions", translationInstruction(inputLanguage, targetLanguage));
             body.put("input", source == null ? "" : source.trim());
             return body;
         }
         body.put("max_tokens", 512);
-        body.put("thinking", new JSONObject().put("type", "disabled"));
+        if (disableReasoning) {
+            body.put("thinking", new JSONObject().put("type", "disabled"));
+        }
         body.put("system", translationInstruction(inputLanguage, targetLanguage));
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject()

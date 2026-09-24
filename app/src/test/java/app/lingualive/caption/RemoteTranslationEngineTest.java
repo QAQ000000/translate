@@ -180,9 +180,35 @@ public final class RemoteTranslationEngineTest {
             assertEquals(true, body.getBoolean("stream"));
             assertEquals(false, body.getBoolean("store"));
             assertEquals(512, body.getInt("max_output_tokens"));
+            assertEquals("none", body.getJSONObject("reasoning").getString("effort"));
             assertTrue(body.getString("instructions").contains("Return only the translation"));
         } finally {
             engine.close();
+        }
+    }
+
+    @Test
+    public void omitsReasoningControlsWhenSuppressionIsDisabled() throws Exception {
+        for (RemoteApiFormat format : RemoteApiFormat.values()) {
+            AtomicReference<Request> captured = new AtomicReference<>();
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+            RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                    "https://api.example.test/v1", "test-model", "test-key", format, false,
+                    request -> {
+                        captured.set(request);
+                        return new FakeCall(new ByteArrayInputStream(
+                                "data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8)), request);
+                    }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+            try {
+                engine.translate("hello", "en", "zh", null);
+                Buffer buffer = new Buffer();
+                captured.get().body().writeTo(buffer);
+                JSONObject body = new JSONObject(buffer.readUtf8());
+                assertEquals(format + " must omit reasoning", false, body.has("reasoning"));
+                assertEquals(format + " must omit thinking", false, body.has("thinking"));
+            } finally {
+                engine.close();
+            }
         }
     }
 

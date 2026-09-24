@@ -99,6 +99,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     static final String PREF_REMOTE_TRANSLATION_API_URL = "remote_translation_api_url";
     static final String PREF_REMOTE_TRANSLATION_MODEL = "remote_translation_model";
     static final String PREF_REMOTE_TRANSLATION_API_KEY = "remote_translation_api_key";
+    /** Suppresses provider-side chain-of-thought for the Anthropic-compatible option. */
+    static final String PREF_REMOTE_TRANSLATION_DISABLE_REASONING
+            = "remote_translation_disable_reasoning";
     private static final String LEGACY_REMOTE_TRANSLATION_API_FORMAT =
             "remote_translation_api_format";
     static final String DEFAULT_REMOTE_TRANSLATION_API_URL =
@@ -107,6 +110,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     static final String PREF_OPENAI_TRANSLATION_BASE_URL = "openai_translation_base_url";
     static final String PREF_OPENAI_TRANSLATION_MODEL = "openai_translation_model";
     static final String PREF_OPENAI_TRANSLATION_API_KEY = "openai_translation_api_key";
+    /** DeepSeek accepts reasoning.effort=none for the OpenAI-compatible option. */
+    static final String PREF_OPENAI_TRANSLATION_DISABLE_REASONING
+            = "openai_translation_disable_reasoning";
     static final String DEFAULT_OPENAI_TRANSLATION_BASE_URL = "https://api.deepseek.com";
     static final String DEFAULT_OPENAI_TRANSLATION_MODEL = "deepseek-flash";
     private static final String PREF_TRANSLATION_ENABLED = "translation_enabled";
@@ -1206,6 +1212,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 PREF_REMOTE_TRANSLATION_API_KEY, ""));
         section.addView(remoteTranslationApiKeyInput);
 
+        addDisableReasoningSwitch(section, PREF_REMOTE_TRANSLATION_DISABLE_REASONING);
+
         Button save = views.compactOutlinedButton("保存远程配置");
         save.setId(R.id.action_save_remote_translation);
         save.setOnClickListener(view -> saveRemoteTranslationSettings());
@@ -1230,6 +1238,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 .apply();
         Toast.makeText(this, "Anthropic 模型配置已保存", Toast.LENGTH_SHORT).show();
         onConfigurationChanged();
+    }
+
+    /** Adds an independent provider setting; each remote option keeps its own value. */
+    private void addDisableReasoningSwitch(LinearLayout section, String prefKey) {
+        Switch control = new Switch(this);
+        control.setText("关闭推理思考（降低首字延迟）");
+        views.configureSwitch(control);
+        control.setChecked(preferences.getBoolean(prefKey, true));
+        views.setBooleanStateDescription(control, control.isChecked());
+        control.setOnCheckedChangeListener((button, enabled) -> {
+            views.setBooleanStateDescription(button, enabled);
+            preferences.edit().putBoolean(prefKey, enabled).apply();
+            onConfigurationChanged();
+        });
+        section.addView(control, views.margins(0, ui.spacingItem, 0, 0));
     }
 
     private LinearLayout createOpenAiTranslationSettings() {
@@ -1269,6 +1292,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         openAiTranslationApiKeyInput.setText(preferences.getString(
                 PREF_OPENAI_TRANSLATION_API_KEY, ""));
         section.addView(openAiTranslationApiKeyInput);
+
+        addDisableReasoningSwitch(section, PREF_OPENAI_TRANSLATION_DISABLE_REASONING);
 
         Button save = views.compactOutlinedButton("保存 OpenAI 配置");
         save.setId(R.id.action_save_openai_translation);
@@ -2606,6 +2631,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                         : DEFAULT_REMOTE_TRANSLATION_MODEL).trim();
         String apiKey = preferences.getString(openAi
                 ? PREF_OPENAI_TRANSLATION_API_KEY : PREF_REMOTE_TRANSLATION_API_KEY, "").trim();
+        boolean disableReasoning = preferences.getBoolean(openAi
+                        ? PREF_OPENAI_TRANSLATION_DISABLE_REASONING
+                        : PREF_REMOTE_TRANSLATION_DISABLE_REASONING,
+                true);
         RemoteApiFormat apiFormat = openAi
                 ? RemoteApiFormat.OPENAI_RESPONSES : RemoteApiFormat.ANTHROPIC_MESSAGES;
         String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
@@ -2624,7 +2653,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             String finalStatus;
             int finalColor = ui.stateWarning;
             try (RemoteTranslationEngine engine =
-                         new RemoteTranslationEngine(apiUrl, model, apiKey, apiFormat)) {
+                         new RemoteTranslationEngine(apiUrl, model, apiKey, apiFormat,
+                                 disableReasoning)) {
                 String source = "ja".equals(inputLanguage)
                         ? "リアルタイム字幕は素早く安定して翻訳されるべきです。"
                         : "Real-time subtitles should be translated quickly and reliably.";
