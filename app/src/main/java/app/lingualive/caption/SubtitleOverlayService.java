@@ -460,6 +460,8 @@ public final class SubtitleOverlayService extends Service {
         if (overlayAttached || recognitionController != null || mediaProjection != null) {
             return;
         }
+        Log.w("LinguaLive.Overlay", "stop_idle_start start_id=" + startId
+                + " action=stale_or_unrequested_capture");
         stopForeground(true);
         stopSelf(startId);
     }
@@ -503,8 +505,6 @@ public final class SubtitleOverlayService extends Service {
             diagnosticLogCapture = null;
         }
         super.onDestroy();
-        // This Service is the only component in :caption; release mapped model pages immediately.
-        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     @Override
@@ -2724,7 +2724,8 @@ public final class SubtitleOverlayService extends Service {
                 startForeground(NOTIFICATION_ID, buildNotification());
             }
             return true;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            Log.e(SCHEDULE_TAG, "promote_capture_foreground_failed", error);
             return false;
         }
     }
@@ -2741,7 +2742,8 @@ public final class SubtitleOverlayService extends Service {
                 startForeground(NOTIFICATION_ID, buildNotification());
             }
             return true;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            Log.e(SCHEDULE_TAG, "start_overlay_foreground_failed", error);
             return false;
         }
     }
