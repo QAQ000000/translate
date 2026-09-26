@@ -48,7 +48,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     // trimming one capture block from the user-visible endpoint delay.
     private static final int SILENCE_ENDPOINT_READS = 5;
     private static final int MAXIMUM_PENDING_WINDOWS = 3;
-    private static final long CRITICAL_WINDOW_QUEUE_WAIT_MS = 150L;
+    private static final long MAXIMUM_ENDPOINT_BACKLOG_MS = 3_000L;
     private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
     private static final long AUDIO_READ_IDLE_SLEEP_MS = 5L;
     private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
@@ -509,23 +509,29 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         }
         PendingRecognitionWindows.OfferResult result;
         try {
-            result = inferenceQueue.offerWithWait(window, CRITICAL_WINDOW_QUEUE_WAIT_MS);
+            long oldestWaitMs = inferenceQueue.oldestEndpointWaitMs(SystemClock.elapsedRealtime());
+            result = inferenceQueue.offerWithWait(window,
+                    endpointBacklogWaitBudgetMs(oldestWaitMs), running::get);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             failPipeline(interrupted);
+            return;
+        }
+        if (result == PendingRecognitionWindows.OfferResult.CANCELLED) {
             return;
         }
         if (result == PendingRecognitionWindows.OfferResult.OVERLOADED) {
             Log.w(TAG, "recognition queue overloaded queued=" + inferenceQueue.size()
                     + " oldest_endpoint_wait_ms="
                     + inferenceQueue.oldestEndpointWaitMs(SystemClock.elapsedRealtime())
-                    + " waited_ms=" + CRITICAL_WINDOW_QUEUE_WAIT_MS);
+                    + " backlog_limit_ms=" + MAXIMUM_ENDPOINT_BACKLOG_MS);
             failPipeline(new IllegalStateException(
                     "识别速度低于实时速度，已停止采集以保护字幕顺序"));
             return;
         }
         if (result == PendingRecognitionWindows.OfferResult.REPLACED
-                || result == PendingRecognitionWindows.OfferResult.DROPPED_PARTIAL) {
+                || result == PendingRecognitionWindows.OfferResult.DROPPED_PARTIAL
+                || result == PendingRecognitionWindows.OfferResult.DROPPED_CORRECTION) {
             listener.onStatus("正在追赶实时音频…");
         } else if (result == PendingRecognitionWindows.OfferResult.DEFERRED) {
             listener.onStatus("识别队列短暂积压，正在保留完整句…");
@@ -824,8 +830,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         return graceful && pipelineRunning && speechActive && hasAudio && sampleCount > 0;
     }
 
+    static long endpointBacklogWaitBudgetMs(long oldestWaitMs) {
+        return Math.max(0L, MAXIMUM_ENDPOINT_BACKLOG_MS - Math.max(0L, oldestWaitMs));
+    }
+
     static final class PendingRecognitionWindows {
-        enum OfferResult { ACCEPTED, REPLACED, DROPPED_PARTIAL, DEFERRED, OVERLOADED }
+        enum OfferResult {
+            ACCEPTED, REPLACED, DROPPED_PARTIAL, DROPPED_CORRECTION,
+            DEFERRED, OVERLOADED, CANCELLED
+        }
         private static final int MAXIMUM_CRITICAL_OVERFLOW_WINDOWS = 4;
         private final int capacity;
         private final java.util.ArrayDeque<RecognitionWindow> queue =
@@ -840,7 +853,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             synchronized (lock) {
                 if (window.endpoint) {
                     boolean replaced = removeSegment(window.segmentId);
-                    if (queue.size() >= capacity && !removeOldestPartial()) {
+                    if (queue.size() >= capacity && !removeOldestPartial()
+                            && !removeOldestCorrection()) {
                         if (queue.size() >= capacity + MAXIMUM_CRITICAL_OVERFLOW_WINDOWS) {
                             return OfferResult.OVERLOADED;
                         }
@@ -851,6 +865,13 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     offerEndpoint(window);
                     lock.notifyAll();
                     return replaced ? OfferResult.REPLACED : OfferResult.ACCEPTED;
+                }
+                // Offline corrections are replaceable snapshots, not committed text.
+                // A later snapshot of the same segment supersedes earlier queued ones.
+                if (window.finalCorrection && removeSegmentCorrections(window.segmentId)) {
+                    queue.offerLast(window);
+                    lock.notifyAll();
+                    return OfferResult.REPLACED;
                 }
                 if (!window.finalCorrection) {
                     java.util.Iterator<RecognitionWindow> iterator = queue.iterator();
@@ -880,20 +901,29 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         return OfferResult.DROPPED_PARTIAL;
                     }
                 }
-                if (queue.size() < capacity + MAXIMUM_CRITICAL_OVERFLOW_WINDOWS) {
+                if (removeOldestCorrection()) {
                     queue.offerLast(window);
                     lock.notifyAll();
-                    return OfferResult.DEFERRED;
+                    return OfferResult.REPLACED;
                 }
-                return OfferResult.OVERLOADED;
+                // Only endpoints may use the overflow budget or wait for space.
+                return OfferResult.DROPPED_CORRECTION;
             }
         }
 
         OfferResult offerWithWait(RecognitionWindow window, long timeoutMs)
                 throws InterruptedException {
+            return offerWithWait(window, timeoutMs, () -> true);
+        }
+
+        OfferResult offerWithWait(RecognitionWindow window, long timeoutMs,
+                                  BooleanSupplier pipelineRunning) throws InterruptedException {
             long deadline = System.nanoTime()
                     + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMs));
             synchronized (lock) {
+                if (!pipelineRunning.getAsBoolean()) {
+                    return OfferResult.CANCELLED;
+                }
                 OfferResult result = offer(window);
                 while (result == OfferResult.OVERLOADED) {
                     long remaining = deadline - System.nanoTime();
@@ -901,6 +931,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         return result;
                     }
                     TimeUnit.NANOSECONDS.timedWait(lock, remaining);
+                    if (!pipelineRunning.getAsBoolean()) {
+                        return OfferResult.CANCELLED;
+                    }
                     result = offer(window);
                 }
                 return result;
@@ -947,6 +980,22 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             return false;
         }
 
+        private boolean removeSegmentCorrections(int segmentId) {
+            return queue.removeIf(window -> window.segmentId == segmentId && !window.endpoint);
+        }
+
+        private boolean removeOldestCorrection() {
+            java.util.Iterator<RecognitionWindow> iterator = queue.iterator();
+            while (iterator.hasNext()) {
+                RecognitionWindow window = iterator.next();
+                if (window.finalCorrection && !window.endpoint) {
+                    iterator.remove();
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void offerEndpoint(RecognitionWindow window) {
             java.util.ArrayDeque<RecognitionWindow> reordered =
                     new java.util.ArrayDeque<>(capacity);
@@ -961,16 +1010,14 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
         RecognitionWindow poll(long timeoutMs) throws InterruptedException {
             synchronized (lock) {
-                if (!queue.isEmpty()) {
-                    return queue.pollFirst();
-                }
-                long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+                long deadline = System.nanoTime()
+                        + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMs));
                 while (queue.isEmpty()) {
-                    long remaining = deadline - SystemClock.elapsedRealtime();
+                    long remaining = deadline - System.nanoTime();
                     if (remaining <= 0L) {
                         return null;
                     }
-                    lock.wait(remaining);
+                    TimeUnit.NANOSECONDS.timedWait(lock, remaining);
                 }
                 RecognitionWindow result = queue.pollFirst();
                 lock.notifyAll();

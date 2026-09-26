@@ -486,7 +486,13 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                     + " tokens=" + result.tokens
                                     + " output_tps=" + tokensPerSecond);
                         } else {
-                            MarianTranslationEngine.Result result = marianEngine.translate(prompt);
+                            MarianTranslationEngine.Result result = marianEngine.translate(prompt,
+                                    () -> {
+                                        synchronized (requestLock) {
+                                            return !running.get()
+                                                    || requestId == supersededDraftRequestId;
+                                        }
+                                    });
                             if (result.capHit) {
                                 throw new MarianTranslationEngine.OutputTruncatedException(
                                         result.generationBudget);

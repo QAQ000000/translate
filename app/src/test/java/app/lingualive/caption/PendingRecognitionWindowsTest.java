@@ -3,6 +3,8 @@ package app.lingualive.caption;
 import org.junit.Test;
 
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
@@ -114,17 +116,21 @@ public final class PendingRecognitionWindowsTest {
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread producer = new Thread(() -> {
             try {
-                result.set(queue.offerWithWait(window(7, true, true, 7L), 500L));
+                result.set(queue.offerWithWait(window(7, true, true, 7L), 5_000L));
             } catch (InterruptedException error) {
                 failure.set(error);
             }
         });
         producer.start();
-        Thread.sleep(30L);
-        assertEquals(1, queue.poll(0L).segmentId);
-        producer.join(1_000L);
-
-        assertFalse(producer.isAlive());
+        try {
+            awaitWaiting(producer);
+            assertEquals(1, queue.poll(0L).segmentId);
+            producer.join(1_000L);
+            assertFalse("Polling must wake the producer before its 5 s timeout", producer.isAlive());
+        } finally {
+            producer.interrupt();
+            producer.join(1_000L);
+        }
         assertTrue(failure.get() == null);
         assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.DEFERRED,
                 result.get());
@@ -149,6 +155,95 @@ public final class PendingRecognitionWindowsTest {
         for (int segment = 1; segment <= 6; segment++) {
             assertEquals(segment, queue.poll(0L).segmentId);
         }
+    }
+
+    @Test
+    public void newerCorrectionReplacesSameSegmentWithoutGrowingQueue() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(3);
+        queue.offer(window(1, true, true, 1L));
+        queue.offer(window(2, true, false, 2L));
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.REPLACED,
+                queue.offer(window(2, true, false, 3L)));
+        assertEquals(2, queue.size());
+        assertEquals(1, queue.poll(0L).segmentId);
+        assertEquals(3L, queue.poll(0L).submittedAt);
+    }
+
+    @Test
+    public void endpointEvictsCorrectionBeforeUsingOverflowCapacity() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        queue.offer(window(1, true, true, 1L));
+        queue.offer(window(2, true, false, 2L));
+        queue.offer(window(3, true, true, 3L));
+        assertEquals(2, queue.size());
+        assertEquals(1, queue.poll(0L).segmentId);
+        assertEquals(3, queue.poll(0L).segmentId);
+    }
+
+    @Test
+    public void correctionCannotStopPipelineOrDisplaceEndpointsWhenFull() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            queue.offer(window(segment, true, true, segment));
+        }
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.DROPPED_CORRECTION,
+                queue.offerWithWait(window(7, true, false, 7L), 5_000L));
+        assertEquals(6, queue.size());
+        for (int segment = 1; segment <= 6; segment++) {
+            assertEquals(segment, queue.poll(0L).segmentId);
+        }
+    }
+
+    @Test
+    public void abortWakesEndpointProducerWithoutRepopulatingClearedQueue() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            queue.offer(window(segment, true, true, segment));
+        }
+        AtomicBoolean running = new AtomicBoolean(true);
+        AtomicReference<RealtimeRecognitionController.PendingRecognitionWindows.OfferResult> result =
+                new AtomicReference<>();
+        Thread producer = new Thread(() -> {
+            try {
+                result.set(queue.offerWithWait(window(7, true, true, 7L), 5_000L, running::get));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        producer.start();
+        try {
+            awaitWaiting(producer);
+            running.set(false);
+            queue.clear();
+            producer.join(1_000L);
+            assertFalse(producer.isAlive());
+            assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.CANCELLED,
+                    result.get());
+            assertTrue(queue.isEmpty());
+        } finally {
+            producer.interrupt();
+            producer.join(1_000L);
+        }
+    }
+
+    @Test
+    public void endpointWaitBudgetUsesExistingBacklogAge() {
+        assertEquals(3_000L, RealtimeRecognitionController.endpointBacklogWaitBudgetMs(0L));
+        assertEquals(400L, RealtimeRecognitionController.endpointBacklogWaitBudgetMs(2_600L));
+        assertEquals(0L, RealtimeRecognitionController.endpointBacklogWaitBudgetMs(3_000L));
+        assertEquals(0L, RealtimeRecognitionController.endpointBacklogWaitBudgetMs(8_000L));
+    }
+
+    private static void awaitWaiting(Thread thread) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+            Thread.sleep(1L);
+        }
+        assertEquals(Thread.State.TIMED_WAITING, thread.getState());
     }
 
     @Test

@@ -39,7 +39,7 @@ public final class MarianTranslationEngine implements AutoCloseable {
     private final int eosTokenId;
     private final Map<String, Integer> pieceToId = new HashMap<>();
     private final String[] idToPiece;
-    private volatile OrtSession.RunOptions activeRunOptions;
+    private final RunGuard runGuard = new RunGuard();
     private volatile boolean closed;
 
     public MarianTranslationEngine(File modelDirectory) throws Exception {
@@ -112,7 +112,13 @@ public final class MarianTranslationEngine implements AutoCloseable {
     }
 
     public synchronized Result translate(String source) throws Exception {
+        return translate(source, () -> false);
+    }
+
+    synchronized Result translate(String source, java.util.function.BooleanSupplier cancelled)
+            throws Exception {
         ensureOpen();
+        checkCancelled(cancelled);
         String normalized = source == null ? "" : source.trim();
         if (normalized.isEmpty()) {
             return new Result("", 0L, 0L, 0L, 0L, 0,
@@ -131,86 +137,96 @@ public final class MarianTranslationEngine implements AutoCloseable {
         attentionMask[attentionMask.length - 1] = 1L;
 
         OrtSession.RunOptions runOptions = new OrtSession.RunOptions();
-        activeRunOptions = runOptions;
+        runGuard.publish(() -> {
+            try {
+                runOptions.setTerminate(true);
+            } catch (Exception ignored) {
+                // Cancellation is best effort; the worker still owns cleanup.
+            }
+        });
         List<OnnxValue> persistentCaches = new ArrayList<>();
-        try (OnnxTensor inputTensor = longTensor(inputIds, new long[]{1, inputIds.length});
-             OnnxTensor attentionTensor = longTensor(attentionMask,
-                     new long[]{1, attentionMask.length});
-             OrtSession.Result encoded = encoder.run(inputs(
-                     "input_ids", inputTensor, "attention_mask", attentionTensor), runOptions)) {
-            OnnxTensor hiddenStates = requiredTensor(encoded, "last_hidden_state");
-            long encodedAt = android.os.SystemClock.elapsedRealtimeNanos();
-            List<Integer> generated = new ArrayList<>();
-            long firstDecoderNanoseconds = 0L;
-            long decoderNanoseconds = 0L;
-            boolean firstStep = true;
-            boolean eosReached = false;
-            Map<String, OnnxTensor> cacheInputs = new HashMap<>();
+        try {
+            // Covers supersession during tokenization or before RunOptions was published.
+            checkCancelled(cancelled);
+            try (OnnxTensor inputTensor = longTensor(inputIds, new long[]{1, inputIds.length});
+                 OnnxTensor attentionTensor = longTensor(attentionMask,
+                         new long[]{1, attentionMask.length});
+                 OrtSession.Result encoded = encoder.run(inputs(
+                         "input_ids", inputTensor, "attention_mask", attentionTensor), runOptions)) {
+                OnnxTensor hiddenStates = requiredTensor(encoded, "last_hidden_state");
+                long encodedAt = android.os.SystemClock.elapsedRealtimeNanos();
+                List<Integer> generated = new ArrayList<>();
+                long firstDecoderNanoseconds = 0L;
+                long decoderNanoseconds = 0L;
+                boolean firstStep = true;
+                boolean eosReached = false;
+                Map<String, OnnxTensor> cacheInputs = new HashMap<>();
 
-            for (int step = 0; step < MAXIMUM_GENERATION_TOKENS; step++) {
-                long decoderToken = firstStep ? decoderStartTokenId : generated.get(generated.size() - 1);
-                try (OnnxTensor decoderInput = longTensor(new long[]{decoderToken}, new long[]{1, 1});
-                     OnnxTensor cacheBranch = boolTensor(!firstStep)) {
-                    Map<String, OnnxTensor> decoderInputs = new HashMap<>();
-                    decoderInputs.put("encoder_attention_mask", attentionTensor);
-                    decoderInputs.put("input_ids", decoderInput);
-                    decoderInputs.put("encoder_hidden_states", hiddenStates);
-                    decoderInputs.put("use_cache_branch", cacheBranch);
-                    for (int layer = 0; layer < layers; layer++) {
-                        for (String attention : new String[]{"decoder", "encoder"}) {
-                            for (String kind : new String[]{"key", "value"}) {
-                                String name = "past_key_values." + layer + "." + attention + "." + kind;
-                                OnnxTensor cache = cacheInputs.get(name);
-                                if (cache == null) {
-                                    cache = emptyCache();
-                                    persistentCaches.add(cache);
-                                    cacheInputs.put(name, cache);
-                                }
-                                decoderInputs.put(name, cache);
-                            }
-                        }
-                    }
-
-                    long decoderStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                    try (OrtSession.Result decoded = decoder.run(decoderInputs, runOptions)) {
-                        long duration = android.os.SystemClock.elapsedRealtimeNanos() - decoderStarted;
-                        decoderNanoseconds += duration;
-                        if (step == 0) {
-                            firstDecoderNanoseconds = duration;
-                        }
-                        int token = argmax(requiredTensor(decoded, "logits").getFloatBuffer());
+                for (int step = 0; step < MAXIMUM_GENERATION_TOKENS; step++) {
+                    checkCancelled(cancelled);
+                    long decoderToken = firstStep ? decoderStartTokenId : generated.get(generated.size() - 1);
+                    try (OnnxTensor decoderInput = longTensor(new long[]{decoderToken}, new long[]{1, 1});
+                         OnnxTensor cacheBranch = boolTensor(!firstStep)) {
+                        Map<String, OnnxTensor> decoderInputs = new HashMap<>();
+                        decoderInputs.put("encoder_attention_mask", attentionTensor);
+                        decoderInputs.put("input_ids", decoderInput);
+                        decoderInputs.put("encoder_hidden_states", hiddenStates);
+                        decoderInputs.put("use_cache_branch", cacheBranch);
                         for (int layer = 0; layer < layers; layer++) {
-                            replaceCache(decoded, persistentCaches, cacheInputs, layer, "decoder", "key");
-                            replaceCache(decoded, persistentCaches, cacheInputs, layer, "decoder", "value");
-                            if (firstStep) {
-                                replaceCache(decoded, persistentCaches, cacheInputs, layer, "encoder", "key");
-                                replaceCache(decoded, persistentCaches, cacheInputs, layer, "encoder", "value");
+                            for (String attention : new String[]{"decoder", "encoder"}) {
+                                for (String kind : new String[]{"key", "value"}) {
+                                    String name = "past_key_values." + layer + "." + attention + "." + kind;
+                                    OnnxTensor cache = cacheInputs.get(name);
+                                    if (cache == null) {
+                                        cache = emptyCache();
+                                        persistentCaches.add(cache);
+                                        cacheInputs.put(name, cache);
+                                    }
+                                    decoderInputs.put(name, cache);
+                                }
                             }
                         }
-                        firstStep = false;
-                        if (token == eosTokenId) {
-                            eosReached = true;
-                            break;
+
+                        long decoderStarted = android.os.SystemClock.elapsedRealtimeNanos();
+                        try (OrtSession.Result decoded = decoder.run(decoderInputs, runOptions)) {
+                            long duration = android.os.SystemClock.elapsedRealtimeNanos() - decoderStarted;
+                            decoderNanoseconds += duration;
+                            if (step == 0) {
+                                firstDecoderNanoseconds = duration;
+                            }
+                            int token = argmax(requiredTensor(decoded, "logits").getFloatBuffer());
+                            for (int layer = 0; layer < layers; layer++) {
+                                replaceCache(decoded, persistentCaches, cacheInputs, layer, "decoder", "key");
+                                replaceCache(decoded, persistentCaches, cacheInputs, layer, "decoder", "value");
+                                if (firstStep) {
+                                    replaceCache(decoded, persistentCaches, cacheInputs, layer, "encoder", "key");
+                                    replaceCache(decoded, persistentCaches, cacheInputs, layer, "encoder", "value");
+                                }
+                            }
+                            firstStep = false;
+                            if (token == eosTokenId) {
+                                eosReached = true;
+                                break;
+                            }
+                            generated.add(token);
                         }
-                        generated.add(token);
                     }
                 }
+                String[] outputPieces = new String[generated.size()];
+                for (int index = 0; index < generated.size(); index++) {
+                    int id = generated.get(index);
+                    outputPieces[index] = id >= 0 && id < idToPiece.length && idToPiece[id] != null
+                            ? idToPiece[id] : "<unk>";
+                }
+                String translated = targetTokenizer.decodePieces(outputPieces).trim();
+                long finished = android.os.SystemClock.elapsedRealtimeNanos();
+                return new Result(translated, toMilliseconds(encodedAt - started),
+                        toMilliseconds(firstDecoderNanoseconds), toMilliseconds(decoderNanoseconds),
+                        toMilliseconds(finished - started), generated.size(),
+                        MAXIMUM_GENERATION_TOKENS, eosReached);
             }
-            String[] outputPieces = new String[generated.size()];
-            for (int index = 0; index < generated.size(); index++) {
-                int id = generated.get(index);
-                outputPieces[index] = id >= 0 && id < idToPiece.length && idToPiece[id] != null
-                        ? idToPiece[id] : "<unk>";
-            }
-            String translated = targetTokenizer.decodePieces(outputPieces).trim();
-            long finished = android.os.SystemClock.elapsedRealtimeNanos();
-            return new Result(translated, toMilliseconds(encodedAt - started),
-                    toMilliseconds(firstDecoderNanoseconds), toMilliseconds(decoderNanoseconds),
-                    toMilliseconds(finished - started), generated.size(),
-                    MAXIMUM_GENERATION_TOKENS, eosReached);
         } finally {
-            activeRunOptions = null;
-            runOptions.close();
+            runGuard.release(runOptions::close);
             for (OnnxValue cache : persistentCaches) {
                 closeQuietly(cache);
             }
@@ -218,12 +234,32 @@ public final class MarianTranslationEngine implements AutoCloseable {
     }
 
     public void cancel() {
-        OrtSession.RunOptions options = activeRunOptions;
-        if (options != null) {
-            try {
-                options.setTerminate(true);
-            } catch (Exception ignored) {
+        runGuard.cancel();
+    }
+
+    private static void checkCancelled(java.util.function.BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) {
+            throw new java.util.concurrent.CancellationException("Translation superseded");
+        }
+    }
+
+    /** A short lock covers native cancellation and release, never model inference. */
+    static final class RunGuard {
+        private Runnable cancelAction;
+
+        synchronized void publish(Runnable action) {
+            cancelAction = action;
+        }
+
+        synchronized void cancel() {
+            if (cancelAction != null) {
+                cancelAction.run();
             }
+        }
+
+        synchronized void release(Runnable cleanup) {
+            cancelAction = null;
+            cleanup.run();
         }
     }
 

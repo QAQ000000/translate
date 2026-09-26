@@ -68,10 +68,17 @@ git diff --stat
 - Streaming Zipformer 和 ReazonSpeech 使用状态化在线解码。模型能力、语言和文件结构
   以 `app/src/main/assets/model-catalog.json` 为准。
 - 离线推理窗口队列有界且 endpoint 优先，避免慢设备无限积压旧字幕。
+  同一语段的旧 correction 会被替换；队列满时优先淘汰 partial、再淘汰 correction，
+  correction 本身不会触发会话终止。仅当队列被 endpoint 占满时等待腾出空间，
+  等待预算为 `max(0, 3000ms - 最老 endpoint 排队时长)`；仍无空间才报过载。
+  这是有界退让，不保证性能持续不足时无限保留音频；停止会唤醒等待并禁止重新入队。
 
 ### 翻译
 
 - 本地引擎：Marian/OPUS-MT ONNX、Bergamot、llama.cpp GGUF/HY-MT1.5。
+  Marian 的 RunOptions 发布、取消与释放使用独立短锁，推理期间不持有该锁；
+  控制器的请求取消状态在开始、分词后和解码循环检查，防止取消早于句柄创建时漏掉。
+  草稿翻译仅对远程和 Marian 启用，Bergamot/GGUF 只提交稳定文本。
 - 远程引擎在翻译模型列表中有两个独立模型项：Anthropic Messages 项配置完整 HTTPS
   端点，OpenAI Responses 项配置 Base URL；两项使用不同的偏好键保存地址、模型名和
   API Key。OpenAI 项默认 Base URL 为 `https://api.deepseek.com`、默认模型为
