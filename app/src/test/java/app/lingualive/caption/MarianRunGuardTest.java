@@ -65,4 +65,53 @@ public final class MarianRunGuardTest {
         assertEquals(1, next.get());
         guard.release(() -> { });
     }
+
+    @Test
+    public void cancellationBeforePublicationDoesNotTerminateNewRun() {
+        MarianTranslationEngine.RunGuard guard = new MarianTranslationEngine.RunGuard();
+        AtomicInteger terminated = new AtomicInteger();
+        guard.cancel();
+        guard.publish(terminated::incrementAndGet);
+        assertEquals(0, terminated.get());
+        guard.release(() -> { });
+        guard.cancel();
+        assertEquals(0, terminated.get());
+    }
+
+    @Test
+    public void cancellationWaitsUntilNativeReleaseCompletes() throws Exception {
+        MarianTranslationEngine.RunGuard guard = new MarianTranslationEngine.RunGuard();
+        CountDownLatch releasing = new CountDownLatch(1);
+        CountDownLatch finishRelease = new CountDownLatch(1);
+        AtomicInteger cancelled = new AtomicInteger();
+        guard.publish(cancelled::incrementAndGet);
+        Thread release = new Thread(() -> guard.release(() -> {
+            releasing.countDown();
+            try {
+                finishRelease.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        Thread cancel = new Thread(guard::cancel);
+        try {
+            release.start();
+            assertTrue(releasing.await(1, TimeUnit.SECONDS));
+            cancel.start();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (cancel.getState() != Thread.State.BLOCKED
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(1L);
+            }
+            assertEquals(Thread.State.BLOCKED, cancel.getState());
+            assertEquals(0, cancelled.get());
+        } finally {
+            finishRelease.countDown();
+            release.join(1_000L);
+            cancel.join(1_000L);
+        }
+        assertFalse(release.isAlive());
+        assertFalse(cancel.isAlive());
+        assertEquals(0, cancelled.get());
+    }
 }

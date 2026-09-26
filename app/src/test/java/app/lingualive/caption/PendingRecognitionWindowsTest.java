@@ -238,6 +238,57 @@ public final class PendingRecognitionWindowsTest {
         assertEquals(0L, RealtimeRecognitionController.endpointBacklogWaitBudgetMs(8_000L));
     }
 
+    @Test
+    public void oldestEndpointAgeAndFifoSurviveCorrectionReplacement() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(3);
+        queue.offer(window(1, true, true, 100L));
+        queue.offer(window(2, true, false, 200L));
+        queue.offer(window(2, true, false, 250L));
+        queue.offer(window(3, true, true, 300L));
+
+        assertEquals(900L, queue.oldestEndpointWaitMs(1_000L));
+        assertEquals(1, queue.poll(0L).segmentId);
+        assertEquals(700L, queue.oldestEndpointWaitMs(1_000L));
+        assertEquals(3, queue.poll(0L).segmentId);
+        assertEquals(250L, queue.poll(0L).submittedAt);
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    public void signalAfterAbortWakesWaitingProducerWithoutClearingItsEndpoint() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            queue.offer(window(segment, true, true, segment));
+        }
+        AtomicBoolean running = new AtomicBoolean(true);
+        AtomicReference<RealtimeRecognitionController.PendingRecognitionWindows.OfferResult> result =
+                new AtomicReference<>();
+        Thread producer = new Thread(() -> {
+            try {
+                result.set(queue.offerWithWait(window(7, true, true, 7L),
+                        5_000L, running::get));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        producer.start();
+        try {
+            awaitWaiting(producer);
+            running.set(false);
+            queue.signal();
+            producer.join(1_000L);
+            assertFalse(producer.isAlive());
+            assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.CANCELLED,
+                    result.get());
+            assertEquals(6, queue.size());
+        } finally {
+            producer.interrupt();
+            producer.join(1_000L);
+        }
+    }
+
     private static void awaitWaiting(Thread thread) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
         while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
