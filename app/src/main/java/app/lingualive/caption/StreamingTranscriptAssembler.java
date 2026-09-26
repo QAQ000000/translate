@@ -28,6 +28,7 @@ final class StreamingTranscriptAssembler {
     private String rollingText = "";
     private String previousHypothesis = "";
     private String stablePrefix = "";
+    private String offlineCorrectionText = "";
     private boolean hasFinalCorrection;
 
     StreamingTranscriptAssembler() {
@@ -46,18 +47,26 @@ final class StreamingTranscriptAssembler {
         String current = normalize(recognizedWindow);
         boolean changed = false;
         boolean alignedObservation = false;
-        if (!current.isEmpty() && !current.equals(lastWindowText)) {
+        String previousDisplay = rollingText;
+        if (!current.isEmpty() && (!current.equals(lastWindowText)
+                || (finalCorrection && !promoteBeforeEndpoint))) {
             lastWindowText = current;
             if (finalCorrection) {
-                rollingText = endpoint && !promoteBeforeEndpoint
-                        ? current
-                        : (hasFinalCorrection ? reviseFinal(rollingText, current) : current);
+                if (!promoteBeforeEndpoint) {
+                    rollingText = endpoint ? current
+                            : (hasFinalCorrection
+                            ? reviseFinal(offlineCorrectionText, current) : current);
+                    offlineCorrectionText = rollingText;
+                } else {
+                    rollingText = hasFinalCorrection
+                            ? reviseFinal(rollingText, current) : current;
+                }
                 hasFinalCorrection = true;
             } else {
                 alignedObservation = merge(current);
             }
             rollingText = preserveStablePrefix(rollingText);
-            changed = true;
+            changed = promoteBeforeEndpoint || !rollingText.equals(previousDisplay);
         } else if (!current.isEmpty()) {
             alignedObservation = true;
         }
@@ -84,9 +93,14 @@ final class StreamingTranscriptAssembler {
             return new Update(rollingText, "", false);
         }
         lastWindowText = current;
-        rollingText = current;
-        previousHypothesis = current;
-        return new Update(current, "", true);
+        String display = hasFinalCorrection
+                ? extendOfflineCorrection(offlineCorrectionText, current) : current;
+        if (display.equals(rollingText)) {
+            return new Update(rollingText, "", false);
+        }
+        rollingText = display;
+        previousHypothesis = display;
+        return new Update(display, "", true);
     }
 
     void reset() {
@@ -98,7 +112,25 @@ final class StreamingTranscriptAssembler {
         rollingText = "";
         previousHypothesis = "";
         stablePrefix = "";
+        offlineCorrectionText = "";
         hasFinalCorrection = false;
+    }
+
+    private String extendOfflineCorrection(String correction, String current) {
+        if (correction.contains(current)) {
+            return rollingText;
+        }
+        int overlap = longestOverlap(correction, current);
+        if (overlap == 0) {
+            return rollingText;
+        }
+        String shared = current.substring(0, overlap);
+        if (countCjk(shared) < MINIMUM_CJK_REVISION_CHARACTERS
+                && (overlap < MINIMUM_LATIN_REVISION_CHARACTERS
+                || !isTextBoundary(current, overlap))) {
+            return rollingText;
+        }
+        return correction + current.substring(overlap);
     }
 
     private boolean merge(String current) {

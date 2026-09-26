@@ -86,6 +86,46 @@ public final class StreamingTranscriptAssemblerTest {
     }
 
     @Test
+    public void offlineCorrectionSurvivesLaterPartialWindows() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler(false);
+
+        assembler.acceptRollingWindow("今日は天気");
+        StreamingTranscriptAssembler.Update firstCorrection = assembler.accept(
+                "今日は天気がいい", true, false);
+        StreamingTranscriptAssembler.Update unrelatedPartial = assembler.acceptRollingWindow(
+                "別の短い誤認識");
+        StreamingTranscriptAssembler.Update alignedPartial = assembler.acceptRollingWindow(
+                "天気がいいですね");
+        StreamingTranscriptAssembler.Update secondCorrection = assembler.accept(
+                "天気がいいですね、散歩します", true, false);
+        StreamingTranscriptAssembler.Update endpoint = assembler.accept(
+                "今日は天気がいいですね、散歩します。", true, true);
+
+        assertEquals("今日は天気がいい", firstCorrection.displayText);
+        assertEquals("今日は天気がいい", unrelatedPartial.displayText);
+        assertEquals(false, unrelatedPartial.changed);
+        assertEquals("今日は天気がいいですね", alignedPartial.displayText);
+        assertEquals("今日は天気がいいですね、散歩します", secondCorrection.displayText);
+        assertEquals("今日は天気がいいですね、散歩します。", endpoint.displayText);
+        assertEquals(endpoint.displayText, endpoint.stableText);
+    }
+
+    @Test
+    public void offlineFinalProcessesSameTextAsLastPartialWithoutDuplicateDraft() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler(false);
+
+        assembler.acceptRollingWindow("今日は晴れです");
+        StreamingTranscriptAssembler.Update correction = assembler.accept(
+                "今日は晴れです", true, false);
+        StreamingTranscriptAssembler.Update endpoint = assembler.accept(
+                "今日は晴れです", true, true);
+
+        assertEquals(false, correction.changed);
+        assertEquals(false, endpoint.changed);
+        assertEquals("今日は晴れです", endpoint.stableText);
+    }
+
+    @Test
     public void laterFinalCorrectionRevisesAnOverlappingTail() {
         StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
 
