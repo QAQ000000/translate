@@ -190,9 +190,16 @@ public final class RealtimeTranslationController implements AutoCloseable {
             try {
                 if (isRemote()) {
                     listener.onStatus("正在连接远程翻译…");
-                    remoteEngine = new RemoteTranslationEngine(
+                    RemoteTranslationEngine opened = new RemoteTranslationEngine(
                             remoteApiUrl, remoteModel, remoteApiKey, remoteApiFormat,
                             disableReasoning);
+                    synchronized (requestLock) {
+                        if (!running.get()) {
+                            opened.close();
+                            return;
+                        }
+                        remoteEngine = opened;
+                    }
                 } else if (isQwen()) {
                     Log.d(TAG, "cpu_cores=" + CpuCoreSelection.coreList(cpuMask)
                             + " threads=" + CpuCoreSelection.threadCount(cpuMask));
@@ -613,7 +620,11 @@ public final class RealtimeTranslationController implements AutoCloseable {
         if (bergamot != null) {
             bergamot.cancel();
         }
-        RemoteTranslationEngine remote = remoteEngine;
+        RemoteTranslationEngine remote;
+        synchronized (requestLock) {
+            remote = remoteEngine;
+            remoteEngine = null;
+        }
         if (remote != null) {
             remote.close();
         }

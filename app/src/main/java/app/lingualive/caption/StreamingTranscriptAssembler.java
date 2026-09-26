@@ -73,6 +73,22 @@ final class StreamingTranscriptAssembler {
         return new Update(display, stable, changed);
     }
 
+    /**
+     * Applies a rolling window from an offline recognizer as a replaceable hypothesis.
+     * Independent windows do not share a reliable token boundary, so appending them can
+     * duplicate or corrupt the visible transcript before the next correction arrives.
+     */
+    Update acceptRollingWindow(String recognizedWindow) {
+        String current = normalize(recognizedWindow);
+        if (current.isEmpty() || current.equals(lastWindowText)) {
+            return new Update(rollingText, "", false);
+        }
+        lastWindowText = current;
+        rollingText = current;
+        previousHypothesis = current;
+        return new Update(current, "", true);
+    }
+
     void reset() {
         clearSegmentState();
     }

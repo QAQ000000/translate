@@ -74,6 +74,18 @@ public final class StreamingTranscriptAssemblerTest {
     }
 
     @Test
+    public void offlineRollingWindowsReplaceInsteadOfAppending() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler(false);
+
+        StreamingTranscriptAssembler.Update first = assembler.acceptRollingWindow("4点差の9回");
+        StreamingTranscriptAssembler.Update second = assembler.acceptRollingWindow("1点差の9回");
+
+        assertEquals("4点差の9回", first.displayText);
+        assertEquals("1点差の9回", second.displayText);
+        assertEquals("", second.stableText);
+    }
+
+    @Test
     public void laterFinalCorrectionRevisesAnOverlappingTail() {
         StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
 

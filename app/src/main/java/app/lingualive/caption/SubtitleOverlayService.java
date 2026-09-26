@@ -2169,13 +2169,8 @@ public final class SubtitleOverlayService extends Service {
                                 completeSource = shouldPunctuate(endpointReason)
                                         ? SubtitlePunctuation.atEndpoint(finishedSource, inputLanguage)
                                         : finishedSource;
-                                String finalDisplay = lastRecognitionText.isEmpty()
-                                        ? completeSource : SubtitlePunctuation.atEndpoint(
-                                        lastRecognitionText, inputLanguage);
-                                if (!shouldPunctuate(endpointReason)) {
-                                    finalDisplay = lastRecognitionText.isEmpty()
-                                            ? completeSource : lastRecognitionText;
-                                }
+                                String finalDisplay = completeSource.isEmpty()
+                                        ? lastRecognitionText : completeSource;
                                 DiagnosticTrace.asrResolved(eventKey, endpointReason,
                                         completeSource.isEmpty() ? finalDisplay : completeSource);
                                 setSubtitleText(finalDisplay);

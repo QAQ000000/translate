@@ -564,8 +564,9 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                             + " queue_ms=" + (inferenceStartedAt - window.submittedAt)
                             + " inference_ms=" + (inferenceFinishedAt - inferenceStartedAt)
                             + " first_result_ms=" + (inferenceFinishedAt - window.segmentStartedAt));
-                    StreamingTranscriptAssembler.Update update = assembler.accept(
-                            text, window.finalCorrection, window.endpoint);
+                    StreamingTranscriptAssembler.Update update = window.finalCorrection
+                            ? assembler.accept(text, true, window.endpoint)
+                            : assembler.acceptRollingWindow(text);
                     Log.d(TAG, "segment=" + window.segmentId
                             + " hypothesis_changed=" + update.changed
                             + " display_chars=" + update.displayText.length()
