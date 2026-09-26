@@ -1,10 +1,15 @@
 # LinguaLive 开发交接
 
 本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档已经同步到
-`0.3.22 (37)` 发布基线；如果当前 `HEAD` 已经包含后续提交，先检查该版本之后的差异，
+`0.3.32 (47)` 发布基线；如果当前 `HEAD` 已经包含后续提交，先检查该版本之后的差异，
 再更新本文中的状态。
 
 ## 1. 新会话先做什么
+
+签名约定：所有版本（含 Debug、临时测试、androidTest）一律使用现有正式签名，
+不得因签名冲突卸载用户应用。见根目录 `AGENTS.md` 和 README 构建说明。
+Gradle 会读取完整的 `ANDROID_SIGNING_*` 环境变量，或本机用户目录的
+`.android/lingualive-release-signing.txt`，并在打包前验证正式证书。
 
 在修改代码前依次执行：
 
@@ -31,7 +36,7 @@ git diff --stat
 | 项目 | 当前值 |
 | --- | --- |
 | 应用 ID | `app.lingualive.caption` |
-| 版本 | `0.3.22 (37)` |
+| 版本 | `0.3.32 (47)` |
 | 最低 Android | API 29 |
 | 目标 Android | API 35 |
 | 编译 SDK | API 36 |
@@ -110,7 +115,7 @@ WebSocket 字幕协议或自托管服务端。
 | `SemanticTranslationBuffer.java` | 跨 ASR 段积累翻译语义并控制提交边界 |
 | `RealtimeTranslationController.java` | 本地/远程引擎生命周期、请求合并、流式回调和失败分类 |
 | `RemoteTranslationEngine.java` | Anthropic Messages / OpenAI Responses SSE 客户端与网络阶段指标 |
-| `TranslationRequestQueue.java` | stable 优先、draft 可替换；当前 stable 上限只报警，尚未真正有界 |
+| `TranslationRequestQueue.java` | stable 优先、draft 可替换；stable 队列限制为 24 条或 2400 字符，超限淘汰最早请求并记录诊断 |
 | `DiagnosticLogCapture.java` / `DiagnosticTrace.java` | 总链路、ASR 和翻译诊断日志 |
 | `ModelCatalog.java` / `ModelRepository.java` | 内置/外部目录解析、动态模型发现和完整性判断 |
 | `ModelDownloader.java` | ModelScope/Hugging Face 下载、续传和 SHA-256 校验 |
@@ -152,8 +157,11 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ## 6. 最近验证基线
 
-提交 `3e91126` 完成后，JVM 单元测试共 160 项通过。Redmi K20 Pro 使用真实播放内容的
-最近一次 A/B 结果：
+2026-09-26：取消与队列边界修复后，246 项 JVM 单测通过；详见
+`pipeline-regression-2026-09-26.md`。所有构建已统一正式签名并验证 Debug/androidTest
+证书一致，先前测试记录中的签名阻碍已解除；真实 ONNX 取消压力测试仍待执行。
+
+历史提交 `3e91126` 的 Redmi K20 Pro 真实播放内容 A/B 结果（不是本版实测）：
 
 | 指标 | 修改前 | 修改后 |
 | --- | ---: | ---: |

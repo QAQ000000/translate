@@ -9,12 +9,32 @@ def supportedAbis = ['arm64-v8a']
 def targetAbi = providers.gradleProperty('lingualiveAbi')
         .getOrElse('arm64-v8a')
 
-def signingEnvironment = [
-        storeFile    : System.getenv('ANDROID_SIGNING_STORE_FILE'),
-        storePassword: System.getenv('ANDROID_SIGNING_STORE_PASSWORD'),
-        keyAlias     : System.getenv('ANDROID_SIGNING_KEY_ALIAS'),
-        keyPassword  : System.getenv('ANDROID_SIGNING_KEY_PASSWORD')
+// Use the same certificate for every variant, including instrumentation APKs.
+// CI supplies environment variables; local builds reuse the existing private key record.
+def localSigning = [:]
+def localSigningRecord = new File(System.getProperty('user.home'),
+        '.android/lingualive-release-signing.txt')
+if (localSigningRecord.isFile()) {
+    localSigningRecord.eachLine('UTF-8') { line ->
+        def entry = line =~ /^\s*(Keystore|Alias|Store password|Key password)\s*:\s*(.*?)\s*$/
+        if (entry.matches()) {
+            localSigning[entry[0][1]] = entry[0][2]
+        }
+    }
+}
+def signingVariables = [
+        storeFile: 'ANDROID_SIGNING_STORE_FILE',
+        storePassword: 'ANDROID_SIGNING_STORE_PASSWORD',
+        keyAlias: 'ANDROID_SIGNING_KEY_ALIAS',
+        keyPassword: 'ANDROID_SIGNING_KEY_PASSWORD'
 ]
+// Never mix partially configured CI credentials with a different local key.
+def useSigningEnvironment = signingVariables.values().any { System.getenv(it) != null }
+def localSigningLabels = [storeFile: 'Keystore', storePassword: 'Store password',
+                          keyAlias: 'Alias', keyPassword: 'Key password']
+def signingEnvironment = signingVariables.collectEntries { key, variable ->
+    [(key): useSigningEnvironment ? System.getenv(variable) : localSigning[localSigningLabels[key]]]
+}
 def configuredSigningValues = signingEnvironment.values().count {
     it != null && !it.trim().isEmpty()
 }
@@ -28,8 +48,8 @@ android {
         applicationId 'app.lingualive.caption'
         minSdk 29
         targetSdk 35
-        versionCode 46
-        versionName '0.3.31'
+        versionCode 47
+        versionName '0.3.32'
         testInstrumentationRunner 'app.lingualive.caption.MarianTestInstrumentation'
 
         ndk {
@@ -65,27 +85,28 @@ android {
     }
 
     signingConfigs {
-        if (releaseSigningEnabled) {
-            release {
+        release {
+            if (releaseSigningEnabled) {
                 storeFile file(signingEnvironment.storeFile)
                 storePassword signingEnvironment.storePassword
                 keyAlias signingEnvironment.keyAlias
                 keyPassword signingEnvironment.keyPassword
-                enableV1Signing true
-                enableV2Signing true
-                enableV3Signing true
             }
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
+        debug.initWith(release)
     }
 
     buildTypes {
+        configureEach {
+            signingConfig signingConfigs.release
+        }
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (releaseSigningEnabled) {
-                signingConfig signingConfigs.release
-            }
         }
     }
 }
@@ -94,8 +115,37 @@ if (!supportedAbis.contains(targetAbi)) {
     throw new GradleException("Unsupported LinguaLive ABI: ${targetAbi}. "
             + "Supported ABIs: ${supportedAbis.join(', ')}")
 }
-if (configuredSigningValues > 0 && !releaseSigningEnabled) {
-    throw new GradleException('Android release signing environment is incomplete')
+def verifyOfficialSigning = tasks.register('verifyOfficialSigning') {
+    doLast {
+        if (!releaseSigningEnabled) {
+            throw new GradleException('Official signing credentials are required for all APK/AAB builds. '
+                    + 'Configure all four ANDROID_SIGNING_* variables or the private local signing record. '
+                    + 'Debug/unsigned fallback is disabled; JVM tests can run without signing credentials.')
+        }
+        def expectedCertificate = '49aa0f31b4cd3b118294e5f354745c06ad7e23b77aa2ffc6db60d2afa94fdac6'
+        try {
+            def keyStore = java.security.KeyStore.getInstance(file(signingEnvironment.storeFile),
+                    signingEnvironment.storePassword.toCharArray())
+            def certificate = keyStore.getCertificate(signingEnvironment.keyAlias)
+            def digest = certificate == null ? '' : java.security.MessageDigest.getInstance('SHA-256')
+                    .digest(certificate.encoded).encodeHex().toString()
+            if (digest != expectedCertificate || !keyStore.isKeyEntry(signingEnvironment.keyAlias)
+                    || keyStore.getKey(signingEnvironment.keyAlias,
+                    signingEnvironment.keyPassword.toCharArray()) == null) {
+                throw new IllegalStateException('Certificate or private key mismatch')
+            }
+        } catch (Exception ignored) {
+            // Do not print private configuration or key-store exception details.
+            throw new GradleException('Official signing key validation failed. '
+                    + 'Check the key file, passwords and alias; the certificate must match existing releases.')
+        }
+    }
+}
+tasks.configureEach {
+    if ((name.startsWith('package') && !name.endsWith('Resources')) || name.startsWith('validateSigning')
+            || name == 'bundleDebug' || name == 'bundleRelease') {
+        dependsOn verifyOfficialSigning
+    }
 }
 
 dependencies {

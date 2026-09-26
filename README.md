@@ -110,6 +110,15 @@ Download/LinguaLive/logs/
 
 开发环境要求：JDK 17、Android SDK 36、Android NDK `28.2.13676358`、CMake `3.22.1`。当前功能完整的发布 ABI 为 `arm64-v8a`。
 
+所有 APK（包括 Debug、Release、androidTest）及 AAB 一律使用已有正式签名。
+Debug 仍保留调试能力，但证书与正式版一致，可覆盖安装并保留数据。
+优先配置完整的 `ANDROID_SIGNING_STORE_FILE`、`ANDROID_SIGNING_STORE_PASSWORD`、
+`ANDROID_SIGNING_KEY_ALIAS`、`ANDROID_SIGNING_KEY_PASSWORD` 四个环境变量；
+未设置这些变量时，读取用户目录 `.android/lingualive-release-signing.txt` 的
+`Keystore:`、`Alias:`、`Store password:`、`Key password:` 项。
+密钥与密码不进入仓库。打包前检查正式证书指纹，缺少或不匹配时阻止打包，
+不产生调试签名或未签名替代包；JVM 单测无需签名。
+
 ```powershell
 .\gradlew.bat :app:assembleDebug
 ```
