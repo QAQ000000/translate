@@ -21,4 +21,10 @@ final class TranslationResultGate {
     static boolean isCurrentGeneration(long expectedGeneration, long currentGeneration) {
         return expectedGeneration == currentGeneration;
     }
+
+    static boolean acceptsPartial(long requestId, long activeRequestId,
+                                  long supersededDraftRequestId) {
+        return requestId > 0L && requestId == activeRequestId
+                && requestId != supersededDraftRequestId;
+    }
 }

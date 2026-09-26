@@ -26,4 +26,18 @@ public final class TranslationResultGateTest {
         assertTrue(TranslationResultGate.matches(5L, 5L, "same caption", "same caption"));
         assertFalse(TranslationResultGate.isCurrentGeneration(4L, 5L));
     }
+
+    @Test
+    public void supersededDraftPartialCannotReappearBeforeStableRequestStarts() {
+        long draftRequestId = 7L;
+        assertTrue(TranslationResultGate.acceptsPartial(draftRequestId, draftRequestId, -1L));
+
+        long supersededDraftRequestId = draftRequestId;
+        assertFalse(TranslationResultGate.acceptsPartial(draftRequestId, draftRequestId,
+                supersededDraftRequestId));
+
+        long stableRequestId = 8L;
+        assertFalse(TranslationResultGate.acceptsPartial(draftRequestId, stableRequestId, -1L));
+        assertTrue(TranslationResultGate.acceptsPartial(stableRequestId, stableRequestId, -1L));
+    }
 }

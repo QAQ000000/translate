@@ -13,6 +13,18 @@ final class TranslationRequestQueue {
     private static final int MAXIMUM_ACCEPTED_KEYS = 512;
     static final long MAXIMUM_QUEUE_AGE_MS = 2_000L;
 
+    static final class DroppedStableSummary {
+        final int count;
+        final String firstText;
+        final String lastText;
+
+        DroppedStableSummary(int count, String firstText, String lastText) {
+            this.count = count;
+            this.firstText = firstText;
+            this.lastText = lastText;
+        }
+    }
+
     static final class Request {
         final String text;
         final boolean stable;
@@ -55,6 +67,8 @@ final class TranslationRequestQueue {
     private Request latestDraft;
     private boolean overloaded;
     private int droppedStableRequests;
+    private String firstDroppedStableText = "";
+    private String lastDroppedStableText = "";
     private final Set<String> acceptedKeys = new LinkedHashSet<>();
     private long anonymousEventSequence;
 
@@ -231,9 +245,12 @@ final class TranslationRequestQueue {
         return result;
     }
 
-    int consumeDroppedStableRequests() {
-        int result = droppedStableRequests;
+    DroppedStableSummary consumeDroppedStableSummary() {
+        DroppedStableSummary result = new DroppedStableSummary(droppedStableRequests,
+                firstDroppedStableText, lastDroppedStableText);
         droppedStableRequests = 0;
+        firstDroppedStableText = "";
+        lastDroppedStableText = "";
         return result;
     }
 
@@ -242,6 +259,8 @@ final class TranslationRequestQueue {
         latestDraft = null;
         overloaded = false;
         droppedStableRequests = 0;
+        firstDroppedStableText = "";
+        lastDroppedStableText = "";
         acceptedKeys.clear();
     }
 
@@ -250,9 +269,7 @@ final class TranslationRequestQueue {
         while (!stableRequests.isEmpty()
                 && (stableRequests.size() >= MAXIMUM_STABLE_REQUESTS
                 || pendingCharacters() + required > MAXIMUM_PENDING_CHARACTERS)) {
-            stableRequests.pollFirst();
-            droppedStableRequests++;
-            overloaded = true;
+            recordDroppedStable(stableRequests.pollFirst());
         }
     }
 
@@ -260,10 +277,20 @@ final class TranslationRequestQueue {
         int required = Math.max(0, additionalCharacters);
         while (stableRequests.size() > 1
                 && pendingCharacters() + required > MAXIMUM_PENDING_CHARACTERS) {
-            stableRequests.pollFirst();
-            droppedStableRequests++;
-            overloaded = true;
+            recordDroppedStable(stableRequests.pollFirst());
         }
+    }
+
+    private void recordDroppedStable(Request dropped) {
+        if (dropped == null) {
+            return;
+        }
+        if (droppedStableRequests == 0) {
+            firstDroppedStableText = dropped.text;
+        }
+        lastDroppedStableText = dropped.text;
+        droppedStableRequests++;
+        overloaded = true;
     }
 
     private void rememberAcceptedKey(String key) {

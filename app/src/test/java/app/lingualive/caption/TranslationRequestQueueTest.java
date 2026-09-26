@@ -164,8 +164,48 @@ public final class TranslationRequestQueueTest {
         assertEquals(24, count);
         assertEquals("06", first);
         assertEquals("29", last);
-        assertEquals(6, queue.consumeDroppedStableRequests());
+        TranslationRequestQueue.DroppedStableSummary dropped =
+                queue.consumeDroppedStableSummary();
+        assertEquals(6, dropped.count);
+        assertEquals("00", dropped.firstText);
+        assertEquals("05", dropped.lastText);
+        assertEquals(0, queue.consumeDroppedStableSummary().count);
         assertTrue(queue.consumeOverload());
+    }
+
+    @Test
+    public void mergingAtCharacterLimitReportsTheEvictedStableRequest() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        String first = "A".repeat(1200);
+        String second = "B".repeat(1200);
+        queue.offerStable(first, 1L, 1200, "first", false);
+        queue.offerStable(second, 2L, 1200, "second", false);
+
+        queue.offerStable("C", 3L, 1202, "third", false);
+
+        TranslationRequestQueue.DroppedStableSummary dropped =
+                queue.consumeDroppedStableSummary();
+        assertEquals(1, dropped.count);
+        assertEquals(first, dropped.firstText);
+        assertEquals(first, dropped.lastText);
+        assertEquals(second + " C", queue.poll().text);
+        assertNull(queue.poll());
+    }
+
+    @Test
+    public void clearResetsDroppedStableSummary() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        for (int index = 0; index < 25; index++) {
+            queue.offerStable(String.format("%02d", index), index, 2, "s:" + index);
+        }
+
+        queue.clear();
+
+        TranslationRequestQueue.DroppedStableSummary dropped =
+                queue.consumeDroppedStableSummary();
+        assertEquals(0, dropped.count);
+        assertEquals("", dropped.firstText);
+        assertEquals("", dropped.lastText);
     }
 
     @Test

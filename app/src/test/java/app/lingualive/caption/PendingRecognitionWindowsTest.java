@@ -3,6 +3,7 @@ package app.lingualive.caption;
 import org.junit.Test;
 
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -99,6 +100,55 @@ public final class PendingRecognitionWindowsTest {
         }
         assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.OVERLOADED,
                 queue.offer(window(7, true, true, 7L)));
+    }
+
+    @Test
+    public void fullCriticalQueueAcceptsEndpointAfterInferenceMakesRoom() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            queue.offer(window(segment, true, true, segment));
+        }
+        AtomicReference<RealtimeRecognitionController.PendingRecognitionWindows.OfferResult> result =
+                new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread producer = new Thread(() -> {
+            try {
+                result.set(queue.offerWithWait(window(7, true, true, 7L), 500L));
+            } catch (InterruptedException error) {
+                failure.set(error);
+            }
+        });
+        producer.start();
+        Thread.sleep(30L);
+        assertEquals(1, queue.poll(0L).segmentId);
+        producer.join(1_000L);
+
+        assertFalse(producer.isAlive());
+        assertTrue(failure.get() == null);
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.DEFERRED,
+                result.get());
+        assertEquals(6, queue.size());
+        for (int segment = 2; segment <= 7; segment++) {
+            assertEquals(segment, queue.poll(0L).segmentId);
+        }
+    }
+
+    @Test
+    public void fullCriticalQueueStillTimesOutWithoutLosingAnEndpoint() throws Exception {
+        RealtimeRecognitionController.PendingRecognitionWindows queue =
+                new RealtimeRecognitionController.PendingRecognitionWindows(2);
+        for (int segment = 1; segment <= 6; segment++) {
+            queue.offer(window(segment, true, true, segment));
+        }
+
+        assertEquals(RealtimeRecognitionController.PendingRecognitionWindows.OfferResult.OVERLOADED,
+                queue.offerWithWait(window(7, true, true, 7L), 20L));
+        assertEquals(6, queue.size());
+        assertEquals(99L, queue.oldestEndpointWaitMs(100L));
+        for (int segment = 1; segment <= 6; segment++) {
+            assertEquals(segment, queue.poll(0L).segmentId);
+        }
     }
 
     @Test

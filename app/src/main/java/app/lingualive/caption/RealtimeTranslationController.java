@@ -339,6 +339,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
      */
     public void supersedeInFlightDraft() {
         RemoteTranslationEngine remoteToCancel = null;
+        MarianTranslationEngine marianToCancel = null;
         synchronized (requestLock) {
             long candidate = inFlightRequestId > 0L ? inFlightRequestId : latestRequestId;
             if (candidate <= 0L || candidate <= completedRequestId) {
@@ -349,10 +350,16 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 return;
             }
             supersededDraftRequestId = candidate;
-            remoteToCancel = remoteEngine;
+            if (inFlightRequestId > 0L) {
+                remoteToCancel = remoteEngine;
+                marianToCancel = marianEngine;
+            }
         }
         if (remoteToCancel != null) {
             remoteToCancel.cancelActiveRequest();
+        }
+        if (marianToCancel != null) {
+            marianToCancel.cancel();
         }
     }
 
@@ -365,7 +372,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     public boolean allowsDraftSubmissions() {
-        return isRemote() || !supportsContext();
+        return isRemote() || marianEngine != null;
     }
 
     private void scheduleDrain() {

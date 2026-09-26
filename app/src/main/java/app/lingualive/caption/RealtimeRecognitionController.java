@@ -48,6 +48,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     // trimming one capture block from the user-visible endpoint delay.
     private static final int SILENCE_ENDPOINT_READS = 5;
     private static final int MAXIMUM_PENDING_WINDOWS = 3;
+    private static final long CRITICAL_WINDOW_QUEUE_WAIT_MS = 150L;
     private static final int MAXIMUM_PENDING_ONLINE_CHUNKS = 64;
     private static final long AUDIO_READ_IDLE_SLEEP_MS = 5L;
     private static final long ONLINE_BACKPRESSURE_TIMEOUT_MS = 1200L;
@@ -506,8 +507,19 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             listener.onStatus("正在追赶实时音频…");
             return;
         }
-        PendingRecognitionWindows.OfferResult result = inferenceQueue.offer(window);
+        PendingRecognitionWindows.OfferResult result;
+        try {
+            result = inferenceQueue.offerWithWait(window, CRITICAL_WINDOW_QUEUE_WAIT_MS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            failPipeline(interrupted);
+            return;
+        }
         if (result == PendingRecognitionWindows.OfferResult.OVERLOADED) {
+            Log.w(TAG, "recognition queue overloaded queued=" + inferenceQueue.size()
+                    + " oldest_endpoint_wait_ms="
+                    + inferenceQueue.oldestEndpointWaitMs(SystemClock.elapsedRealtime())
+                    + " waited_ms=" + CRITICAL_WINDOW_QUEUE_WAIT_MS);
             failPipeline(new IllegalStateException(
                     "识别速度低于实时速度，已停止采集以保护字幕顺序"));
             return;
@@ -874,6 +886,41 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     return OfferResult.DEFERRED;
                 }
                 return OfferResult.OVERLOADED;
+            }
+        }
+
+        OfferResult offerWithWait(RecognitionWindow window, long timeoutMs)
+                throws InterruptedException {
+            long deadline = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMs));
+            synchronized (lock) {
+                OfferResult result = offer(window);
+                while (result == OfferResult.OVERLOADED) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0L) {
+                        return result;
+                    }
+                    TimeUnit.NANOSECONDS.timedWait(lock, remaining);
+                    result = offer(window);
+                }
+                return result;
+            }
+        }
+
+        int size() {
+            synchronized (lock) {
+                return queue.size();
+            }
+        }
+
+        long oldestEndpointWaitMs(long nowMs) {
+            synchronized (lock) {
+                for (RecognitionWindow window : queue) {
+                    if (window.endpoint) {
+                        return Math.max(0L, nowMs - window.submittedAt);
+                    }
+                }
+                return 0L;
             }
         }
 

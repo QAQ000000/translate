@@ -221,6 +221,7 @@ public final class SubtitleOverlayService extends Service {
     private long activeTranslationRequestGeneration;
     private long translationControllerEpoch;
     private long activeTranslationControllerRequestId = -1L;
+    private long supersededTranslationDraftRequestId = -1L;
     private int consecutiveTranslationFailures;
     private long translationCircuitOpenUntilMs;
     private final TranslationProductionControl translationProductionControl =
@@ -1806,6 +1807,7 @@ public final class SubtitleOverlayService extends Service {
                             consecutiveTranslationFailures = 0;
                             translationCircuitOpenUntilMs = 0L;
                             activeTranslationControllerRequestId = -1L;
+                            supersededTranslationDraftRequestId = -1L;
                             updateTranslationView();
                             updateLayout();
                             long delayMs = supersededDraft || translationRequests.hasStable()
@@ -1849,7 +1851,8 @@ public final class SubtitleOverlayService extends Service {
         if (!TranslationResultGate.matches(controllerGeneration,
                 translationGeneration, activeTranslationSource, source)
                 || controllerEpoch != translationControllerEpoch
-                || requestId != activeTranslationControllerRequestId
+                || !TranslationResultGate.acceptsPartial(requestId,
+                activeTranslationControllerRequestId, supersededTranslationDraftRequestId)
                 || activeTranslationRequestGeneration != translationRequestGeneration) {
             return;
         }
@@ -1933,6 +1936,7 @@ public final class SubtitleOverlayService extends Service {
         activeTranslationRequest = null;
         activeTranslationSource = "";
         activeTranslationControllerRequestId = -1L;
+        supersededTranslationDraftRequestId = -1L;
     }
 
     private void disposeTranslationControllerForRecovery() {
@@ -2828,6 +2832,7 @@ public final class SubtitleOverlayService extends Service {
                 // A complete sentence arrived: the in-flight draft no longer matters.
                 // Abort it (remote requests are cancelled outright) and clear its UI
                 // partial immediately so the stable translation can advance at once.
+                supersededTranslationDraftRequestId = activeTranslationControllerRequestId;
                 RealtimeTranslationController controller = translationController;
                 if (controller != null) {
                     controller.supersedeInFlightDraft();
@@ -2865,11 +2870,13 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void handleTranslationQueuePressure() {
-        int droppedStable = translationRequests.consumeDroppedStableRequests();
-        if (droppedStable > 0) {
-            droppedStableTranslationRequests += droppedStable;
+        TranslationRequestQueue.DroppedStableSummary dropped =
+                translationRequests.consumeDroppedStableSummary();
+        if (dropped.count > 0) {
+            droppedStableTranslationRequests += dropped.count;
             Log.w(SCHEDULE_TAG, "drop kind=stable reason=bounded_backlog count="
-                    + droppedStable + " total=" + droppedStableTranslationRequests);
+                    + dropped.count + " total=" + droppedStableTranslationRequests);
+            DiagnosticTrace.droppedStableTranslations(dropped);
         }
         if (translationRequests.consumeOverload()) {
             translationProductionControl.onOverload();
@@ -2913,6 +2920,7 @@ public final class SubtitleOverlayService extends Service {
         String current = text.trim();
         activeTranslationSource = current;
         activeTranslationRequestGeneration = translationRequestGeneration;
+        supersededTranslationDraftRequestId = -1L;
         Log.d(SCHEDULE_TAG, "dispatch kind=" + (stable ? "stable" : "draft")
                 + " queue_ms=" + Math.max(0L, SystemClock.elapsedRealtime() - queuedAtMs)
                 + " chars=" + current.length());

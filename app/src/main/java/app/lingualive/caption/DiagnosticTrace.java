@@ -88,6 +88,16 @@ final class DiagnosticTrace {
                 + " message=\"" + escaped(failure.message) + "\"");
     }
 
+    static void droppedStableTranslations(TranslationRequestQueue.DroppedStableSummary summary) {
+        if (!enabled || summary == null || summary.count == 0) {
+            return;
+        }
+        Log.w(TRANSLATION_TEXT_TAG, "event=drop_stable reason=bounded_backlog"
+                + " count=" + summary.count
+                + " first=\"" + escaped(summary.firstText) + "\""
+                + " last=\"" + escaped(summary.lastText) + "\"");
+    }
+
     /**
      * Coalescing counters for one recognition session. {@code coalesced} counts partials that were
      * replaced before rendering, {@code staleRejected} counts partials dropped because a newer
