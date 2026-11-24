@@ -10,11 +10,11 @@ final class SemanticTranslationBuffer {
     // at punctuation or whitespace so the translation model context stays bounded.
     // Keep stable requests below the device's single-thread translation knee.
     // A 72-character request caused multi-second queueing in the on-device run.
-    static final int MAXIMUM_CHUNK_CHARACTERS = 48;
-    static final int MAXIMUM_DRAFT_CHARACTERS = 32;
+    static final int MAXIMUM_CHUNK_CHARACTERS = 100;
+    static final int MAXIMUM_DRAFT_CHARACTERS = 64;
     static final int MINIMUM_DRAIN_CODE_POINTS = 14;
     static final int MINIMUM_DRAIN_WORDS = 5;
-    private static final int MINIMUM_SPLIT_CHARACTERS = 36;
+    private static final int MINIMUM_SPLIT_CHARACTERS = 60;
 
     private String pending = "";
 

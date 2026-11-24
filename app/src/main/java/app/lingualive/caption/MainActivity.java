@@ -81,8 +81,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final int MEDIA_PROJECTION_REQUEST = 1004;
     private static final int IMPORT_TRANSLATION_DIRECTORY_REQUEST = 1005;
     private static final int NOTIFICATION_REQUEST = 1006;
-    private static final int MIN_FONT_SIZE_SP = 18;
-    private static final int MAX_FONT_SIZE_SP = 42;
+    private static final int MIN_FONT_SIZE_SP = 14;
+    private static final int MAX_FONT_SIZE_SP = 32;
     private static final String STATE_SELECTED_MAIN_PAGE = "selected_main_page";
     private static final String STATE_CAPTURE_PERMISSION_STAGE = "capture_permission_stage";
     private static final String STATE_PENDING_CAPTURE_GENERATION = "pending_capture_generation";
@@ -103,7 +103,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private int modelFileCount;
     private UiTokens ui;
     private MainViewFactory views;
+    private View sessionStatusDot;
     private TextView sessionStatus;
+    private TextView sessionAudioBadge;
     private TextView sessionDetail;
     private TextView overlayStatus;
     private TextView fontSizeValue;
@@ -403,12 +405,15 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         captionsPage.setAccessibilityPaneTitle("实时字幕");
         modelsPage.setAccessibilityPaneTitle("模型");
         settingsPage.setAccessibilityPaneTitle("设置");
+
         LinearLayout captionsContent = (LinearLayout) captionsPage.getChildAt(0);
         LinearLayout modelsContent = (LinearLayout) modelsPage.getChildAt(0);
         LinearLayout settingsContent = (LinearLayout) settingsPage.getChildAt(0);
-        views.addPageHeader(captionsContent, "实时字幕", "本机识别与翻译");
-        views.addPageHeader(modelsContent, "模型", "管理本地识别与翻译模型");
-        views.addPageHeader(settingsContent, "设置", "悬浮字幕、外观与权限");
+
+        buildCaptionsPage(captionsContent);
+        buildModelsPage(modelsContent);
+        buildSettingsPage(settingsContent);
+
         pageHost.addView(captionsPage);
         pageHost.addView(modelsPage);
         pageHost.addView(settingsPage);
@@ -416,28 +421,71 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         root.addView(pageHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout content = captionsContent;
+        updateRecognitionControlText();
+        refreshStyleLabels();
+        refreshDiagnosticLogState();
+        refreshPermissionState();
+        renderModelActionControls(ModelOperationCoordinator.snapshot());
 
-        LinearLayout statusCard = views.card();
-        sessionStatus = views.text("正在检查运行状态", 20, ui.contentPrimary);
+        View bottomNavigation = createBottomNavigation();
+        root.addView(bottomNavigation, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, views.dp(NAVIGATION_HEIGHT_DP)));
+        applyWindowInsets(root, pageHost, bottomNavigation);
+        selectMainPage(selectedMainPage);
+        return root;
+    }
+
+    private void buildCaptionsPage(LinearLayout content) {
+        views.addPageHeader(content, "实时字幕", "本机识别与翻译");
+
+        // 1. Hero Master Card
+        LinearLayout heroCard = views.heroCard();
+
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        sessionStatusDot = views.statusDotView(ui.actionPrimary);
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(views.dp(10), views.dp(10));
+        dotParams.setMarginEnd(views.dp(10));
+        statusRow.addView(sessionStatusDot, dotParams);
+
+        sessionStatus = views.text("正在检查运行状态", 18, ui.contentPrimary);
         sessionStatus.setId(R.id.value_session_status);
         sessionStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        statusCard.addView(sessionStatus);
-        sessionDetail = views.text("正在读取本地模型与权限。", 14, ui.contentSecondary);
+        statusRow.addView(sessionStatus, views.weightedMargins(1f, 0, 0, views.dp(8), 0));
+
+        sessionAudioBadge = views.badgePill(
+                AUDIO_INTERNAL.equals(selectedAudioSource()) ? "内部音频" : "麦克风",
+                ui.contentSecondary, ui.surfaceContainerHigh);
+        statusRow.addView(sessionAudioBadge);
+        heroCard.addView(statusRow);
+
+        sessionDetail = views.text("正在读取本地模型与权限。", 13, ui.contentSecondary);
         sessionDetail.setId(R.id.value_session_detail);
-        sessionDetail.setPadding(0, views.dp(6), 0, 0);
         sessionDetail.setLineSpacing(views.dp(2), 1f);
-        statusCard.addView(sessionDetail);
-        overlayStatus = views.text("正在检查悬浮窗权限", 13, ui.contentSecondary);
+        heroCard.addView(sessionDetail, views.margins(0, views.dp(8), 0, 0));
+
+        overlayStatus = views.text("正在检查悬浮窗权限", 12, ui.contentSecondary);
         overlayStatus.setId(R.id.value_overlay_status);
-        overlayStatus.setPadding(0, views.dp(10), 0, 0);
-        statusCard.addView(overlayStatus);
-        content.addView(statusCard, views.margins(0, views.dp(18), 0, 0));
+        heroCard.addView(overlayStatus, views.margins(0, views.dp(4), 0, 0));
+
+        recognitionButton = views.capsuleButton("开始实时字幕", ui.actionPrimary, ui.onActionPrimary);
+        recognitionButton.setId(R.id.action_start_stop);
+        recognitionButton.setContentDescription("开始或停止实时字幕");
+        recognitionButton.setOnClickListener(view -> {
+            if (isRecognitionRequested()) {
+                stopRecognition();
+            } else {
+                beginRecognitionFromPrimaryAction();
+            }
+        });
+        heroCard.addView(recognitionButton, views.margins(0, views.dp(16), 0, 0));
 
         overlayPermissionButton = views.tonalButton("授权悬浮窗");
         overlayPermissionButton.setId(R.id.action_overlay_permission);
         overlayPermissionButton.setOnClickListener(v -> requestOverlayPermission());
-        content.addView(overlayPermissionButton, views.margins(0, ui.spacingItem, 0, 0));
+        heroCard.addView(overlayPermissionButton, views.margins(0, views.dp(10), 0, 0));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -455,104 +503,64 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         hideButton.setTextColor(ui.stateError);
         hideButton.setOnClickListener(v -> hideOverlay());
         actions.addView(hideButton, views.weightedMargins(1f, views.dp(6), 0, 0, 0));
-        content.addView(actions, views.margins(0, ui.spacingCompact, 0, 0));
+        heroCard.addView(actions, views.margins(0, views.dp(10), 0, 0));
 
-        autoShowSwitch = new Switch(this);
-        autoShowSwitch.setText("开机后恢复字幕悬浮窗");
-        autoShowSwitch.setId(R.id.switch_auto_show_overlay);
-        views.configureSwitch(autoShowSwitch);
-        autoShowSwitch.setChecked(preferences.getBoolean(PREF_AUTO_SHOW_OVERLAY, false));
-        views.setBooleanStateDescription(autoShowSwitch, autoShowSwitch.isChecked());
-        autoShowSwitch.setOnCheckedChangeListener((button, enabled) -> {
-            views.setBooleanStateDescription(button, enabled);
-            preferences.edit().putBoolean(PREF_AUTO_SHOW_OVERLAY, enabled).apply();
-            updateConfigurationSummary();
-        });
-        content.addView(views.sectionTitle("会话"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
-        modelsContent.addView(views.fieldLabel("模型下载源"), views.margins(0, views.dp(18), 0, views.dp(4)));
-        modelDownloadSourceGroup = new RadioGroup(this);
-        modelDownloadSourceGroup.setOrientation(RadioGroup.HORIZONTAL);
-        modelDownloadSourceGroup.setPadding(views.dp(3), views.dp(3), views.dp(3), views.dp(3));
-        modelDownloadSourceGroup.setBackground(views.segmentedContainerBackground());
-        RadioButton automaticDownload = new RadioButton(this);
-        automaticDownloadRadioId = R.id.download_source_auto;
-        automaticDownload.setId(automaticDownloadRadioId);
-        automaticDownload.setText("自动");
-        automaticDownload.setContentDescription("自动选择模型下载源，魔搭优先");
-        views.configureSegmentButton(automaticDownload);
-        modelDownloadSourceGroup.addView(automaticDownload, new RadioGroup.LayoutParams(
+        content.addView(heroCard, views.margins(0, views.dp(16), 0, 0));
+
+        // 2. Audio & Language Settings Card
+        LinearLayout audioCard = views.card();
+        views.addCardHeader(audioCard, "音频与语言", "选择音频来源与实时翻译方向");
+
+        audioCard.addView(views.fieldLabel("音频来源"), views.margins(0, views.dp(14), 0, views.dp(4)));
+        audioSourceGroup = new RadioGroup(this);
+        audioSourceGroup.setOrientation(RadioGroup.HORIZONTAL);
+        audioSourceGroup.setPadding(views.dp(3), views.dp(3), views.dp(3), views.dp(3));
+        audioSourceGroup.setBackground(views.segmentedContainerBackground());
+
+        RadioButton microphone = new RadioButton(this);
+        microphoneRadioId = R.id.audio_microphone;
+        microphone.setId(microphoneRadioId);
+        microphone.setText("麦克风");
+        views.configureSegmentButton(microphone);
+        audioSourceGroup.addView(microphone, new RadioGroup.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        RadioButton modelScopeDownload = new RadioButton(this);
-        modelScopeDownloadRadioId = R.id.download_source_modelscope;
-        modelScopeDownload.setId(modelScopeDownloadRadioId);
-        modelScopeDownload.setText("魔搭社区");
-        views.configureSegmentButton(modelScopeDownload);
-        modelDownloadSourceGroup.addView(modelScopeDownload, new RadioGroup.LayoutParams(
+
+        RadioButton internalAudio = new RadioButton(this);
+        internalAudioRadioId = R.id.audio_internal;
+        internalAudio.setId(internalAudioRadioId);
+        internalAudio.setText("内部音频");
+        views.configureSegmentButton(internalAudio);
+        audioSourceGroup.addView(internalAudio, new RadioGroup.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        RadioButton huggingFaceDownload = new RadioButton(this);
-        huggingFaceDownloadRadioId = R.id.download_source_huggingface;
-        huggingFaceDownload.setId(huggingFaceDownloadRadioId);
-        huggingFaceDownload.setText("Hugging Face");
-        views.configureSegmentButton(huggingFaceDownload);
-        modelDownloadSourceGroup.addView(huggingFaceDownload, new RadioGroup.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        String savedDownloadSource = selectedModelDownloadSource();
-        modelDownloadSourceGroup.check(ModelDownloadSource.MODELSCOPE.equals(savedDownloadSource)
-                ? modelScopeDownloadRadioId
-                : ModelDownloadSource.HUGGING_FACE.equals(savedDownloadSource)
-                ? huggingFaceDownloadRadioId : automaticDownloadRadioId);
-        views.refreshSegmentedGroup(modelDownloadSourceGroup);
-        modelDownloadSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            String source = checkedId == modelScopeDownloadRadioId
-                    ? ModelDownloadSource.MODELSCOPE
-                    : checkedId == huggingFaceDownloadRadioId
-                    ? ModelDownloadSource.HUGGING_FACE : ModelDownloadSource.AUTO;
-            preferences.edit().putString(PREF_MODEL_DOWNLOAD_SOURCE, source).apply();
+
+        String savedAudioSource = preferences.getString(PREF_AUDIO_SOURCE, AUDIO_MICROPHONE);
+        audioSourceGroup.check(AUDIO_INTERNAL.equals(savedAudioSource) ? internalAudioRadioId : microphoneRadioId);
+        views.refreshSegmentedGroup(audioSourceGroup);
+        audioSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (changingAudioSource) {
+                return;
+            }
             views.refreshSegmentedGroup(group);
+            preferences.edit().putString(PREF_AUDIO_SOURCE,
+                    checkedId == internalAudioRadioId ? AUDIO_INTERNAL : AUDIO_MICROPHONE).apply();
+            pendingCaptureStart.clear();
+            mediaProjectionResultCode = 0;
+            mediaProjectionData = null;
+            if (isRecognitionRequested()) {
+                stopRecognition();
+            } else {
+                onConfigurationChanged();
+            }
         });
-        modelsContent.addView(modelDownloadSourceGroup);
-        modelsContent.addView(views.sectionDescription(
-                "自动模式优先使用魔搭，失败后尝试该模型可用的 Hugging Face 镜像。"),
-                views.margins(0, views.dp(6), 0, 0));
+        audioCard.addView(audioSourceGroup);
 
-        modelsContent.addView(views.sectionTitle("语音识别"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
-        modelsContent.addView(views.sectionDescription("将音频转换为原文字幕。"));
-        modelsContent.addView(views.fieldLabel("识别模型"), views.margins(0, views.dp(10), 0, 0));
-        asrModelPicker = views.createModelPicker(R.id.picker_asr_model, "选择语音识别模型");
-        modelsContent.addView(asrModelPicker);
-        asrModelAdvancedButton = views.textButton("显示性能与高级设置");
-        asrModelAdvancedButton.setId(R.id.action_asr_model_advanced);
-        asrModelAdvancedButton.setOnClickListener(view -> toggleModelAdvancedSection(false));
-        modelsContent.addView(asrModelAdvancedButton, views.margins(0, ui.spacingCompact, 0, 0));
-        asrModelAdvancedSection = new LinearLayout(this);
-        asrModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
-        asrModelAdvancedSection.setVisibility(View.GONE);
-        asrModelProfileValue = views.sectionDescription("尚未选择模型");
-        asrModelProfileValue.setId(R.id.value_asr_model_profile);
-        asrModelAdvancedSection.addView(asrModelProfileValue, views.margins(0, views.dp(10), 0, 0));
-        asrCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_ASR);
-        asrModelAdvancedSection.addView(asrCpuCoreSection, views.margins(0, views.dp(10), 0, 0));
-        recognitionProbeButton = views.compactOutlinedButton("检查");
-        recognitionProbeButton.setId(R.id.action_probe_asr_model);
-        recognitionProbeButton.setContentDescription("检查当前识别模型");
-        recognitionProbeButton.setOnClickListener(view -> probeSelectedRecognitionModel());
-        downloadRecognitionButton = views.compactOutlinedButton("获取模型");
-        downloadRecognitionButton.setId(R.id.action_download_asr_model);
-        downloadRecognitionButton.setContentDescription("查看可下载或导入的识别模型");
-        downloadRecognitionButton.setOnClickListener(v -> confirmRecommendedDownload(false));
-        importRecognitionButton = views.compactOutlinedButton("导入");
-        importRecognitionButton.setId(R.id.action_import_asr_model);
-        importRecognitionButton.setContentDescription("导入识别模型目录");
-        importRecognitionButton.setOnClickListener(v -> importModelDirectory(false));
-        asrModelAdvancedSection.addView(views.actionRow(recognitionProbeButton,
-                downloadRecognitionButton, importRecognitionButton), views.margins(0, ui.spacingCompact, 0, 0));
-        asrRuntimeValue = views.modelStatusText(R.id.value_asr_runtime);
-        asrModelAdvancedSection.addView(asrRuntimeValue, views.margins(0, ui.spacingCompact, 0, 0));
-        asrDownloadProgress = views.modelDownloadProgress();
-        asrModelAdvancedSection.addView(asrDownloadProgress, views.modelProgressMargins());
-        modelsContent.addView(asrModelAdvancedSection);
+        audioSourceHint = views.text("内部音频启动时会请求录屏授权，音频始终在本机处理。", 13, ui.contentSecondary);
+        audioSourceHint.setLineSpacing(views.dp(2), 1f);
+        audioCard.addView(audioSourceHint, views.margins(0, views.dp(6), 0, 0));
 
-        content.addView(views.fieldLabel("输入语言"), views.margins(0, ui.spacingItem, 0, 0));
+        audioCard.addView(views.settingDivider(), views.margins(0, views.dp(14), 0, views.dp(12)));
+
+        audioCard.addView(views.fieldLabel("输入语言"), views.margins(0, 0, 0, views.dp(4)));
         inputLanguageSpinner = views.createSpinner();
         inputLanguageSpinner.setId(R.id.picker_input_language);
         inputLanguageSpinner.setContentDescription("选择输入语言");
@@ -570,7 +578,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 onConfigurationChanged();
             }
         });
-        content.addView(inputLanguageSpinner);
+        audioCard.addView(inputLanguageSpinner);
+
+        audioCard.addView(views.settingDivider(), views.margins(0, views.dp(14), 0, views.dp(12)));
 
         translationSwitch = new Switch(this);
         translationSwitch.setText("开启翻译输出");
@@ -583,61 +593,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             preferences.edit().putBoolean(PREF_TRANSLATION_ENABLED, enabled).apply();
             onConfigurationChanged();
         });
-        content.addView(translationSwitch, views.margins(0, views.dp(14), 0, 0));
-
-        modelsContent.addView(views.sectionTitle("翻译"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
-        modelsContent.addView(views.sectionDescription("将识别结果持续翻译为目标语言。"));
-        modelsContent.addView(views.fieldLabel("翻译模型"), views.margins(0, views.dp(10), 0, 0));
-        translationModelPicker = views.createModelPicker(
-                R.id.picker_translation_model, "选择翻译模型");
-        modelsContent.addView(translationModelPicker);
-        remoteTranslationSettings = createRemoteTranslationSettings();
-        modelsContent.addView(remoteTranslationSettings,
-                views.margins(0, ui.spacingCompact, 0, 0));
-        openAiTranslationSettings = createOpenAiTranslationSettings();
-        modelsContent.addView(openAiTranslationSettings,
-                views.margins(0, ui.spacingCompact, 0, 0));
-        translationModelAdvancedButton = views.textButton("显示性能与高级设置");
-        translationModelAdvancedButton.setId(R.id.action_translation_model_advanced);
-        translationModelAdvancedButton.setOnClickListener(
-                view -> toggleModelAdvancedSection(true));
-        modelsContent.addView(translationModelAdvancedButton, views.margins(0, ui.spacingCompact, 0, 0));
-        translationModelAdvancedSection = new LinearLayout(this);
-        translationModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
-        translationModelAdvancedSection.setVisibility(View.GONE);
-        translationModelProfileValue = views.sectionDescription("尚未选择模型");
-        translationModelProfileValue.setId(R.id.value_translation_model_profile);
-        translationModelAdvancedSection.addView(
-                translationModelProfileValue, views.margins(0, views.dp(10), 0, 0));
-        translationCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_TRANSLATION);
-        translationModelAdvancedSection.addView(
-                translationCpuCoreSection, views.margins(0, views.dp(10), 0, 0));
-        translationProbeButton = views.compactOutlinedButton("检查");
-        translationProbeButton.setId(R.id.action_probe_translation_model);
-        translationProbeButton.setContentDescription("检查当前翻译模型");
-        translationProbeButton.setOnClickListener(view -> probeSelectedTranslationModel());
-        downloadTranslationButton = views.compactOutlinedButton("获取模型");
-        downloadTranslationButton.setId(R.id.action_download_translation_model);
-        downloadTranslationButton.setContentDescription("查看可下载或导入的翻译模型");
-        downloadTranslationButton.setOnClickListener(v -> confirmRecommendedDownload(true));
-        importTranslationButton = views.compactOutlinedButton("导入");
-        importTranslationButton.setId(R.id.action_import_translation_model);
-        importTranslationButton.setContentDescription("导入翻译模型目录");
-        importTranslationButton.setOnClickListener(v -> importModelDirectory(true));
-        translationModelAdvancedSection.addView(views.actionRow(translationProbeButton,
-                downloadTranslationButton, importTranslationButton),
-                views.margins(0, ui.spacingCompact, 0, 0));
-        translationRuntimeValue = views.modelStatusText(R.id.value_translation_runtime);
-        translationModelAdvancedSection.addView(
-                translationRuntimeValue, views.margins(0, ui.spacingCompact, 0, 0));
-        translationDownloadProgress = views.modelDownloadProgress();
-        translationModelAdvancedSection.addView(
-                translationDownloadProgress, views.modelProgressMargins());
-        modelsContent.addView(translationModelAdvancedSection);
+        audioCard.addView(translationSwitch);
 
         translationControls = new LinearLayout(this);
         translationControls.setOrientation(LinearLayout.VERTICAL);
-        translationControls.addView(views.fieldLabel("翻译目标语言"), views.margins(0, ui.spacingItem, 0, 0));
+        translationControls.addView(views.fieldLabel("翻译目标语言"), views.margins(0, views.dp(8), 0, views.dp(4)));
         targetLanguageSpinner = views.createSpinner();
         targetLanguageSpinner.setId(R.id.picker_target_language);
         targetLanguageSpinner.setContentDescription("选择翻译目标语言");
@@ -658,72 +618,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         translationDirectionValue = views.sectionDescription("");
         translationDirectionValue.setVisibility(View.GONE);
         translationControls.addView(translationDirectionValue, views.margins(0, ui.spacingCompact, 0, 0));
-        content.addView(translationControls);
+        audioCard.addView(translationControls);
 
-        content.addView(views.fieldLabel("音频来源"), views.margins(0, views.dp(14), 0, 0));
-        audioSourceGroup = new RadioGroup(this);
-        audioSourceGroup.setOrientation(RadioGroup.HORIZONTAL);
-        audioSourceGroup.setPadding(views.dp(3), views.dp(3), views.dp(3), views.dp(3));
-        audioSourceGroup.setBackground(views.segmentedContainerBackground());
-        RadioButton microphone = new RadioButton(this);
-        microphoneRadioId = R.id.audio_microphone;
-        microphone.setId(microphoneRadioId);
-        microphone.setText("麦克风");
-        views.configureSegmentButton(microphone);
-        audioSourceGroup.addView(microphone, new RadioGroup.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        RadioButton internalAudio = new RadioButton(this);
-        internalAudioRadioId = R.id.audio_internal;
-        internalAudio.setId(internalAudioRadioId);
-        internalAudio.setText("内部音频");
-        views.configureSegmentButton(internalAudio);
-        audioSourceGroup.addView(internalAudio, new RadioGroup.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        String savedAudioSource = preferences.getString(PREF_AUDIO_SOURCE, AUDIO_MICROPHONE);
-        audioSourceGroup.check(AUDIO_INTERNAL.equals(savedAudioSource) ? internalAudioRadioId : microphoneRadioId);
-        views.refreshSegmentedGroup(audioSourceGroup);
-        audioSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            if (changingAudioSource) {
-                return;
-            }
-            views.refreshSegmentedGroup(group);
-            preferences.edit().putString(PREF_AUDIO_SOURCE,
-                    checkedId == internalAudioRadioId ? AUDIO_INTERNAL : AUDIO_MICROPHONE).apply();
-            pendingCaptureStart.clear();
-            mediaProjectionResultCode = 0;
-            mediaProjectionData = null;
-            if (isRecognitionRequested()) {
-                stopRecognition();
-            } else {
-                onConfigurationChanged();
-            }
-        });
-        content.addView(audioSourceGroup);
+        content.addView(audioCard, views.margins(0, views.dp(14), 0, 0));
 
-        audioSourceHint = views.text("内部音频启动时会请求录屏授权，音频始终在本机处理。",
-                13, ui.contentSecondary);
-        audioSourceHint.setLineSpacing(views.dp(2), 1f);
-        content.addView(audioSourceHint, views.margins(0, views.dp(6), 0, 0));
-
-        recognitionButton = views.filledButton("开始实时字幕");
-        recognitionButton.setId(R.id.action_start_stop);
-        recognitionButton.setContentDescription("开始或停止实时字幕");
-        recognitionButton.setOnClickListener(view -> {
-            if (isRecognitionRequested()) {
-                stopRecognition();
-            } else {
-                beginRecognitionFromPrimaryAction();
-            }
-        });
-        content.addView(recognitionButton, content.indexOfChild(actions),
-                views.margins(0, views.dp(18), 0, 0));
-        updateRecognitionControlText();
-
+        // 3. Configuration Summary Card
         LinearLayout configurationCard = views.card();
-        configurationValue = views.text("正在读取本地模型…", 14, ui.contentPrimary);
+        configurationValue = views.text("正在读取本地模型…", 13, ui.contentPrimary);
         configurationValue.setLineSpacing(views.dp(3), 1f);
         configurationCard.addView(configurationValue);
         configurationCard.setVisibility(View.GONE);
+
         Button configurationButton = views.tonalButton("查看当前配置");
         configurationButton.setId(R.id.action_configuration_details);
         configurationButton.setOnClickListener(view -> {
@@ -731,13 +636,226 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             configurationCard.setVisibility(show ? View.VISIBLE : View.GONE);
             configurationButton.setText(show ? "收起当前配置" : "查看当前配置");
         });
-        content.addView(configurationButton, views.margins(0, views.dp(10), 0, 0));
+        content.addView(configurationButton, views.margins(0, views.dp(14), 0, 0));
         content.addView(configurationCard, views.margins(0, ui.spacingCompact, 0, 0));
+    }
 
-        content = settingsContent;
-        content.addView(views.sectionTitle("悬浮窗"), views.margins(0, views.dp(18), 0, ui.spacingCompact));
-        content.addView(autoShowSwitch);
-        content.addView(views.settingDivider());
+    private void buildModelsPage(LinearLayout content) {
+        views.addPageHeader(content, "模型", "管理本地识别与翻译模型");
+
+        // 1. ASR Card
+        LinearLayout asrCard = views.card();
+        views.addCardHeader(asrCard, "语音识别", "将音频转换为原文字幕");
+
+        asrCard.addView(views.fieldLabel("识别模型"), views.margins(0, views.dp(12), 0, views.dp(4)));
+        asrModelPicker = views.createModelPicker(R.id.picker_asr_model, "选择语音识别模型");
+        asrCard.addView(asrModelPicker);
+
+        recognitionProbeButton = views.compactOutlinedButton("检查");
+        recognitionProbeButton.setId(R.id.action_probe_asr_model);
+        recognitionProbeButton.setContentDescription("检查当前识别模型");
+        recognitionProbeButton.setOnClickListener(view -> probeSelectedRecognitionModel());
+
+        downloadRecognitionButton = views.compactOutlinedButton("获取模型");
+        downloadRecognitionButton.setId(R.id.action_download_asr_model);
+        downloadRecognitionButton.setContentDescription("查看可下载或导入的识别模型");
+        downloadRecognitionButton.setOnClickListener(v -> confirmRecommendedDownload(false));
+
+        importRecognitionButton = views.compactOutlinedButton("导入");
+        importRecognitionButton.setId(R.id.action_import_asr_model);
+        importRecognitionButton.setContentDescription("导入识别模型目录");
+        importRecognitionButton.setOnClickListener(v -> importModelDirectory(false));
+
+        asrCard.addView(views.actionRow(recognitionProbeButton,
+                downloadRecognitionButton, importRecognitionButton), views.margins(0, views.dp(10), 0, 0));
+
+        asrRuntimeValue = views.modelStatusText(R.id.value_asr_runtime);
+        asrCard.addView(asrRuntimeValue, views.margins(0, ui.spacingCompact, 0, 0));
+        asrDownloadProgress = views.modelDownloadProgress();
+        asrCard.addView(asrDownloadProgress, views.modelProgressMargins());
+
+        asrCard.addView(views.settingDivider(), views.margins(0, views.dp(12), 0, views.dp(8)));
+
+        asrModelAdvancedButton = views.textButton("显示性能与高级设置");
+        asrModelAdvancedButton.setId(R.id.action_asr_model_advanced);
+        asrModelAdvancedButton.setOnClickListener(view -> toggleModelAdvancedSection(false));
+        asrCard.addView(asrModelAdvancedButton, views.margins(0, 0, 0, 0));
+
+        asrModelAdvancedSection = new LinearLayout(this);
+        asrModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
+        asrModelAdvancedSection.setVisibility(View.GONE);
+        asrModelProfileValue = views.sectionDescription("尚未选择模型");
+        asrModelProfileValue.setId(R.id.value_asr_model_profile);
+        asrModelAdvancedSection.addView(asrModelProfileValue, views.margins(0, views.dp(8), 0, 0));
+        asrCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_ASR);
+        asrModelAdvancedSection.addView(asrCpuCoreSection, views.margins(0, views.dp(8), 0, 0));
+        asrCard.addView(asrModelAdvancedSection);
+
+        content.addView(asrCard, views.margins(0, views.dp(16), 0, 0));
+
+        // 2. Translation Card
+        LinearLayout translationCard = views.card();
+        views.addCardHeader(translationCard, "文本翻译", "将识别结果持续翻译为目标语言");
+
+        translationCard.addView(views.fieldLabel("翻译模型"), views.margins(0, views.dp(12), 0, views.dp(4)));
+        translationModelPicker = views.createModelPicker(
+                R.id.picker_translation_model, "选择翻译模型");
+        translationCard.addView(translationModelPicker);
+
+        remoteTranslationSettings = createRemoteTranslationSettings();
+        translationCard.addView(remoteTranslationSettings, views.margins(0, ui.spacingCompact, 0, 0));
+        openAiTranslationSettings = createOpenAiTranslationSettings();
+        translationCard.addView(openAiTranslationSettings, views.margins(0, ui.spacingCompact, 0, 0));
+
+        translationProbeButton = views.compactOutlinedButton("检查");
+        translationProbeButton.setId(R.id.action_probe_translation_model);
+        translationProbeButton.setContentDescription("检查当前翻译模型");
+        translationProbeButton.setOnClickListener(view -> probeSelectedTranslationModel());
+
+        downloadTranslationButton = views.compactOutlinedButton("获取模型");
+        downloadTranslationButton.setId(R.id.action_download_translation_model);
+        downloadTranslationButton.setContentDescription("查看可下载或导入的翻译模型");
+        downloadTranslationButton.setOnClickListener(v -> confirmRecommendedDownload(true));
+
+        importTranslationButton = views.compactOutlinedButton("导入");
+        importTranslationButton.setId(R.id.action_import_translation_model);
+        importTranslationButton.setContentDescription("导入翻译模型目录");
+        importTranslationButton.setOnClickListener(v -> importModelDirectory(true));
+
+        translationCard.addView(views.actionRow(translationProbeButton,
+                downloadTranslationButton, importTranslationButton), views.margins(0, views.dp(10), 0, 0));
+
+        translationRuntimeValue = views.modelStatusText(R.id.value_translation_runtime);
+        translationCard.addView(translationRuntimeValue, views.margins(0, ui.spacingCompact, 0, 0));
+        translationDownloadProgress = views.modelDownloadProgress();
+        translationCard.addView(translationDownloadProgress, views.modelProgressMargins());
+
+        translationCard.addView(views.settingDivider(), views.margins(0, views.dp(12), 0, views.dp(8)));
+
+        translationModelAdvancedButton = views.textButton("显示性能与高级设置");
+        translationModelAdvancedButton.setId(R.id.action_translation_model_advanced);
+        translationModelAdvancedButton.setOnClickListener(view -> toggleModelAdvancedSection(true));
+        translationCard.addView(translationModelAdvancedButton, views.margins(0, 0, 0, 0));
+
+        translationModelAdvancedSection = new LinearLayout(this);
+        translationModelAdvancedSection.setOrientation(LinearLayout.VERTICAL);
+        translationModelAdvancedSection.setVisibility(View.GONE);
+        translationModelProfileValue = views.sectionDescription("尚未选择模型");
+        translationModelProfileValue.setId(R.id.value_translation_model_profile);
+        translationModelAdvancedSection.addView(translationModelProfileValue, views.margins(0, views.dp(8), 0, 0));
+        translationCpuCoreSection = createCpuCoreSection(CpuCoreSelection.ROLE_TRANSLATION);
+        translationModelAdvancedSection.addView(translationCpuCoreSection, views.margins(0, views.dp(8), 0, 0));
+        translationCard.addView(translationModelAdvancedSection);
+
+        content.addView(translationCard, views.margins(0, views.dp(14), 0, 0));
+
+        // 3. Download Source & Repository Card
+        LinearLayout repoCard = views.card();
+        views.addCardHeader(repoCard, "模型下载源与存储", "选择模型下载镜像并查看本地存储路径");
+
+        repoCard.addView(views.fieldLabel("下载源"), views.margins(0, views.dp(12), 0, views.dp(4)));
+        modelDownloadSourceGroup = new RadioGroup(this);
+        modelDownloadSourceGroup.setOrientation(RadioGroup.HORIZONTAL);
+        modelDownloadSourceGroup.setPadding(views.dp(3), views.dp(3), views.dp(3), views.dp(3));
+        modelDownloadSourceGroup.setBackground(views.segmentedContainerBackground());
+
+        RadioButton automaticDownload = new RadioButton(this);
+        automaticDownloadRadioId = R.id.download_source_auto;
+        automaticDownload.setId(automaticDownloadRadioId);
+        automaticDownload.setText("自动");
+        automaticDownload.setContentDescription("自动选择模型下载源，魔搭优先");
+        views.configureSegmentButton(automaticDownload);
+        modelDownloadSourceGroup.addView(automaticDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        RadioButton modelScopeDownload = new RadioButton(this);
+        modelScopeDownloadRadioId = R.id.download_source_modelscope;
+        modelScopeDownload.setId(modelScopeDownloadRadioId);
+        modelScopeDownload.setText("魔搭社区");
+        views.configureSegmentButton(modelScopeDownload);
+        modelDownloadSourceGroup.addView(modelScopeDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        RadioButton huggingFaceDownload = new RadioButton(this);
+        huggingFaceDownloadRadioId = R.id.download_source_huggingface;
+        huggingFaceDownload.setId(huggingFaceDownloadRadioId);
+        huggingFaceDownload.setText("Hugging Face");
+        views.configureSegmentButton(huggingFaceDownload);
+        modelDownloadSourceGroup.addView(huggingFaceDownload, new RadioGroup.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        String savedDownloadSource = selectedModelDownloadSource();
+        modelDownloadSourceGroup.check(ModelDownloadSource.MODELSCOPE.equals(savedDownloadSource)
+                ? modelScopeDownloadRadioId
+                : ModelDownloadSource.HUGGING_FACE.equals(savedDownloadSource)
+                ? huggingFaceDownloadRadioId : automaticDownloadRadioId);
+        views.refreshSegmentedGroup(modelDownloadSourceGroup);
+        modelDownloadSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            String source = checkedId == modelScopeDownloadRadioId
+                    ? ModelDownloadSource.MODELSCOPE
+                    : checkedId == huggingFaceDownloadRadioId
+                    ? ModelDownloadSource.HUGGING_FACE : ModelDownloadSource.AUTO;
+            preferences.edit().putString(PREF_MODEL_DOWNLOAD_SOURCE, source).apply();
+            views.refreshSegmentedGroup(group);
+        });
+        repoCard.addView(modelDownloadSourceGroup);
+        repoCard.addView(views.sectionDescription(
+                "自动模式优先使用魔搭，失败后尝试该模型可用的 Hugging Face 镜像。"),
+                views.margins(0, views.dp(6), 0, 0));
+
+        Button modelDetailsButton = views.outlinedButton("显示存储详情");
+        modelDetailsButton.setId(R.id.action_model_details);
+        modelDetailsButton.setOnClickListener(view -> {
+            boolean show = modelPathValue.getVisibility() != View.VISIBLE;
+            modelPathValue.setVisibility(show ? View.VISIBLE : View.GONE);
+            modelDiscoveryValue.setVisibility(show ? View.VISIBLE : View.GONE);
+            modelDetailsButton.setText(show ? "收起存储详情" : "显示存储详情");
+        });
+        Button refreshModelsButton = views.outlinedButton("刷新本地模型");
+        refreshModelsButton.setId(R.id.action_refresh_models);
+        refreshModelsButton.setOnClickListener(v -> refreshModels());
+        repoCard.addView(views.actionRow(modelDetailsButton, refreshModelsButton),
+                views.margins(0, views.dp(12), 0, 0));
+
+        modelPathValue = views.text("", 13, ui.contentSecondary);
+        modelPathValue.setLineSpacing(views.dp(2), 1f);
+        modelPathValue.setVisibility(View.GONE);
+        repoCard.addView(modelPathValue, views.margins(0, views.dp(8), 0, 0));
+
+        modelDiscoveryValue = views.text("", 13, ui.contentPrimary);
+        modelDiscoveryValue.setLineSpacing(views.dp(3), 1f);
+        modelDiscoveryValue.setVisibility(View.GONE);
+        repoCard.addView(modelDiscoveryValue, views.margins(0, views.dp(8), 0, 0));
+
+        TextView note = views.text("识别模型存放在 models/asr，翻译模型存放在 models/translation；每个模型使用独立目录和 manifest.json。",
+                12, ui.contentSecondary);
+        note.setLineSpacing(views.dp(2), 1f);
+        repoCard.addView(note, views.margins(0, views.dp(12), 0, 0));
+
+        content.addView(repoCard, views.margins(0, views.dp(14), 0, 0));
+    }
+
+    private void buildSettingsPage(LinearLayout content) {
+        views.addPageHeader(content, "设置", "悬浮字幕、外观与权限");
+
+        // 1. Floating Window Card
+        LinearLayout overlayCard = views.card();
+        views.addCardHeader(overlayCard, "悬浮窗交互", "控制悬浮窗启动恢复与触控行为");
+
+        autoShowSwitch = new Switch(this);
+        autoShowSwitch.setText("开机后恢复字幕悬浮窗");
+        autoShowSwitch.setId(R.id.switch_auto_show_overlay);
+        views.configureSwitch(autoShowSwitch);
+        autoShowSwitch.setChecked(preferences.getBoolean(PREF_AUTO_SHOW_OVERLAY, false));
+        views.setBooleanStateDescription(autoShowSwitch, autoShowSwitch.isChecked());
+        autoShowSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            views.setBooleanStateDescription(button, enabled);
+            preferences.edit().putBoolean(PREF_AUTO_SHOW_OVERLAY, enabled).apply();
+            updateConfigurationSummary();
+        });
+        overlayCard.addView(autoShowSwitch, views.margins(0, views.dp(8), 0, 0));
+
+        overlayCard.addView(views.settingDivider());
 
         lockedSwitch = new Switch(this);
         lockedSwitch.setText("锁定并允许点击穿透");
@@ -752,22 +870,84 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 sendOverlayLockCommand(locked);
             }
         });
-        content.addView(lockedSwitch);
+        overlayCard.addView(lockedSwitch);
+
+        overlayCard.addView(views.settingDivider());
 
         View resetOverlayBoundsRow = views.settingActionRow(
                 "位置与大小", "恢复悬浮字幕的默认位置和尺寸", "重置");
         resetOverlayBoundsRow.setId(R.id.action_reset_overlay_bounds);
         resetOverlayBoundsRow.setContentDescription("位置与大小，恢复默认值");
         resetOverlayBoundsRow.setOnClickListener(view -> resetOverlayBounds());
-        content.addView(resetOverlayBoundsRow);
+        overlayCard.addView(resetOverlayBoundsRow);
 
-        content.addView(views.sectionTitle("字幕外观"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        content.addView(overlayCard, views.margins(0, views.dp(16), 0, 0));
 
-        content.addView(views.fieldLabel("显示顺序"), views.margins(0, views.dp(14), 0, views.dp(4)));
+        // 2. Subtitle Appearance & Live Preview Card
+        LinearLayout appearanceCard = views.card();
+        views.addCardHeader(appearanceCard, "字幕外观与实时预览", "调整悬浮窗字号、颜色、排版与实时效果");
+
+        stylePreviewStack = new LinearLayout(this);
+        stylePreviewStack.setOrientation(LinearLayout.VERTICAL);
+        stylePreviewStack.setGravity(Gravity.CENTER);
+        stylePreviewStack.setPadding(ui.spacingPage, views.dp(16), ui.spacingPage, views.dp(16));
+        stylePreviewStack.setMinimumHeight(views.dp(120));
+        stylePreviewStack.setBackground(views.previewBackground());
+
+        styleOriginalPreview = views.text("现在开始说话，识别结果会显示在这里。", currentFontSize(), subtitleColor);
+        styleOriginalPreview.setId(R.id.value_preview_original);
+        styleOriginalPreview.setGravity(Gravity.CENTER);
+        styleOriginalPreview.setMaxLines(2);
+
+        styleTranslationPreview = views.text("Real-time translation appears here.", 15, ui.contentSecondary);
+        styleTranslationPreview.setId(R.id.value_preview_translation);
+        styleTranslationPreview.setGravity(Gravity.CENTER);
+        styleTranslationPreview.setPadding(0, ui.spacingCompact, 0, 0);
+        styleTranslationPreview.setMaxLines(2);
+
+        applyPreviewTextShadow();
+        stylePreviewStack.addView(styleOriginalPreview, views.margins(0, 0, 0, 0));
+        stylePreviewStack.addView(styleTranslationPreview, views.margins(0, 0, 0, 0));
+        appearanceCard.addView(stylePreviewStack, views.margins(0, views.dp(12), 0, 0));
+
+        subtitleInput = new EditText(this);
+        subtitleInput.setId(R.id.input_preview_subtitle);
+        subtitleInput.setText(preferences.getString(PREF_PREVIEW_TEXT, "现在开始说话，识别结果会显示在这里。"));
+        subtitleInput.setTextSize(15);
+        subtitleInput.setMinLines(2);
+        subtitleInput.setGravity(Gravity.TOP | Gravity.START);
+        subtitleInput.setBackground(views.cardBackground());
+        subtitleInput.setPadding(views.dp(14), ui.spacingItem, views.dp(14), ui.spacingItem);
+        subtitleInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (styleOriginalPreview != null) {
+                    String preview = value == null ? "" : value.toString().trim();
+                    styleOriginalPreview.setText(preview.isEmpty()
+                            ? "现在开始说话，识别结果会显示在这里。" : preview);
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) {
+            }
+        });
+        appearanceCard.addView(views.fieldLabel("预览文本"), views.margins(0, views.dp(10), 0, views.dp(4)));
+        appearanceCard.addView(subtitleInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        appearanceCard.addView(views.settingDivider(), views.margins(0, views.dp(14), 0, views.dp(10)));
+
+        appearanceCard.addView(views.fieldLabel("显示顺序"), views.margins(0, 0, 0, views.dp(4)));
         subtitleOrderGroup = new RadioGroup(this);
         subtitleOrderGroup.setOrientation(RadioGroup.HORIZONTAL);
         subtitleOrderGroup.setPadding(views.dp(3), views.dp(3), views.dp(3), views.dp(3));
         subtitleOrderGroup.setBackground(views.segmentedContainerBackground());
+
         RadioButton originalTop = new RadioButton(this);
         originalTopRadioId = R.id.order_original_top;
         originalTop.setId(originalTopRadioId);
@@ -775,6 +955,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         views.configureSegmentButton(originalTop);
         subtitleOrderGroup.addView(originalTop, new RadioGroup.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         RadioButton translationTop = new RadioButton(this);
         translationTopRadioId = R.id.order_translation_top;
         translationTop.setId(translationTopRadioId);
@@ -782,6 +963,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         views.configureSegmentButton(translationTop);
         subtitleOrderGroup.addView(translationTop, new RadioGroup.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         subtitleOrderGroup.check(preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false)
                 ? translationTopRadioId : originalTopRadioId);
         views.refreshSegmentedGroup(subtitleOrderGroup);
@@ -798,17 +980,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 sendSubtitleOrderCommand(translationOnTop);
             }
         });
-        content.addView(subtitleOrderGroup);
+        appearanceCard.addView(subtitleOrderGroup);
 
         LinearLayout fontRow = new LinearLayout(this);
         fontRow.setOrientation(LinearLayout.HORIZONTAL);
         fontRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView fontLabel = views.text("文字大小", 16, ui.contentPrimary);
+        TextView fontLabel = views.text("文字大小", 15, ui.contentPrimary);
         fontRow.addView(fontLabel, views.weightedMargins(1f, 0, ui.spacingCompact, 0, 0));
         fontSizeValue = views.text("", 14, ui.contentSecondary);
         fontSizeValue.setId(R.id.value_subtitle_size);
         fontRow.addView(fontSizeValue);
-        content.addView(fontRow, views.margins(0, views.dp(14), 0, 0));
+        appearanceCard.addView(fontRow, views.margins(0, views.dp(12), 0, 0));
 
         fontSizeSeekBar = new SeekBar(this);
         fontSizeSeekBar.setId(R.id.slider_subtitle_size);
@@ -834,7 +1016,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             public void onStopTrackingTouch(SeekBar seekBar) {
             }
         });
-        content.addView(fontSizeSeekBar);
+        appearanceCard.addView(fontSizeSeekBar);
 
         textShadowSwitch = new Switch(this);
         textShadowSwitch.setText("文字阴影");
@@ -847,89 +1029,38 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             preferences.edit().putBoolean(PREF_TEXT_SHADOW_ENABLED, enabled).apply();
             applyPreviewTextShadow();
         });
-        content.addView(textShadowSwitch, views.margins(0, views.dp(4), 0, 0));
+        appearanceCard.addView(textShadowSwitch, views.margins(0, views.dp(4), 0, 0));
 
         LinearLayout colorRow = new LinearLayout(this);
         colorRow.setOrientation(LinearLayout.HORIZONTAL);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
-        colorRow.setMinimumHeight(views.dp(64));
-        colorRow.setPadding(ui.spacingItem, 0, ui.spacingItem, 0);
+        colorRow.setMinimumHeight(views.dp(56));
+        colorRow.setPadding(0, 0, 0, 0);
         colorRow.setClickable(true);
         colorRow.setFocusable(true);
         colorRow.setId(R.id.action_subtitle_color);
         colorRow.setContentDescription("选择字幕颜色");
-        colorRow.setBackground(views.rippleBackground(
-                views.roundedBackground(Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
-                8, ui.ripple));
         colorRow.setOnClickListener(v -> showSubtitleColorPanel());
-        TextView colorLabel = views.text("字幕颜色", 16, ui.contentPrimary);
+
+        TextView colorLabel = views.text("字幕颜色", 15, ui.contentPrimary);
         colorRow.addView(colorLabel, views.weightedMargins(1f, 0, 0, ui.spacingCompact, 0));
+
         colorPreview = new View(this);
-        LinearLayout.LayoutParams colorPreviewParams = new LinearLayout.LayoutParams(views.dp(30), views.dp(30));
+        LinearLayout.LayoutParams colorPreviewParams = new LinearLayout.LayoutParams(views.dp(26), views.dp(26));
         colorPreviewParams.setMargins(0, 0, views.dp(10), 0);
         colorRow.addView(colorPreview, colorPreviewParams);
+
         colorValue = views.text("", 14, ui.contentSecondary);
         colorValue.setId(R.id.value_subtitle_color);
         LinearLayout.LayoutParams colorValueParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        colorValueParams.setMargins(0, 0, views.dp(10), 0);
+        colorValueParams.setMargins(0, 0, views.dp(8), 0);
         colorRow.addView(colorValue, colorValueParams);
-        TextView colorArrow = views.text("›", 28, ui.contentSecondary);
+
+        TextView colorArrow = views.text("›", 24, ui.contentSecondary);
         colorArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         colorRow.addView(colorArrow);
-        content.addView(colorRow, views.margins(0, views.dp(6), 0, 0));
-
-        content.addView(views.sectionTitle("字幕预览"), views.margins(0, views.dp(28), 0, ui.spacingCompact));
-        stylePreviewStack = new LinearLayout(this);
-        stylePreviewStack.setOrientation(LinearLayout.VERTICAL);
-        stylePreviewStack.setGravity(Gravity.CENTER);
-        stylePreviewStack.setPadding(ui.spacingPage, views.dp(18), ui.spacingPage, views.dp(18));
-        stylePreviewStack.setMinimumHeight(views.dp(132));
-        stylePreviewStack.setBackground(views.previewBackground());
-        styleOriginalPreview = views.text("现在开始说话，识别结果会显示在这里。", currentFontSize(), subtitleColor);
-        styleOriginalPreview.setId(R.id.value_preview_original);
-        styleOriginalPreview.setGravity(Gravity.CENTER);
-        styleOriginalPreview.setMaxLines(2);
-        styleTranslationPreview = views.text("Real-time translation appears here.", 15,
-                ui.contentSecondary);
-        styleTranslationPreview.setId(R.id.value_preview_translation);
-        styleTranslationPreview.setGravity(Gravity.CENTER);
-        styleTranslationPreview.setPadding(0, ui.spacingCompact, 0, 0);
-        styleTranslationPreview.setMaxLines(2);
-        applyPreviewTextShadow();
-        stylePreviewStack.addView(styleOriginalPreview, views.margins(0, 0, 0, 0));
-        stylePreviewStack.addView(styleTranslationPreview, views.margins(0, 0, 0, 0));
-        content.addView(stylePreviewStack);
-
-        subtitleInput = new EditText(this);
-        subtitleInput.setId(R.id.input_preview_subtitle);
-        subtitleInput.setText(preferences.getString(PREF_PREVIEW_TEXT, "现在开始说话，识别结果会显示在这里。"));
-        subtitleInput.setTextSize(16);
-        subtitleInput.setMinLines(2);
-        subtitleInput.setGravity(Gravity.TOP | Gravity.START);
-        subtitleInput.setBackground(views.cardBackground());
-        subtitleInput.setPadding(views.dp(14), ui.spacingItem, views.dp(14), ui.spacingItem);
-        subtitleInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence value, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (styleOriginalPreview != null) {
-                    String preview = value == null ? "" : value.toString().trim();
-                    styleOriginalPreview.setText(preview.isEmpty()
-                            ? "现在开始说话，识别结果会显示在这里。" : preview);
-                }
-            }
-
-            @Override
-            public void afterTextChanged(Editable value) {
-            }
-        });
-        content.addView(views.fieldLabel("预览文本"), views.margins(0, ui.spacingItem, 0, views.dp(4)));
-        content.addView(subtitleInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        appearanceCard.addView(colorRow, views.margins(0, views.dp(4), 0, 0));
 
         Button updateButton = views.filledButton("应用到悬浮字幕");
         updateButton.setId(R.id.action_update_preview);
@@ -939,36 +1070,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             updateOverlayAppearance();
             Toast.makeText(this, "字幕外观已应用", Toast.LENGTH_SHORT).show();
         });
-        content.addView(updateButton, views.margins(0, ui.spacingItem, 0, 0));
+        appearanceCard.addView(updateButton, views.margins(0, views.dp(12), 0, 0));
 
-        content = modelsContent;
-        content.addView(views.sectionTitle("本地模型库"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
-        modelPathValue = views.text("", 14, ui.contentSecondary);
-        modelPathValue.setLineSpacing(views.dp(2), 1f);
-        modelPathValue.setVisibility(View.GONE);
-        content.addView(modelPathValue);
+        content.addView(appearanceCard, views.margins(0, views.dp(14), 0, 0));
 
-        modelDiscoveryValue = views.text("", 14, ui.contentPrimary);
-        modelDiscoveryValue.setLineSpacing(views.dp(3), 1f);
-        modelDiscoveryValue.setVisibility(View.GONE);
-        content.addView(modelDiscoveryValue, views.margins(0, views.dp(10), 0, 0));
+        // 3. Voice Activity Detection (VAD) Card
+        LinearLayout vadCard = views.card();
+        views.addCardHeader(vadCard, "人声检测 (VAD)", "过滤环境杂音并灵敏拾取语音");
 
-        Button modelDetailsButton = views.outlinedButton("显示存储详情");
-        modelDetailsButton.setId(R.id.action_model_details);
-        modelDetailsButton.setOnClickListener(view -> {
-            boolean show = modelPathValue.getVisibility() != View.VISIBLE;
-            modelPathValue.setVisibility(show ? View.VISIBLE : View.GONE);
-            modelDiscoveryValue.setVisibility(show ? View.VISIBLE : View.GONE);
-            modelDetailsButton.setText(show ? "收起存储详情" : "显示存储详情");
-        });
-        Button refreshModelsButton = views.outlinedButton("刷新本地模型");
-        refreshModelsButton.setId(R.id.action_refresh_models);
-        refreshModelsButton.setOnClickListener(v -> refreshModels());
-        content.addView(views.actionRow(modelDetailsButton, refreshModelsButton),
-                views.margins(0, views.dp(10), 0, 0));
-
-        settingsContent.addView(views.sectionTitle("人声检测"),
-                views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
         Spinner vadSensitivityPicker = views.createSpinner();
         vadSensitivityPicker.setId(R.id.picker_vad_sensitivity);
         vadSensitivityPicker.setContentDescription("人声检测灵敏度");
@@ -994,48 +1103,58 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 onConfigurationChanged();
             }
         });
-        settingsContent.addView(vadSensitivityPicker);
-        settingsContent.addView(views.sectionDescription(
+        vadCard.addView(vadSensitivityPicker, views.margins(0, views.dp(12), 0, 0));
+        vadCard.addView(views.sectionDescription(
                 "低档减少背景音被当成人声，高档更容易拾取轻声。适用于 SenseVoice、ReazonSpeech 等模型；在线 Zipformer 使用模型自带检测。"),
                 views.margins(0, ui.spacingCompact, 0, 0));
 
-        settingsContent.addView(views.sectionTitle("权限与通知"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        content.addView(vadCard, views.margins(0, views.dp(14), 0, 0));
+
+        // 4. Permissions & Background Card
+        LinearLayout permCard = views.card();
+        views.addCardHeader(permCard, "系统权限与后台运行", "管理录音、悬浮窗、通知及电池优化");
+
         settingsOverlayPermissionButton = views.permissionStatusButton("悬浮窗 · 正在检查");
         settingsOverlayPermissionButton.setId(R.id.action_manage_overlay_permission);
         settingsOverlayPermissionButton.setContentDescription("管理悬浮窗权限");
         settingsOverlayPermissionButton.setOnClickListener(v -> openOverlayPermissionSettings());
-        settingsContent.addView(settingsOverlayPermissionButton, views.margins(0, views.dp(4), 0, 0));
+        permCard.addView(settingsOverlayPermissionButton, views.margins(0, views.dp(6), 0, 0));
+
         recordingPermissionButton = views.permissionStatusButton("麦克风 · 正在检查");
         recordingPermissionButton.setId(R.id.action_recording_permission);
         recordingPermissionButton.setOnClickListener(v -> manageMicrophonePermission());
-        settingsContent.addView(recordingPermissionButton, views.margins(0, ui.spacingCompact, 0, 0));
+        permCard.addView(recordingPermissionButton, views.margins(0, views.dp(4), 0, 0));
+
         notificationPermissionButton = views.permissionStatusButton("通知 · 正在检查");
         notificationPermissionButton.setId(R.id.action_notification_permission);
         notificationPermissionButton.setOnClickListener(v -> requestNotificationPermission());
-        settingsContent.addView(notificationPermissionButton, views.margins(0, ui.spacingCompact, 0, 0));
-        TextView permissionNote = views.text(
-                "录音权限只在识别时使用；通知用于在字幕固定并点击穿透后提供解锁和停止入口。",
-                13, ui.contentSecondary);
-        permissionNote.setLineSpacing(views.dp(2), 1f);
-        settingsContent.addView(permissionNote, views.margins(0, ui.spacingCompact, 0, 0));
+        permCard.addView(notificationPermissionButton, views.margins(0, views.dp(4), 0, 0));
 
-        settingsContent.addView(views.sectionTitle("后台运行"),
-                views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
         batteryOptimizationButton = views.permissionStatusButton("电池优化 · 正在检查");
         batteryOptimizationButton.setId(R.id.action_battery_optimization);
         batteryOptimizationButton.setOnClickListener(view -> openBatteryOptimizationSettings());
-        settingsContent.addView(batteryOptimizationButton);
+        permCard.addView(batteryOptimizationButton, views.margins(0, views.dp(4), 0, 0));
+
         Button backgroundSettingsButton = views.outlinedButton("应用后台设置");
         backgroundSettingsButton.setId(R.id.action_background_settings);
         backgroundSettingsButton.setOnClickListener(view -> openApplicationPermissionSettings());
-        settingsContent.addView(backgroundSettingsButton,
-                views.margins(0, ui.spacingCompact, 0, 0));
-        backgroundRestrictionNote = views.sectionDescription("");
-        settingsContent.addView(backgroundRestrictionNote,
-                views.margins(0, ui.spacingCompact, 0, 0));
+        permCard.addView(backgroundSettingsButton, views.margins(0, views.dp(10), 0, 0));
 
-        settingsContent.addView(views.sectionTitle("诊断与反馈"),
-                views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        backgroundRestrictionNote = views.sectionDescription("");
+        permCard.addView(backgroundRestrictionNote, views.margins(0, views.dp(6), 0, 0));
+
+        TextView permissionNote = views.text(
+                "录音权限只在识别时使用；通知用于在字幕固定并点击穿透后提供解锁和停止入口。",
+                12, ui.contentSecondary);
+        permissionNote.setLineSpacing(views.dp(2), 1f);
+        permCard.addView(permissionNote, views.margins(0, views.dp(8), 0, 0));
+
+        content.addView(permCard, views.margins(0, views.dp(14), 0, 0));
+
+        // 5. Diagnostics Card
+        LinearLayout diagCard = views.card();
+        views.addCardHeader(diagCard, "诊断与日志", "记录识别与翻译内部执行过程");
+
         diagnosticLogSwitch = new Switch(this);
         diagnosticLogSwitch.setId(R.id.switch_diagnostic_log);
         diagnosticLogSwitch.setText("实时诊断日志");
@@ -1060,40 +1179,26 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             sendDiagnosticLoggingCommand(enabled);
             refreshDiagnosticLogState();
         });
-        settingsContent.addView(diagnosticLogSwitch);
+        diagCard.addView(diagnosticLogSwitch, views.margins(0, views.dp(8), 0, 0));
 
         diagnosticLogPathValue = views.text("", 13, ui.contentSecondary);
         diagnosticLogPathValue.setId(R.id.value_diagnostic_log_path);
         diagnosticLogPathValue.setLineSpacing(views.dp(2), 1f);
         diagnosticLogPathValue.setTextIsSelectable(true);
-        settingsContent.addView(diagnosticLogPathValue, views.margins(0, views.dp(4), 0, 0));
+        diagCard.addView(diagnosticLogPathValue, views.margins(0, views.dp(4), 0, 0));
 
         shareDiagnosticLogButton = views.outlinedButton("分享本次日志");
         shareDiagnosticLogButton.setId(R.id.action_share_diagnostic_log);
         shareDiagnosticLogButton.setOnClickListener(view -> shareDiagnosticLog());
-        settingsContent.addView(shareDiagnosticLogButton, views.margins(0, views.dp(10), 0, 0));
+        diagCard.addView(shareDiagnosticLogButton, views.margins(0, views.dp(10), 0, 0));
 
         TextView diagnosticNote = views.text(
                 "默认关闭。开启后生成总日志、识别模型日志和翻译模型日志，文件保存在 Download/LinguaLive/logs；日志包含每段识别文字、翻译结果、模型过程和本地路径。",
-                13, ui.contentSecondary);
+                12, ui.contentSecondary);
         diagnosticNote.setLineSpacing(views.dp(2), 1f);
-        settingsContent.addView(diagnosticNote, views.margins(0, ui.spacingCompact, 0, 0));
+        diagCard.addView(diagnosticNote, views.margins(0, views.dp(8), 0, 0));
 
-        TextView note = views.text("识别模型存放在 models/asr，翻译模型存放在 models/translation；每个模型使用独立目录和 manifest.json。",
-                13, ui.contentSecondary);
-        note.setLineSpacing(views.dp(3), 1f);
-        content.addView(note, views.margins(0, ui.spacingSection, 0, 0));
-
-        refreshStyleLabels();
-        refreshDiagnosticLogState();
-        refreshPermissionState();
-        renderModelActionControls(ModelOperationCoordinator.snapshot());
-        View bottomNavigation = createBottomNavigation();
-        root.addView(bottomNavigation, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, views.dp(NAVIGATION_HEIGHT_DP)));
-        applyWindowInsets(root, pageHost, bottomNavigation);
-        selectMainPage(selectedMainPage);
-        return root;
+        content.addView(diagCard, views.margins(0, views.dp(14), 0, 0));
     }
 
     private void configureEdgeToEdgeWindow() {
@@ -1613,7 +1718,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             recognitionButton.setContentDescription(enabled
                     ? "停止实时字幕" : (internalAudio
                     ? "开始内部音频实时字幕" : "开始麦克风实时字幕"));
-            recognitionButton.setBackground(views.filledButtonBackground(
+            recognitionButton.setBackground(views.capsuleButtonBackground(
                     enabled ? ui.stateError : ui.actionPrimary));
         }
     }
@@ -3014,28 +3119,36 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             runtimeState = "本地识别引擎可通过“启用麦克风实时识别”启动。";
         }
         if (sessionStatus != null) {
+            int statusColor;
             if (RUNTIME_ERROR.equals(recognitionRuntimeState)) {
                 sessionStatus.setText("识别启动失败");
-                sessionStatus.setTextColor(ui.stateError);
+                statusColor = ui.stateError;
             } else if (recognitionEnabled && RUNTIME_STARTING.equals(recognitionRuntimeState)) {
                 sessionStatus.setText("正在启动识别");
-                sessionStatus.setTextColor(ui.stateInfo);
+                statusColor = ui.stateInfo;
             } else if (recognitionEnabled) {
                 sessionStatus.setText("实时字幕运行中");
-                sessionStatus.setTextColor(ui.stateError);
+                statusColor = ui.stateSuccess;
             } else if (asr == null) {
                 sessionStatus.setText("需要识别模型");
-                sessionStatus.setTextColor(ui.stateWarning);
+                statusColor = ui.stateWarning;
             } else if (translationError != null) {
                 sessionStatus.setText("翻译配置未就绪");
-                sessionStatus.setTextColor(ui.stateWarning);
+                statusColor = ui.stateWarning;
             } else if (!Settings.canDrawOverlays(this)) {
                 sessionStatus.setText("需要悬浮窗权限");
-                sessionStatus.setTextColor(ui.stateWarning);
+                statusColor = ui.stateWarning;
             } else {
                 sessionStatus.setText("已准备就绪");
-                sessionStatus.setTextColor(ui.actionPrimary);
+                statusColor = ui.actionPrimary;
             }
+            sessionStatus.setTextColor(statusColor);
+            if (sessionStatusDot != null && sessionStatusDot.getBackground() instanceof GradientDrawable) {
+                ((GradientDrawable) sessionStatusDot.getBackground()).setColor(statusColor);
+            }
+        }
+        if (sessionAudioBadge != null) {
+            sessionAudioBadge.setText(AUDIO_INTERNAL.equals(selectedAudioSource()) ? "内部音频" : "麦克风");
         }
         if (sessionDetail != null) {
             sessionDetail.setText(audio + " · " + selectedInputLanguageLabel()
@@ -3613,26 +3726,36 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             colorPreview.setContentDescription("当前字幕颜色：" + colorHex(subtitleColor));
             colorPreview.setBackground(views.colorSwatchBackground(subtitleColor, false));
         }
+        int translationColor;
+        int recognitionColor;
+        if (subtitleColor == Color.WHITE) {
+            translationColor = Color.WHITE;
+            recognitionColor = Color.rgb(176, 224, 205);
+        } else {
+            translationColor = subtitleColor;
+            recognitionColor = Color.argb(215, 245, 245, 248);
+        }
+        if (styleTranslationPreview != null) {
+            styleTranslationPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, currentFontSize());
+            styleTranslationPreview.setTextColor(translationColor);
+            styleTranslationPreview.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        }
         if (styleOriginalPreview != null) {
-            styleOriginalPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, currentFontSize());
-            styleOriginalPreview.setTextColor(subtitleColor);
+            styleOriginalPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                    Math.max(14, Math.round(currentFontSize() * 0.82f)));
+            styleOriginalPreview.setTextColor(recognitionColor);
+            styleOriginalPreview.setTypeface(Typeface.DEFAULT);
             if (subtitleInput != null && subtitleInput.getText() != null
                     && !subtitleInput.getText().toString().trim().isEmpty()) {
                 styleOriginalPreview.setText(subtitleInput.getText().toString().trim());
             }
-        }
-        if (styleTranslationPreview != null) {
-            styleTranslationPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP,
-                    Math.max(14, Math.round(currentFontSize() * 0.78f)));
-            styleTranslationPreview.setTextColor(Color.argb(225, Color.red(subtitleColor),
-                    Color.green(subtitleColor), Color.blue(subtitleColor)));
         }
         applyPreviewTextShadow();
         refreshStylePreviewOrder(preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false));
     }
 
     private int currentFontSize() {
-        return clamp(preferences.getInt(PREF_FONT_SIZE, 26), MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP);
+        return clamp(preferences.getInt(PREF_FONT_SIZE, 18), MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP);
     }
 
     private boolean isTextShadowEnabled() {
@@ -3642,12 +3765,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private void applyPreviewTextShadow() {
         boolean enabled = isTextShadowEnabled();
         if (styleOriginalPreview != null) {
-            styleOriginalPreview.setShadowLayer(enabled ? views.dp(4) : 0f,
-                    0f, enabled ? views.dp(1) : 0f, enabled ? Color.BLACK : Color.TRANSPARENT);
+            styleOriginalPreview.setShadowLayer(enabled ? views.dp(2) : 0f,
+                    0f, enabled ? views.dp(1) : 0f, enabled ? Color.argb(245, 0, 0, 0) : Color.TRANSPARENT);
         }
         if (styleTranslationPreview != null) {
-            styleTranslationPreview.setShadowLayer(enabled ? views.dp(3) : 0f,
-                    0f, enabled ? views.dp(1) : 0f, enabled ? Color.BLACK : Color.TRANSPARENT);
+            styleTranslationPreview.setShadowLayer(enabled ? views.dp(2) : 0f,
+                    0f, enabled ? views.dp(1) : 0f, enabled ? Color.argb(245, 0, 0, 0) : Color.TRANSPARENT);
         }
     }
 

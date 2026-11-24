@@ -169,6 +169,14 @@ public final class SubtitleOverlayService extends Service {
     private long supersededTranslationDraftRequestId = -1L;
     private int consecutiveTranslationFailures;
     private long translationCircuitOpenUntilMs;
+
+    private long recognitionUnitId = 1L;
+    private long recognitionVersion = 0L;
+    private boolean recognitionUnitEnded = false;
+
+    private long translationUnitId = 1L;
+    private long translationVersion = 0L;
+    private boolean translationUnitEnded = false;
     private final TranslationProductionControl translationProductionControl =
             new TranslationProductionControl();
     private final Set<String> consumedRecognitionEvents =
@@ -495,8 +503,8 @@ public final class SubtitleOverlayService extends Service {
             subtitle = fallbackText;
         }
         int size = intent == null
-                ? preferences.getInt(AppSettings.PREF_FONT_SIZE, 26)
-                : intent.getIntExtra(EXTRA_FONT_SIZE, preferences.getInt(AppSettings.PREF_FONT_SIZE, 26));
+                ? preferences.getInt(AppSettings.PREF_FONT_SIZE, 18)
+                : intent.getIntExtra(EXTRA_FONT_SIZE, preferences.getInt(AppSettings.PREF_FONT_SIZE, 18));
         int persistedColorIndex = SettingsBridge.getInt(this,
                 SubtitleColorPalette.PREF_INDEX, 0);
         int fallbackColor = SettingsBridge.getInt(this, SubtitleColorPalette.PREF_COLOR,
@@ -587,6 +595,10 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void updateTranslationView() {
+        updateTranslationView(translationUnitId, translationVersion);
+    }
+
+    private void updateTranslationView(long unitId, long version) {
         if (overlayWindow == null) {
             return;
         }
@@ -598,7 +610,7 @@ public final class SubtitleOverlayService extends Service {
         } else {
             placeholder = "翻译已开启 · 尚未选择可用翻译模型（目标：" + targetLanguage + "）";
         }
-        overlayWindow.setTranslation(translationEnabled, lastTranslationText, placeholder);
+        overlayWindow.setTranslation(translationEnabled, unitId, version, lastTranslationText, placeholder);
     }
 
     private void configureTranslation(Intent intent) {
@@ -873,27 +885,33 @@ public final class SubtitleOverlayService extends Service {
                                 lastTranslationText = committedTranslationText;
                             } else if (supersededDraft) {
                                 Log.d(SCHEDULE_TAG, "discard kind=draft reason=stable_pending");
-                            } else if (stable) {
-                                previousFinalClause = compactClause(source);
-                                latestCommittedTranslationText = displayedTranslation;
-                                committedTranslationText =
-                                        StreamingTranslationHistory.appendCommitted(
-                                                committedTranslationText, displayedTranslation,
-                                                SubtitleOverlayService.this::translationFitsPage);
-                                draftTranslationText = "";
-                                lastTranslationText = committedTranslationText;
                             } else {
-                                draftTranslationText = displayedTranslation;
-                                lastTranslationText = StreamingTranslationHistory.compose(
-                                        committedTranslationText, draftTranslationText,
-                                        SubtitleOverlayService.this::translationFitsPage);
+                                if (translationUnitEnded) {
+                                    translationUnitId++;
+                                    translationVersion = 0L;
+                                    translationUnitEnded = false;
+                                    committedTranslationText = "";
+                                    draftTranslationText = "";
+                                }
+                                translationVersion++;
+                                if (stable) {
+                                    previousFinalClause = compactClause(source);
+                                    latestCommittedTranslationText = displayedTranslation;
+                                    committedTranslationText = displayedTranslation;
+                                    draftTranslationText = "";
+                                    lastTranslationText = committedTranslationText;
+                                    translationUnitEnded = true;
+                                } else {
+                                    draftTranslationText = displayedTranslation;
+                                    lastTranslationText = draftTranslationText;
+                                }
                             }
                             translationStatus = "翻译就绪";
                             consecutiveTranslationFailures = 0;
                             translationCircuitOpenUntilMs = 0L;
                             activeTranslationControllerRequestId = -1L;
                             supersededTranslationDraftRequestId = -1L;
-                            updateTranslationView();
+                            updateTranslationView(translationUnitId, translationVersion);
                             overlayWindow.updateLayout();
                             long delayMs = supersededDraft || translationRequests.hasStable()
                                     ? 0L : (translationRequests.hasPending()
@@ -945,12 +963,18 @@ public final class SubtitleOverlayService extends Service {
         if (!UnicodeText.hasWordContent(partial)) {
             return;
         }
+        if (translationUnitEnded) {
+            translationUnitId++;
+            translationVersion = 0L;
+            translationUnitEnded = false;
+            committedTranslationText = "";
+            draftTranslationText = "";
+        }
+        translationVersion++;
         draftTranslationText = partial;
-        lastTranslationText = StreamingTranslationHistory.compose(
-                committedTranslationText, draftTranslationText,
-                this::translationFitsPage);
+        lastTranslationText = draftTranslationText;
         translationStatus = "正在接收译文";
-        updateTranslationView();
+        updateTranslationView(translationUnitId, translationVersion);
         overlayWindow.updateLayout();
     }
 
@@ -1243,11 +1267,18 @@ public final class SubtitleOverlayService extends Service {
                                         ? lastRecognitionText : completeSource;
                                 DiagnosticTrace.asrResolved(eventKey, endpointReason,
                                         completeSource.isEmpty() ? finalDisplay : completeSource);
-                                setSubtitleText(finalDisplay);
+                                recognitionVersion++;
+                                setSubtitleText(recognitionUnitId, recognitionVersion, finalDisplay);
+                                if (endpointReason.isSemanticBoundary() || endpointReason == EndpointReason.STOP) {
+                                    recognitionUnitEnded = true;
+                                } else {
+                                    recognitionUnitEnded = false;
+                                }
                                 overlayWindow.updateLayout();
                             } else {
                                 stableSourceBuffer.append(stableDelta);
                                 completeSource = "";
+                                recognitionVersion++;
                             }
                             if (!translationEnabled || translationControllerConfig == null) {
                                 return;
@@ -1425,6 +1456,7 @@ public final class SubtitleOverlayService extends Service {
         mainHandler.removeCallbacks(partialDrainRunnable);
         appliedPartialCount = 0L;
         staleRejectedPartialCount = 0L;
+        recognitionUnitEnded = true;
     }
 
     private void applyRecognitionPartial(String text, String eventKey,
@@ -1436,7 +1468,13 @@ public final class SubtitleOverlayService extends Service {
                 scheduleStablePendingDrain(pending, SystemClock.elapsedRealtime());
             }
         }
-        setSubtitleText(text);
+        if (recognitionUnitEnded) {
+            recognitionUnitId++;
+            recognitionVersion = 0L;
+            recognitionUnitEnded = false;
+        }
+        recognitionVersion++;
+        setSubtitleText(recognitionUnitId, recognitionVersion, text);
         if (!translationEnabled || translationControllerConfig == null) {
             if (!translationEnabled) {
                 clearTranslationHistory();
@@ -1450,7 +1488,9 @@ public final class SubtitleOverlayService extends Service {
                     ? semanticTranslationBuffer.composeDraft(
                     stableSourceBuffer.mutableTail(text),
                     draftTranslationMaximumCharacters()) : text;
-            queueRecognizedTranslation(requestText, false, eventKey);
+            if (!isRemoteTranslationSelected() || hasSubstantialDraftContent(requestText)) {
+                queueRecognizedTranslation(requestText, false, eventKey);
+            }
         }
         overlayWindow.updateLayout();
     }
@@ -1873,6 +1913,7 @@ public final class SubtitleOverlayService extends Service {
         remoteTranslationResultCache = new ExactTranslationCache(64);
         droppedStableTranslationRequests = 0L;
         draftTranslationGate.reset();
+        translationUnitEnded = true;
         activeTranslationSource = "";
         RealtimeTranslationController controller = translationController;
         translationController = null;
@@ -1969,6 +2010,10 @@ public final class SubtitleOverlayService extends Service {
             translationRequests.clearDraft();
             updateTranslationView();
         }
+    }
+
+    private boolean isRemoteTranslationSelected() {
+        return translationControllerConfig != null && translationControllerConfig.remote;
     }
 
     private int stableTranslationMaximumCharacters() {
@@ -2145,11 +2190,19 @@ public final class SubtitleOverlayService extends Service {
         cancelShortEndpointDrain();
         cancelStablePendingDrain();
         draftTranslationGate.reset();
+        translationUnitEnded = true;
+        updateTranslationView(translationUnitId, ++translationVersion);
     }
 
     private void setSubtitleText(String text) {
+        setSubtitleText(recognitionUnitId, recognitionVersion, text);
+    }
+
+    private void setSubtitleText(long unitId, long version, String text) {
         lastRecognitionText = text == null ? "" : text.trim();
-        overlayWindow.setRecognitionText(lastRecognitionText);
+        if (overlayWindow != null) {
+            overlayWindow.setRecognitionText(unitId, version, lastRecognitionText);
+        }
     }
 
     private boolean translationFitsPage(String text) {
@@ -2172,8 +2225,7 @@ public final class SubtitleOverlayService extends Service {
                 committedTranslationText, latestCommittedTranslationText, this::translationFitsPage);
         lastTranslationText = draftTranslationText.isEmpty()
                 ? committedTranslationText
-                : StreamingTranslationHistory.compose(committedTranslationText,
-                draftTranslationText, this::translationFitsPage);
+                : draftTranslationText;
         updateTranslationView();
     }
 
@@ -2275,6 +2327,33 @@ public final class SubtitleOverlayService extends Service {
         publishRecognitionRuntime(CaptureState.RUNTIME_ERROR, message, false);
         stopForeground(true);
         stopSelf();
+    }
+
+    private static boolean hasSubstantialDraftContent(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return false;
+        }
+        int cjk = 0;
+        int words = 0;
+        boolean inWord = false;
+        boolean hasBoundary = false;
+        String trimmed = text.trim();
+        for (int index = 0; index < trimmed.length();) {
+            int codePoint = trimmed.codePointAt(index);
+            index += Character.charCount(codePoint);
+            if (UnicodeText.isCjkCodePoint(codePoint)) {
+                cjk++;
+            }
+            boolean word = UnicodeText.isWordCodePoint(codePoint);
+            if (word && !inWord) {
+                words++;
+            }
+            inWord = word;
+            if (UnicodeText.isSoftBoundary(codePoint) || UnicodeText.isTerminal(codePoint)) {
+                hasBoundary = true;
+            }
+        }
+        return cjk >= 12 || words >= 5 || (hasBoundary && (cjk >= 6 || words >= 3));
     }
 
     private void createNotificationChannel() {

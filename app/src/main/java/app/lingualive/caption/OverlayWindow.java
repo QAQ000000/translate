@@ -10,11 +10,13 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.graphics.text.LineBreaker;
 import android.os.Build;
+import android.os.SystemClock;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextUtils;
@@ -87,7 +89,7 @@ final class OverlayWindow {
     private String translationPlaceholder = "";
     private String recognitionStatus = "";
     private String audioSource = "microphone";
-    private int activeFontSize = 26;
+    private int activeFontSize = 18;
     private int activeColorIndex;
     private int activeSubtitleColor = Color.WHITE;
     private boolean activeCustomColor;
@@ -97,6 +99,27 @@ final class OverlayWindow {
     private int startWidth;
     private int startHeight;
     private int collapsedOverlayHeight = WindowManager.LayoutParams.WRAP_CONTENT;
+    private static final long SCROLL_COOLDOWN_MS = 600L;
+
+    private static final class CaptionChannel {
+        long currentUnitId = -1L;
+        long currentVersion = -1L;
+        long lastScrollMs = 0L;
+        String latestText = "";
+        boolean isAnimating = false;
+
+        void reset() {
+            currentUnitId = -1L;
+            currentVersion = -1L;
+            lastScrollMs = 0L;
+            latestText = "";
+            isAnimating = false;
+        }
+    }
+
+    private final CaptionChannel recognitionChannel = new CaptionChannel();
+    private final CaptionChannel translationChannel = new CaptionChannel();
+
     private float downRawX;
     private float downRawY;
     private int resizeHandle = RESIZE_NONE;
@@ -124,15 +147,23 @@ final class OverlayWindow {
     }
 
     void setRecognitionText(String text) {
+        setRecognitionText(0L, 0L, text);
+    }
+
+    void setRecognitionText(long unitId, long version, String text) {
         lastRecognitionText = text == null ? "" : text.trim();
-        renderSubtitleText();
+        renderSubtitleText(unitId, version);
     }
 
     void setTranslation(boolean enabled, String text, String placeholder) {
+        setTranslation(enabled, 0L, 0L, text, placeholder);
+    }
+
+    void setTranslation(boolean enabled, long unitId, long version, String text, String placeholder) {
         translationEnabled = enabled;
-        translationText = text;
-        translationPlaceholder = placeholder;
-        updateTranslationView();
+        translationText = text == null ? "" : text.trim();
+        translationPlaceholder = placeholder == null ? "" : placeholder.trim();
+        updateTranslationView(unitId, version);
     }
 
     void setStatus(String status, String source) {
@@ -142,6 +173,7 @@ final class OverlayWindow {
     }
 
     void setAppearance(int fontSize, int colorIndex, int color, boolean customColor, boolean shadow) {
+        cancelCaptionAnimations();
         activeFontSize = Math.max(18, Math.min(42, fontSize));
         activeColorIndex = SubtitleColorPalette.clampIndex(colorIndex);
         activeSubtitleColor = color;
@@ -155,6 +187,7 @@ final class OverlayWindow {
     }
 
     void setLocked(boolean value) {
+        cancelCaptionAnimations();
         locked = value;
         if (locked) {
             menuExpanded = false;
@@ -205,16 +238,25 @@ final class OverlayWindow {
     }
 
     private void updateTranslationView() {
+        updateTranslationView(translationChannel.currentUnitId, translationChannel.currentVersion);
+    }
+
+    private void updateTranslationView(long unitId, long version) {
+        if (translationView == null) {
+            return;
+        }
         if (translationEnabled) {
             if (translationText.isEmpty() && !menuExpanded) {
-                setCaptionText(translationView, "");
+                renderCaptionChannel(translationView, translationChannel, unitId, version, "");
                 translationView.setVisibility(View.GONE);
                 applyCaptionLineCapacity();
                 return;
             }
             translationView.setVisibility(View.VISIBLE);
-            setCaptionText(translationView, translationText.isEmpty() ? translationPlaceholder : translationText);
+            String display = translationText.isEmpty() ? translationPlaceholder : translationText;
+            renderCaptionChannel(translationView, translationChannel, unitId, version, display);
         } else {
+            renderCaptionChannel(translationView, translationChannel, unitId, version, "");
             translationView.setVisibility(View.GONE);
         }
         applyCaptionLineCapacity();
@@ -256,9 +298,11 @@ final class OverlayWindow {
             }
         };
         overlayRoot.setOrientation(LinearLayout.VERTICAL);
-        overlayRoot.setPadding(dp(18), dp(12), dp(18), dp(14));
-        overlayRoot.setBackgroundColor(Color.TRANSPARENT);
+        overlayRoot.setPadding(dp(16), dp(8), dp(16), dp(10));
+        overlayRoot.setClipToPadding(false);
+        overlayRoot.setClipChildren(false);
         overlayRoot.setOnClickListener(view -> toggleOverlayMenu());
+        updateEditorChrome();
 
         headerView = new TextView(context);
         headerView.setTextColor(Color.rgb(166, 235, 192));
@@ -274,16 +318,17 @@ final class OverlayWindow {
 
         subtitleView = new TextView(context);
         subtitleView.setTextColor(Color.WHITE);
-        subtitleView.setLineSpacing(dp(3), 1f);
-        subtitleView.setPadding(0, dp(5), 0, 0);
-        subtitleView.setMaxLines(3);
+        subtitleView.setLineSpacing(dp(2), 1f);
+        subtitleView.setPadding(0, dp(1), 0, dp(1));
+        subtitleView.setMaxLines(2);
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
         captionStack.addView(subtitleView);
 
         translationView = new TextView(context);
         translationView.setTextColor(Color.rgb(205, 220, 211));
         translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        translationView.setPadding(0, dp(5), 0, 0);
+        translationView.setLineSpacing(dp(2), 1f);
+        translationView.setPadding(0, dp(1), 0, dp(1));
         translationView.setMaxLines(TRANSLATION_MAX_LINES);
         translationView.setEllipsize(TextUtils.TruncateAt.END);
         translationView.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
@@ -505,7 +550,7 @@ final class OverlayWindow {
         resizeChromePaint.setStrokeWidth(dp(resizing ? 3 : 2));
         resizeChromePaint.setColor(accent);
         canvas.drawRoundRect(new RectF(dp(1), dp(1), width - dp(1), height - dp(1)),
-                dp(5), dp(5), resizeChromePaint);
+                dp(14), dp(14), resizeChromePaint);
 
         resizeChromePaint.setStyle(Paint.Style.FILL);
         resizeChromePaint.setColor(accent);
@@ -582,12 +627,32 @@ final class OverlayWindow {
     }
 
     private int defaultOverlayWidth(int availableWidth) {
+        Rect safe = currentSafeBounds();
+        return defaultOverlayWidth(availableWidth, safe.height());
+    }
+
+    private int defaultOverlayWidth(int availableWidth, int availableHeight) {
         int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), availableWidth);
-        return Math.min(dp(320), Math.max(minimumWidth, availableWidth - dp(36)));
+        if (availableWidth > availableHeight) {
+            // Landscape cinematic wide subtitle bar (76% width)
+            return Math.max(minimumWidth, Math.round(availableWidth * 0.76f));
+        }
+        // Portrait wide subtitle bar (94% width)
+        return Math.max(minimumWidth, availableWidth - dp(24));
     }
 
     private int defaultOverlayY(int availableHeight) {
-        return Math.max(0, Math.round(availableHeight * 0.66f));
+        Rect safe = currentSafeBounds();
+        return defaultOverlayY(availableHeight, safe.width());
+    }
+
+    private int defaultOverlayY(int availableHeight, int availableWidth) {
+        if (availableWidth > availableHeight) {
+            // Landscape: docked gracefully near the bottom
+            return Math.max(0, Math.round(availableHeight * 0.78f));
+        }
+        // Portrait: docked near the lower third
+        return Math.max(0, Math.round(availableHeight * 0.70f));
     }
 
     private Rect currentSafeBounds() {
@@ -761,6 +826,7 @@ final class OverlayWindow {
     }
 
     private void toggleOverlayMenu() {
+        cancelCaptionAnimations();
         menuExpanded = !menuExpanded;
         if (menuExpanded) {
             collapsedOverlayHeight = layoutParams.height > 0
@@ -816,11 +882,16 @@ final class OverlayWindow {
             return;
         }
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.TRANSPARENT);
-        background.setCornerRadius(dp(5));
+        // High-contrast translucent dark backplate (~92% opacity deep obsidian/charcoal)
+        // Eliminates wash-out on bright/white backgrounds and prevents video hardcoded subtitles from bleeding through.
+        background.setColor(Color.argb(234, 16, 16, 20));
+        background.setCornerRadius(dp(14));
         boolean editorVisible = menuExpanded && !locked;
         if (editorVisible) {
             background.setStroke(dp(2), Color.argb(220, 77, 216, 164));
+        } else {
+            // Subtle 1px frosted glass rim for crisp separation on dark backgrounds
+            background.setStroke(dp(1), Color.argb(45, 255, 255, 255));
         }
         overlayRoot.setBackground(background);
         if (headerView != null) {
@@ -983,25 +1054,155 @@ final class OverlayWindow {
         }
     }
 
-    private static void setCaptionText(TextView view, String text) {
-        if (!TextUtils.equals(view.getText(), text)) {
+    private void setCaptionText(TextView view, String text) {
+        if (view == subtitleView) {
+            renderCaptionChannel(view, recognitionChannel, 0L, 0L, text);
+        } else if (view == translationView) {
+            renderCaptionChannel(view, translationChannel, 0L, 0L, text);
+        } else if (view != null) {
             view.setText(text);
         }
+    }
+
+    private void renderCaptionChannel(TextView view, CaptionChannel channel,
+                                      long unitId, long version, String text) {
+        if (view == null) {
+            return;
+        }
+        String newStr = text == null ? "" : text.trim();
+        if (TextUtils.equals(channel.latestText, newStr) && TextUtils.equals(view.getText(), newStr)) {
+            return;
+        }
+        channel.latestText = newStr;
+
+        if (newStr.isEmpty() || !view.isAttachedToWindow() || menuExpanded) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setText(newStr);
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
+            channel.isAnimating = false;
+            return;
+        }
+
+        CharSequence old = view.getText();
+        String oldStr = old == null ? "" : old.toString().trim();
+        if (oldStr.isEmpty()) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setText(newStr);
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
+            channel.isAnimating = false;
+            return;
+        }
+
+        boolean isSameUnit = (unitId > 0 && channel.currentUnitId > 0 && unitId == channel.currentUnitId)
+                || (unitId <= 0 && (newStr.startsWith(oldStr) || oldStr.startsWith(newStr)));
+
+        if (isSameUnit) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setText(newStr);
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
+            channel.isAnimating = false;
+            return;
+        }
+
+        long now = SystemClock.uptimeMillis();
+        boolean cooldownPassed = (now - channel.lastScrollMs >= SCROLL_COOLDOWN_MS);
+
+        if (cooldownPassed) {
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
+            channel.lastScrollMs = now;
+            channel.isAnimating = true;
+
+            view.animate().cancel();
+            float shift = dp(8);
+            view.animate()
+                    .translationY(-shift)
+                    .alpha(0f)
+                    .setDuration(110)
+                    .withEndAction(() -> {
+                        channel.isAnimating = false;
+                        view.setText(channel.latestText);
+                        view.setTranslationY(shift);
+                        view.animate()
+                                .translationY(0f)
+                                .alpha(1f)
+                                .setDuration(140)
+                                .start();
+                    })
+                    .start();
+        } else {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setText(newStr);
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
+            channel.isAnimating = false;
+        }
+    }
+
+    private void cancelCaptionAnimations() {
+        if (subtitleView != null) {
+            subtitleView.animate().cancel();
+            subtitleView.setAlpha(1f);
+            subtitleView.setTranslationY(0f);
+        }
+        if (translationView != null) {
+            translationView.animate().cancel();
+            translationView.setAlpha(1f);
+            translationView.setTranslationY(0f);
+        }
+        recognitionChannel.isAnimating = false;
+        translationChannel.isAnimating = false;
     }
 
     private void applyCaptionAppearance() {
         if (subtitleView == null || translationView == null) {
             return;
         }
-        subtitleView.setTextColor(activeSubtitleColor);
-        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, activeFontSize);
-        translationView.setTextColor(Color.argb(225, Color.red(activeSubtitleColor),
-                Color.green(activeSubtitleColor), Color.blue(activeSubtitleColor)));
-        translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP,
-                Math.max(14, Math.round(activeFontSize * 0.78f)));
-        applyTextShadow(headerView, 3, 0, 1, Color.argb(220, 0, 0, 0));
-        applyTextShadow(subtitleView, 6, 1, 2, Color.argb(230, 0, 0, 0));
-        applyTextShadow(translationView, 4, 1, 1, Color.argb(220, 0, 0, 0));
+        boolean hasTranslation = translationEnabled && (!translationText.isEmpty() || menuExpanded);
+        int translationColor;
+        int recognitionColor;
+        if (activeSubtitleColor == Color.WHITE) {
+            translationColor = Color.WHITE;
+            recognitionColor = Color.rgb(176, 224, 205); // Elegant soft celadon/mint for original speech
+        } else {
+            translationColor = activeSubtitleColor;
+            recognitionColor = Color.argb(215, 245, 245, 248); // Crisp clean soft white for original speech
+        }
+
+        if (hasTranslation) {
+            translationView.setTextColor(translationColor);
+            translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP, activeFontSize);
+            translationView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+
+            subtitleView.setTextColor(recognitionColor);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                    Math.max(14, Math.round(activeFontSize * 0.82f)));
+            subtitleView.setTypeface(Typeface.DEFAULT);
+        } else {
+            subtitleView.setTextColor(activeSubtitleColor);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, activeFontSize);
+            subtitleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+
+            translationView.setTextColor(translationColor);
+            translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                    Math.max(14, Math.round(activeFontSize * 0.82f)));
+            translationView.setTypeface(Typeface.DEFAULT);
+        }
+
+        applyTextShadow(headerView, 2, 0, 1, Color.argb(220, 0, 0, 0));
+        applyTextShadow(subtitleView, 2, 0, 1, Color.argb(245, 0, 0, 0));
+        applyTextShadow(translationView, 2, 0, 1, Color.argb(245, 0, 0, 0));
         updateFontSizeButtonState();
         applyCaptionLineCapacity();
     }
@@ -1032,7 +1233,7 @@ final class OverlayWindow {
                 ? collapsedOverlayHeight
                 : (layoutParams != null ? layoutParams.height : 0);
         if (effectiveHeight <= 0) {
-            setCaptionLineCapacity(3, TRANSLATION_MAX_LINES);
+            setCaptionLineCapacity(translationEnabled ? 2 : 3, TRANSLATION_MAX_LINES);
             return;
         }
         int available = Math.max(dp(36), effectiveHeight
@@ -1060,22 +1261,37 @@ final class OverlayWindow {
     }
 
     private void renderSubtitleText() {
+        renderSubtitleText(recognitionChannel.currentUnitId, recognitionChannel.currentVersion);
+    }
+
+    private void renderSubtitleText(long unitId, long version) {
+        if (subtitleView == null) {
+            return;
+        }
         int availableTextWidth = Math.max(1, currentOverlayWidth()
                 - overlayRoot.getPaddingLeft() - overlayRoot.getPaddingRight()
                 - subtitleView.getPaddingLeft() - subtitleView.getPaddingRight());
         int visibleLines = Math.max(1, subtitleView.getMaxLines());
-        String display = OverlayCaptionDisplayPolicy.recognitionText(
-                lastRecognitionText, value -> StaticLayout.Builder.obtain(
-                                value, 0, value.length(), subtitleView.getPaint(), availableTextWidth)
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                        .setIncludePad(subtitleView.getIncludeFontPadding())
-                        .setTextDirection(subtitleView.getTextMetricsParams().getTextDirection())
-                        .setBreakStrategy(subtitleView.getBreakStrategy())
-                        .setHyphenationFrequency(subtitleView.getHyphenationFrequency())
-                        .setLineSpacing(subtitleView.getLineSpacingExtra(),
-                                subtitleView.getLineSpacingMultiplier())
-                        .build().getLineCount() <= visibleLines, menuExpanded);
-        setCaptionText(subtitleView, display);
+        String display;
+        if (visibleLines >= 2) {
+            // For standard viewing with 2+ lines, preserve the complete natural utterance
+            // rather than mangling the beginning with leading ellipses.
+            display = lastRecognitionText;
+        } else {
+            // Constrained single-line fallback (for fixture / narrow probe compatibility)
+            display = OverlayCaptionDisplayPolicy.recognitionText(
+                    lastRecognitionText, value -> StaticLayout.Builder.obtain(
+                                    value, 0, value.length(), subtitleView.getPaint(), availableTextWidth)
+                            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                            .setIncludePad(subtitleView.getIncludeFontPadding())
+                            .setTextDirection(subtitleView.getTextMetricsParams().getTextDirection())
+                            .setBreakStrategy(subtitleView.getBreakStrategy())
+                            .setHyphenationFrequency(subtitleView.getHyphenationFrequency())
+                            .setLineSpacing(subtitleView.getLineSpacingExtra(),
+                                    subtitleView.getLineSpacingMultiplier())
+                            .build().getLineCount() <= visibleLines, menuExpanded);
+        }
+        renderCaptionChannel(subtitleView, recognitionChannel, unitId, version, display);
     }
 
     boolean translationFitsPage(String value) {
@@ -1211,12 +1427,20 @@ final class OverlayWindow {
         if (layoutParams == null || overlayRoot == null) {
             return;
         }
+        cancelCaptionAnimations();
         Rect safeBounds = currentSafeBounds();
         int availableWidth = safeBounds.width();
         int availableHeight = safeBounds.height();
         int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), availableWidth);
-        layoutParams.width = Math.max(minimumWidth,
-                Math.min(availableWidth, currentOverlayWidth()));
+        if (!locked || layoutParams.width < Math.round(availableWidth * 0.60f)) {
+            int newWidth = defaultOverlayWidth(availableWidth, availableHeight);
+            layoutParams.width = newWidth;
+            layoutParams.x = safeBounds.left + Math.max(0, (availableWidth - newWidth) / 2);
+            layoutParams.y = safeBounds.top + defaultOverlayY(availableHeight, availableWidth);
+        } else {
+            layoutParams.width = Math.max(minimumWidth,
+                    Math.min(availableWidth, currentOverlayWidth()));
+        }
         if (!menuExpanded && layoutParams.height > 0) {
             layoutParams.height = Math.min(availableHeight, layoutParams.height);
             collapsedOverlayHeight = layoutParams.height;

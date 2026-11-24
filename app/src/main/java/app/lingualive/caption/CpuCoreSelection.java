@@ -38,7 +38,11 @@ final class CpuCoreSelection {
         if (preferences == null || modelId.isEmpty()) {
             return fallback;
         }
-        return sanitize(preferences.getLong(preferenceKey(role, modelId), fallback), fallback);
+        long saved = preferences.getLong(preferenceKey(role, modelId), fallback);
+        if (hasOnlyEfficiencyCores(saved)) {
+            return fallback;
+        }
+        return sanitize(saved, fallback);
     }
 
     static void save(SharedPreferences preferences, String role, String modelId, long mask) {
@@ -57,25 +61,37 @@ final class CpuCoreSelection {
             desiredThreads = 3;
         } else if ("onnxruntime-marian".equalsIgnoreCase(engine)
                 || "bergamot".equalsIgnoreCase(engine)) {
-            desiredThreads = 4;
+            desiredThreads = 2;
         } else {
             desiredThreads = 3;
         }
         int[] ordered = performanceOrder();
         long mask = 0L;
+        int perfCount = performanceCoreCount();
         if (ROLE_ASR.equals(role) && ordered.length > desiredThreads) {
             // Keep the streaming recognizer away from the three fastest cores used by
-            // llama.cpp whenever the device has enough cores for two disjoint pools.
+            // llama.cpp whenever the device has enough performance cores for two disjoint pools.
             int translationCores = Math.min(3, ordered.length);
-            int start = ordered.length - translationCores >= desiredThreads
-                    ? translationCores
-                    : Math.max(1, ordered.length - desiredThreads);
-            for (int index = start;
-                 index < Math.min(start + desiredThreads, ordered.length); index++) {
+            int start;
+            if (perfCount - translationCores >= desiredThreads) {
+                start = translationCores;
+            } else if (perfCount >= 4) {
+                // On big.LITTLE devices with e.g. 4 performance cores (1 Prime + 3 Big),
+                // use the homogeneous Big cores (indices 1..3), leaving the Prime core for UI/translation.
+                start = 1;
+            } else {
+                start = 0;
+            }
+            int availableInTier = Math.min(perfCount, ordered.length);
+            int count = Math.max(1, Math.min(desiredThreads,
+                    availableInTier > start ? availableInTier - start : desiredThreads));
+            for (int index = start; index < Math.min(start + count, ordered.length); index++) {
                 mask |= 1L << ordered[index];
             }
         } else {
-            for (int index = 0; index < Math.min(desiredThreads, ordered.length); index++) {
+            int availableInTier = Math.min(perfCount, ordered.length);
+            int count = Math.max(1, Math.min(desiredThreads, availableInTier));
+            for (int index = 0; index < Math.min(count, ordered.length); index++) {
                 mask |= 1L << ordered[index];
             }
         }
@@ -197,6 +213,41 @@ final class CpuCoreSelection {
 
     private static String preferenceKey(String role, String modelId) {
         return PREF_PREFIX + role + "." + modelId;
+    }
+
+    static int performanceCoreCount() {
+        int[] ordered = performanceOrder();
+        if (ordered.length <= 1) {
+            return ordered.length;
+        }
+        long maxFreq = maximumFrequency(ordered[0]);
+        if (maxFreq <= 0L) {
+            return ordered.length;
+        }
+        long threshold = (long) (maxFreq * 0.70);
+        int count = 0;
+        for (int core : ordered) {
+            if (maximumFrequency(core) >= threshold) {
+                count++;
+            }
+        }
+        return Math.max(1, count);
+    }
+
+    static boolean hasOnlyEfficiencyCores(long mask) {
+        int[] ordered = performanceOrder();
+        long maxFreq = maximumFrequency(ordered[0]);
+        if (maxFreq <= 0L) {
+            return false;
+        }
+        long threshold = (long) (maxFreq * 0.70);
+        long performanceMask = 0L;
+        for (int core : ordered) {
+            if (maximumFrequency(core) >= threshold) {
+                performanceMask |= (1L << core);
+            }
+        }
+        return performanceMask != 0L && (mask & performanceMask) == 0L;
     }
 
     private static int[] performanceOrder() {

@@ -275,16 +275,83 @@ final class MainViewFactory {
         return background;
     }
 
+    LinearLayout heroCard() {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(20), dp(20), dp(20));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ui.surfaceContainer);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.argb(45, 255, 255, 255));
+        card.setBackground(bg);
+        return card;
+    }
+
     LinearLayout card() {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(ui.spacingPage, ui.spacingPage, ui.spacingPage, ui.spacingPage);
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
         card.setBackground(cardBackground());
         return card;
     }
 
     GradientDrawable cardBackground() {
-        return roundedBackground(ui.surface, 8, 1, ui.outline);
+        return roundedBackground(ui.surface, 16, 1, Color.argb(35, 255, 255, 255));
+    }
+
+    View statusDotView(int color) {
+        View dot = new View(context);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(color);
+        dot.setBackground(bg);
+        return dot;
+    }
+
+    TextView badgePill(String text, int textColor, int bgColor) {
+        TextView badge = new TextView(context);
+        badge.setText(text);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        badge.setTextColor(textColor);
+        badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        bg.setColor(bgColor);
+        badge.setBackground(bg);
+        return badge;
+    }
+
+    Button capsuleButton(String value, int bgColor, int textColor) {
+        Button button = baseButton(value);
+        button.setTextColor(buttonTextColors(textColor, ui.disabledContent));
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setBackground(capsuleButtonBackground(bgColor));
+        return button;
+    }
+
+    Drawable capsuleButtonBackground(int color) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(24));
+        return new RippleDrawable(ColorStateList.valueOf(ui.ripple), bg, null);
+    }
+
+    void addCardHeader(LinearLayout card, String title, String subtitle) {
+        TextView titleView = text(title, ui.typeBody, ui.contentPrimary);
+        titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        titleView.setAccessibilityHeading(true);
+        card.addView(titleView);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subtitleView = text(subtitle, ui.typeSupporting, ui.contentSecondary);
+            subtitleView.setPadding(0, dp(3), 0, 0);
+            subtitleView.setLineSpacing(dp(2), 1f);
+            card.addView(subtitleView);
+        }
     }
 
     TextView sectionTitle(String value) {

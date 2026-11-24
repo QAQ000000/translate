@@ -578,9 +578,14 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             Log.w(TAG, "recognition queue overloaded queued=" + inferenceQueue.size()
                     + " oldest_endpoint_wait_ms="
                     + inferenceQueue.oldestEndpointWaitMs(SystemClock.elapsedRealtime())
-                    + " backlog_limit_ms=" + MAXIMUM_ENDPOINT_BACKLOG_MS);
-            failPipeline(new IllegalStateException(
-                    "识别速度低于实时速度，已停止采集以保护字幕顺序"));
+                    + " backlog_limit_ms=" + MAXIMUM_ENDPOINT_BACKLOG_MS
+                    + " -> dropping oldest backlog to catch up with live audio");
+            try {
+                inferenceQueue.poll(0L);
+                inferenceQueue.offer(window);
+            } catch (InterruptedException ignored) {
+            }
+            listener.onStatus("正在追赶实时音频…");
             return;
         }
         if (result == PendingRecognitionWindows.OfferResult.REPLACED
@@ -606,6 +611,12 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         running.set(false);
                         return;
                     }
+                    continue;
+                }
+                long queueWaitMs = SystemClock.elapsedRealtime() - window.submittedAt;
+                if (queueWaitMs > 15_000L && !inferenceQueue.isEmpty()) {
+                    Log.w(TAG, "skipping backlogged segment=" + window.segmentId
+                            + " queue_wait_ms=" + queueWaitMs + " to catch up");
                     continue;
                 }
                 if (window.segmentId != activeSegmentId) {
@@ -750,9 +761,10 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         recognitionUpdate.endpoint);
                 if (running.get() && transcriptUpdate.changed
                         && !transcriptUpdate.displayText.isEmpty()) {
+                    boolean draftReady = !recognitionUpdate.endpoint && streamAudioMs >= 2000L;
                     publishTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
                             ++eventSequence, transcriptUpdate.displayText, false, false,
-                            EndpointReason.NONE, !recognitionUpdate.endpoint));
+                            EndpointReason.NONE, draftReady));
                 }
                 if (running.get() && (!transcriptUpdate.stableText.isEmpty()
                         || (recognitionUpdate.endpoint && hasSegmentText))) {

@@ -11,8 +11,8 @@ import static org.junit.Assert.assertTrue;
 public final class SemanticTranslationBufferTest {
     @Test
     public void stableChunkLimitMatchesDeviceTranslationBudget() {
-        assertEquals(48, SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS);
-        assertEquals(32, SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS);
+        assertEquals(100, SemanticTranslationBuffer.MAXIMUM_CHUNK_CHARACTERS);
+        assertEquals(64, SemanticTranslationBuffer.MAXIMUM_DRAFT_CHARACTERS);
     }
 
     @Test
@@ -56,7 +56,7 @@ public final class SemanticTranslationBufferTest {
     @Test
     public void prefixIsConsumedBeforeEndpointOnlyFlushesTheTail() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
-        String prefix = "123456789012345678901234567890123456789012345678";
+        String prefix = "1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890";
 
         List<String> first = buffer.offerStable(prefix, false);
         List<String> tail = buffer.offerStable("tail", true);
@@ -69,13 +69,13 @@ public final class SemanticTranslationBufferTest {
     @Test
     public void continuousSpeechIsBoundedWithoutLosingText() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
-        String source = "123456789012345678901234567890123456789012345678901234567890123456789012tail";
+        String source = "12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890tail";
 
         List<String> first = buffer.offerStable(source, false);
         List<String> last = buffer.offerStable("", true);
 
-        assertTrue(first.stream().allMatch(fragment -> fragment.length() <= 48));
-        assertTrue(last.stream().allMatch(fragment -> fragment.length() <= 48));
+        assertTrue(first.stream().allMatch(fragment -> fragment.length() <= 100));
+        assertTrue(last.stream().allMatch(fragment -> fragment.length() <= 100));
         assertEquals(source, String.join("", first) + String.join("", last));
     }
 
@@ -110,9 +110,9 @@ public final class SemanticTranslationBufferTest {
     @Test
     public void draftIsBoundedForLowLatencyTranslation() {
         SemanticTranslationBuffer buffer = new SemanticTranslationBuffer();
-        buffer.offerStable("12345678901234567890", false);
+        buffer.offerStable("1234567890123456789012345678901234567890", false);
 
-        assertEquals("12345678901234567890 abcdefghijk",
+        assertEquals("1234567890123456789012345678901234567890 abcdefghijklmnopqrstuvw",
                 buffer.composeDraft("abcdefghijklmnopqrstuvwxyz"));
     }
 
