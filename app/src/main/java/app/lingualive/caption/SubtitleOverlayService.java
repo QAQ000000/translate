@@ -1,5 +1,6 @@
 package app.lingualive.caption;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,19 +11,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.content.res.ColorStateList;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.Canvas;
-import android.graphics.Insets;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.text.LineBreaker;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
@@ -33,25 +23,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.Trace;
 import android.provider.Settings;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextUtils;
-import android.util.DisplayMetrics;
 import android.util.Log;
-import android.util.TypedValue;
-import android.view.Display;
-import android.view.DisplayCutout;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.view.WindowMetrics;
-import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
-import android.widget.Button;
-import android.widget.TextView;
 
 import java.io.File;
 import java.util.Iterator;
@@ -109,6 +82,7 @@ public final class SubtitleOverlayService extends Service {
     public static final String EXTRA_TRANSLATION_TARGET_LANGUAGE = "translation_target_language";
     public static final String EXTRA_TRANSLATION_LANGUAGES = "translation_languages";
     public static final String EXTRA_ASR_CPU_MASK = "asr_cpu_mask";
+    public static final String EXTRA_VAD_SENSITIVITY = "vad_sensitivity";
     public static final String EXTRA_TRANSLATION_CPU_MASK = "translation_cpu_mask";
     public static final String EXTRA_MEDIA_PROJECTION_RESULT_CODE = "media_projection_result_code";
     public static final String EXTRA_MEDIA_PROJECTION_DATA = "media_projection_data";
@@ -131,32 +105,8 @@ public final class SubtitleOverlayService extends Service {
     private static final long GRACEFUL_TRANSLATION_POLL_MS = 50L;
     private static final int REMOTE_STABLE_TRANSLATION_CHARACTERS = 120;
     private static final int REMOTE_DRAFT_TRANSLATION_CHARACTERS = 64;
-    private static final int TRANSLATION_MAX_LINES = 2;
     private static final int MAXIMUM_CONSUMED_RECOGNITION_EVENTS = 2_048;
-    private static final int RESIZE_NONE = OverlayResizePolicy.NONE;
-    private static final int RESIZE_LEFT = OverlayResizePolicy.LEFT;
-    private static final int RESIZE_TOP = OverlayResizePolicy.TOP;
-    private static final int RESIZE_RIGHT = OverlayResizePolicy.RIGHT;
-    private static final int RESIZE_BOTTOM = OverlayResizePolicy.BOTTOM;
-    private static final int RESIZE_HANDLE_DP = 48;
-    private static final int MIN_OVERLAY_WIDTH_DP = 160;
-    private static final int MIN_OVERLAY_HEIGHT_DP = 84;
-    // Android S+ only forwards touches through a non-touchable overlay at or below this alpha.
-    private static final float CLICK_THROUGH_ALPHA = 0.79f;
-
-    private WindowManager windowManager;
-    private WindowManager.LayoutParams layoutParams;
-    private LinearLayout overlayRoot;
-    private LinearLayout captionStack;
-    private TextView headerView;
-    private TextView subtitleView;
-    private TextView translationView;
-    private LinearLayout overlayMenu;
-    private HorizontalScrollView overlayColorOptions;
-    private Button lockButton;
-    private Button decreaseFontButton;
-    private Button increaseFontButton;
-    private Button orderButton;
+    private OverlayWindow overlayWindow;
     private SharedPreferences preferences;
     private Handler mainHandler;
     private RealtimeRecognitionController recognitionController;
@@ -165,7 +115,6 @@ public final class SubtitleOverlayService extends Service {
     private RealtimeTranslationController translationController;
     private DiagnosticLogCapture diagnosticLogCapture;
     private MediaProjection mediaProjection;
-    private boolean overlayAttached;
     private boolean appForeground;
     private IBinder appForegroundToken;
     private final IBinder.DeathRecipient appForegroundDeathRecipient = () -> {
@@ -177,11 +126,7 @@ public final class SubtitleOverlayService extends Service {
             });
         }
     };
-    private boolean locked;
-    private boolean menuExpanded;
-    private boolean overlayColorsExpanded;
     private boolean translationEnabled;
-    private boolean translationOnTop;
     private String translationModel = "";
     private String inputLanguage = "auto";
     private String targetLanguage = "zh-CN";
@@ -209,12 +154,12 @@ public final class SubtitleOverlayService extends Service {
     private final SemanticTranslationBuffer semanticTranslationBuffer =
             new SemanticTranslationBuffer();
     private final StableSourceBuffer stableSourceBuffer = new StableSourceBuffer();
-    private final ExactTranslationCache remoteTranslationResultCache =
+    private ExactTranslationCache remoteTranslationResultCache =
             new ExactTranslationCache(64);
     private final StreamingTranslationPolicy.DraftGate draftTranslationGate =
             new StreamingTranslationPolicy.DraftGate();
     private long recognitionGeneration;
-    private long gracefulStopSequence;
+    private final CaptureStopGuard captureStopGuard = new CaptureStopGuard();
     private long activeCaptureGeneration;
     private long translationGeneration;
     private long translationRequestGeneration;
@@ -228,11 +173,6 @@ public final class SubtitleOverlayService extends Service {
             new TranslationProductionControl();
     private final Set<String> consumedRecognitionEvents =
             Collections.synchronizedSet(new LinkedHashSet<>());
-    private int activeFontSize = 26;
-    private int activeColorIndex;
-    private int activeSubtitleColor = Color.WHITE;
-    private boolean activeCustomColor;
-    private boolean activeTextShadow = true;
     private int activeForegroundCaptureType;
     private final Runnable advanceTranslationRunnable = this::advancePendingTranslation;
     private final Runnable recoverTranslationRunnable = this::recoverTranslationController;
@@ -255,23 +195,13 @@ public final class SubtitleOverlayService extends Service {
     private final PartialSequenceGate partialSequenceGate = new PartialSequenceGate();
     private long appliedPartialCount;
     private long staleRejectedPartialCount;
-    private int startX;
-    private int startY;
-    private int startWidth;
-    private int startHeight;
-    private int collapsedOverlayHeight = WindowManager.LayoutParams.WRAP_CONTENT;
-    private float downRawX;
-    private float downRawY;
-    private int resizeHandle = RESIZE_NONE;
-    private boolean resizing;
-    private final Paint resizeChromePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final MediaProjection.Callback mediaProjectionCallback =
             new MediaProjection.Callback() {
                 @Override
                 public void onStop() {
                     activeCaptureGeneration = SettingsBridge.updateCaptureState(
                             SubtitleOverlayService.this, false,
-                            MainActivity.RUNTIME_ERROR, "内部音频授权已结束");
+                            CaptureState.RUNTIME_ERROR, "内部音频授权已结束");
                     mediaProjection = null;
                     stopRecognition();
                     stopTranslation();
@@ -279,7 +209,7 @@ public final class SubtitleOverlayService extends Service {
                     translationStatus = "等待本地识别";
                     refreshHeader();
                     updateTranslationView();
-                    publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
+                    publishRecognitionRuntime(CaptureState.RUNTIME_ERROR,
                             "内部音频授权已结束", false);
                     startOverlayForeground();
                 }
@@ -288,19 +218,42 @@ public final class SubtitleOverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        preferences = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        preferences = getSharedPreferences(AppSettings.PREFS, MODE_PRIVATE);
         mainHandler = new Handler(Looper.getMainLooper());
         createNotificationChannel();
         if (!startOverlayForeground()) {
             activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                    this, false, MainActivity.RUNTIME_ERROR, "无法启动字幕前台服务");
+                    this, false, CaptureState.RUNTIME_ERROR, "无法启动字幕前台服务");
             stopSelf();
         }
-        buildOverlay();
+        overlayWindow = new OverlayWindow(getApplicationContext(),
+                getSystemService(WindowManager.class), new OverlayWindow.Listener() {
+                    @Override
+                    public void onCloseRequested() {
+                        closeOverlayFromMenu();
+                    }
+
+                    @Override
+                    public void onSettingsRequested() {
+                        openControlApp();
+                    }
+
+                    @Override
+                    public void onLockChanged(boolean locked) {
+                        startOverlayForeground();
+                    }
+
+                    @Override
+                    public void onCaptionLayoutChanged() {
+                        reflowTranslationPage();
+                    }
+
+                    @Override
+                    public void onWindowFailure(String message, RuntimeException error) {
+                        handleOverlayWindowFailure(message, error);
+                    }
+                });
         diagnosticLogCapture = new DiagnosticLogCapture(this);
-        diagnosticLogCapture.sync(SettingsBridge.getBoolean(
-                this, MainActivity.PREF_DIAGNOSTIC_LOG_ENABLED, false));
     }
 
     @Override
@@ -308,16 +261,21 @@ public final class SubtitleOverlayService extends Service {
         String action = intent == null ? ACTION_SHOW : intent.getAction();
         if (intent == null) {
             activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                    this, false, MainActivity.RUNTIME_STOPPED, "");
+                    this, false, CaptureState.RUNTIME_STOPPED, "");
+        }
+        if (DiagnosticLogCapture.ACTION_SHARE_SNAPSHOT.equals(action)) {
+            diagnosticLogCapture.snapshotAsync(
+                    intent.getParcelableExtra(DiagnosticLogCapture.EXTRA_SNAPSHOT_RECEIVER),
+                    () -> stopIfIdleStart(startId));
+            return START_NOT_STICKY;
         }
         if (ACTION_HIDE.equals(action)) {
             long commandGeneration = intent == null ? -1L
                     : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
-            long currentGeneration = SettingsBridge.getLong(
-                    this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+            long currentGeneration = SettingsBridge.getCaptureState(this).generation;
             if (commandGeneration < 0L) {
                 activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                        this, false, MainActivity.RUNTIME_STOPPED, "");
+                        this, false, CaptureState.RUNTIME_STOPPED, "");
             } else if (commandGeneration != currentGeneration) {
                 stopIfIdleStart(startId);
                 return START_NOT_STICKY;
@@ -330,93 +288,69 @@ public final class SubtitleOverlayService extends Service {
         if (ACTION_STOP_CAPTURE.equals(action)) {
             long commandGeneration = intent == null ? -1L
                     : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
-            long currentGeneration = SettingsBridge.getLong(
-                    this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+            long currentGeneration = SettingsBridge.getCaptureState(this).generation;
             if (commandGeneration < 0L) {
                 commandGeneration = SettingsBridge.updateCaptureState(
-                        this, false, MainActivity.RUNTIME_STOPPED, "");
+                        this, false, CaptureState.RUNTIME_STOPPED, "");
             } else if (commandGeneration != currentGeneration) {
                 stopIfIdleStart(startId);
                 return START_NOT_STICKY;
             }
             activeCaptureGeneration = commandGeneration;
-            requestGracefulRecognitionStop(() -> drainTranslationBeforeStop(() -> {
-                stopMediaProjection();
-                activeForegroundCaptureType = 0;
-                publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
-                startOverlayForeground();
-                if (!overlayAttached) {
-                    stopForeground(true);
-                    stopSelf();
-                    return;
-                }
-                recognitionStatus = "";
-                refreshHeader();
-            }));
+            final long stopGeneration = commandGeneration;
+            requestGracefulRecognitionStop(() -> finishCaptureStop(stopGeneration));
             return START_STICKY;
         }
         if (ACTION_SET_APP_FOREGROUND.equals(action)) {
             appForeground = intent != null && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false);
             updateAppForegroundToken(intent);
             applyAppForegroundVisibility();
-            if (!overlayAttached && recognitionController == null) {
+            if (!overlayWindow.isAttached() && recognitionController == null) {
                 stopIfIdleStart(startId);
                 return START_NOT_STICKY;
             }
             return START_STICKY;
         }
         if (ACTION_SET_OVERLAY_LOCK.equals(action)) {
-            if (!overlayAttached) {
+            if (!overlayWindow.isAttached()) {
                 return START_NOT_STICKY;
             }
-            locked = intent != null && intent.getBooleanExtra(EXTRA_LOCKED,
-                    SettingsBridge.getBoolean(this, "locked", false));
-            SettingsBridge.putBoolean(this, "locked", locked);
-            if (locked) {
-                menuExpanded = false;
-                overlayMenu.setVisibility(View.GONE);
-                hideOverlayColorOptions();
-                layoutParams.height = collapsedOverlayHeight;
-                applyCaptionLineCapacity();
-                renderSubtitleText();
-                reflowTranslationPage();
-            }
-            applyLockStateToWindow();
-            refreshHeader();
+            boolean locked = intent != null && intent.getBooleanExtra(EXTRA_LOCKED,
+                    SettingsBridge.getBoolean(this, AppSettings.PREF_LOCKED, false));
+            SettingsBridge.putBoolean(this, AppSettings.PREF_LOCKED, locked);
+            overlayWindow.setLocked(locked);
             startOverlayForeground();
-            overlayRoot.post(this::reconcileOverlayPosition);
             return START_STICKY;
         }
         if (ACTION_UPDATE_APPEARANCE.equals(action)) {
-            if (!overlayAttached) {
+            if (!overlayWindow.isAttached()) {
+                stopIfIdleStart(startId);
                 return START_NOT_STICKY;
             }
             applyAppearanceIntent(intent);
             return START_STICKY;
         }
         if (ACTION_RESET_OVERLAY_BOUNDS.equals(action)) {
-            if (!overlayAttached) {
+            if (!overlayWindow.isAttached()) {
                 return START_NOT_STICKY;
             }
-            resetOverlayBounds();
+            overlayWindow.resetBounds();
             return START_STICKY;
         }
         if (ACTION_UPDATE_SUBTITLE_ORDER.equals(action)) {
-            if (!overlayAttached) {
+            if (!overlayWindow.isAttached()) {
                 return START_NOT_STICKY;
             }
-            translationOnTop = intent != null && intent.getBooleanExtra(
+            boolean translationOnTop = intent != null && intent.getBooleanExtra(
                     EXTRA_TRANSLATION_ON_TOP, SettingsBridge.getBoolean(this,
-                            MainActivity.PREF_TRANSLATION_ON_TOP, false));
-            applySubtitleDisplayOrder();
-            updateLayout();
-            overlayRoot.post(this::reconcileOverlayPosition);
+                            AppSettings.PREF_TRANSLATION_ON_TOP, false));
+            overlayWindow.setTranslationOnTop(translationOnTop);
             return START_STICKY;
         }
         if (ACTION_UPDATE_DIAGNOSTIC_LOG.equals(action)) {
             boolean enabled = intent != null && intent.getBooleanExtra(
                     EXTRA_DIAGNOSTIC_LOG_ENABLED, SettingsBridge.getBoolean(
-                            this, MainActivity.PREF_DIAGNOSTIC_LOG_ENABLED, false));
+                            this, AppSettings.PREF_DIAGNOSTIC_LOG_ENABLED, false));
             if (diagnosticLogCapture != null) {
                 diagnosticLogCapture.sync(enabled);
             }
@@ -424,33 +358,42 @@ public final class SubtitleOverlayService extends Service {
         }
         if (!Settings.canDrawOverlays(this)) {
             activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                    this, false, MainActivity.RUNTIME_ERROR, "悬浮窗权限不可用");
+                    this, false, CaptureState.RUNTIME_ERROR, "悬浮窗权限不可用");
             stopSelf();
             return START_NOT_STICKY;
         }
         long commandGeneration = intent == null ? -1L
                 : intent.getLongExtra(EXTRA_CAPTURE_GENERATION, -1L);
-        long currentGeneration = SettingsBridge.getLong(
-                this, MainActivity.PREF_CAPTURE_GENERATION, 0L);
+        CaptureState captureState = SettingsBridge.getCaptureState(this);
         boolean captureAction = ACTION_START_CAPTURE.equals(action)
                 || ACTION_UPDATE_CONFIG.equals(action);
-        boolean captureDesired = SettingsBridge.getBoolean(
-                this, MainActivity.PREF_CAPTURE_DESIRED, false);
-        if (captureAction && (commandGeneration != currentGeneration || !captureDesired)) {
+        if (captureAction && !captureState.acceptsStart(commandGeneration)) {
             stopIfIdleStart(startId);
             return START_NOT_STICKY;
         }
-        activeCaptureGeneration = currentGeneration;
+        if (ACTION_START_CAPTURE.equals(action) && captureStopGuard.isStopping()) {
+            // Invalidate both ASR and translation drain callbacks before configuring
+            // the new session. Native cleanup remains owned by the old workers.
+            stopRecognition();
+            stopTranslation();
+            stopMediaProjection();
+        }
+        activeCaptureGeneration = captureState.generation;
         captureStartAllowed = ACTION_START_CAPTURE.equals(action)
                 || (ACTION_UPDATE_CONFIG.equals(action)
+                && !captureStopGuard.isStopping()
                 && recognitionController != null && recognitionController.isRunning());
+        // A share-only service start must restore the previous log session,
+        // rather than replacing it with a new empty recording.
+        diagnosticLogCapture.sync(SettingsBridge.getBoolean(
+                this, AppSettings.PREF_DIAGNOSTIC_LOG_ENABLED, false));
         applyIntent(intent);
         configureTranslation(intent);
         if (ACTION_START_CAPTURE.equals(action)
                 || (ACTION_UPDATE_CONFIG.equals(action) && captureStartAllowed)) {
             configureRecognition(intent);
         }
-        if (!showOverlay()) {
+        if (!overlayWindow.show()) {
             return START_NOT_STICKY;
         }
         startOverlayForeground();
@@ -458,7 +401,8 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void stopIfIdleStart(int startId) {
-        if (overlayAttached || recognitionController != null || mediaProjection != null) {
+        if ((overlayWindow != null && overlayWindow.isAttached())
+                || recognitionController != null || mediaProjection != null) {
             return;
         }
         Log.w("LinguaLive.Overlay", "stop_idle_start start_id=" + startId
@@ -500,7 +444,9 @@ public final class SubtitleOverlayService extends Service {
         stopRecognition();
         stopTranslation();
         stopMediaProjection();
-        hideOverlayViewOnly();
+        if (overlayWindow != null) {
+            overlayWindow.hide();
+        }
         if (diagnosticLogCapture != null) {
             diagnosticLogCapture.stop();
             diagnosticLogCapture = null;
@@ -511,569 +457,14 @@ public final class SubtitleOverlayService extends Service {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (layoutParams == null || overlayRoot == null) {
-            return;
+        if (overlayWindow != null) {
+            overlayWindow.onConfigurationChanged();
         }
-        Rect safeBounds = currentSafeBounds();
-        int availableWidth = safeBounds.width();
-        int availableHeight = safeBounds.height();
-        int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), availableWidth);
-        layoutParams.width = Math.max(minimumWidth,
-                Math.min(availableWidth, currentOverlayWidth()));
-        if (!menuExpanded && layoutParams.height > 0) {
-            layoutParams.height = Math.min(availableHeight, layoutParams.height);
-            collapsedOverlayHeight = layoutParams.height;
-        } else if (menuExpanded) {
-            if (collapsedOverlayHeight > 0) {
-                collapsedOverlayHeight = Math.min(availableHeight, collapsedOverlayHeight);
-            }
-            layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        }
-        if (overlayColorsExpanded) {
-            rebuildOverlayColorOptions();
-        }
-        applyCaptionLineCapacity();
-        renderSubtitleText();
-        reflowTranslationPage();
-        clampOverlayPosition();
-        updateLayout();
-        overlayRoot.post(() -> {
-            reconcileOverlayPosition();
-            persistOverlayBounds();
-        });
     }
 
     @Override
     public IBinder onBind(Intent intent) {
         return null;
-    }
-
-    private void buildOverlay() {
-        overlayRoot = new LinearLayout(this) {
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent event) {
-                return shouldInterceptForResize(event);
-            }
-
-            @Override
-            public boolean onTouchEvent(MotionEvent event) {
-                boolean click = event.getActionMasked() == MotionEvent.ACTION_UP
-                        && !resizing
-                        && Math.abs(event.getRawX() - downRawX)
-                        + Math.abs(event.getRawY() - downRawY) < dp(8);
-                boolean handled = handleTouch(event);
-                if (click) {
-                    performClick();
-                }
-                return handled;
-            }
-
-            @Override
-            public boolean performClick() {
-                return super.performClick();
-            }
-
-            @Override
-            protected void dispatchDraw(Canvas canvas) {
-                super.dispatchDraw(canvas);
-                drawResizeChrome(canvas);
-            }
-        };
-        overlayRoot.setOrientation(LinearLayout.VERTICAL);
-        overlayRoot.setPadding(dp(18), dp(12), dp(18), dp(14));
-        overlayRoot.setBackgroundColor(Color.TRANSPARENT);
-        overlayRoot.setOnClickListener(view -> toggleOverlayMenu());
-
-        headerView = new TextView(this);
-        headerView.setTextColor(Color.rgb(166, 235, 192));
-        headerView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        headerView.setMaxLines(1);
-        headerView.setEllipsize(TextUtils.TruncateAt.END);
-        headerView.setVisibility(View.GONE);
-        overlayRoot.addView(headerView);
-
-        captionStack = new LinearLayout(this);
-        captionStack.setOrientation(LinearLayout.VERTICAL);
-        overlayRoot.addView(captionStack);
-
-        subtitleView = new TextView(this);
-        subtitleView.setTextColor(Color.WHITE);
-        subtitleView.setLineSpacing(dp(3), 1f);
-        subtitleView.setPadding(0, dp(5), 0, 0);
-        subtitleView.setMaxLines(3);
-        subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        captionStack.addView(subtitleView);
-
-        translationView = new TextView(this);
-        translationView.setTextColor(Color.rgb(205, 220, 211));
-        translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        translationView.setPadding(0, dp(5), 0, 0);
-        translationView.setMaxLines(TRANSLATION_MAX_LINES);
-        translationView.setEllipsize(TextUtils.TruncateAt.END);
-        translationView.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
-        captionStack.addView(translationView);
-
-        overlayMenu = new LinearLayout(this);
-        overlayMenu.setOrientation(LinearLayout.VERTICAL);
-        overlayMenu.setPadding(0, dp(10), 0, 0);
-        overlayMenu.setVisibility(View.GONE);
-        LinearLayout firstMenuRow = menuRow();
-        lockButton = menuButton("固定", this::toggleOverlayLock);
-        lockButton.setContentDescription("固定字幕并启用点击穿透");
-        firstMenuRow.addView(lockButton);
-        decreaseFontButton = menuButton("A−", () -> changeFontSize(-2));
-        decreaseFontButton.setContentDescription("减小字幕字号");
-        firstMenuRow.addView(decreaseFontButton);
-        increaseFontButton = menuButton("A+", () -> changeFontSize(2));
-        increaseFontButton.setContentDescription("增大字幕字号");
-        firstMenuRow.addView(increaseFontButton);
-        overlayMenu.addView(firstMenuRow);
-        LinearLayout secondMenuRow = menuRow();
-        secondMenuRow.addView(menuButton("颜色", this::toggleOverlayColorOptions));
-        orderButton = menuButton("⇅", this::toggleSubtitleDisplayOrder);
-        orderButton.setContentDescription("切换原文和翻译的上下顺序");
-        orderButton.setTooltipText("切换原文和翻译的上下顺序");
-        secondMenuRow.addView(orderButton);
-        Button appButton = menuButton("设置", this::openControlApp);
-        appButton.setContentDescription("打开实时字幕设置");
-        secondMenuRow.addView(appButton);
-        Button closeButton = menuButton("关闭", this::closeOverlayFromMenu);
-        closeButton.setContentDescription("停止识别翻译并关闭悬浮字幕");
-        secondMenuRow.addView(closeButton);
-        overlayMenu.addView(secondMenuRow, marginTop(dp(4)));
-        overlayRoot.addView(overlayMenu);
-
-        overlayColorOptions = new HorizontalScrollView(this);
-        overlayColorOptions.setPadding(0, dp(6), 0, 0);
-        overlayColorOptions.setFillViewport(false);
-        overlayColorOptions.setHorizontalScrollBarEnabled(false);
-        overlayColorOptions.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        overlayColorOptions.setVisibility(View.GONE);
-        overlayRoot.addView(overlayColorOptions);
-        rebuildOverlayColorOptions();
-
-        int type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-        Rect safeBounds = currentSafeBounds();
-        int availableWidth = safeBounds.width();
-        int availableHeight = safeBounds.height();
-        int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), availableWidth);
-        int defaultWidth = defaultOverlayWidth(availableWidth);
-        int savedWidth = preferences.getInt("overlay_width", defaultWidth);
-        int initialWidth = Math.max(minimumWidth, Math.min(availableWidth, savedWidth));
-        int savedHeight = preferences.getInt("overlay_height",
-                WindowManager.LayoutParams.WRAP_CONTENT);
-        int initialHeight = savedHeight > 0
-                ? Math.max(Math.min(dp(MIN_OVERLAY_HEIGHT_DP), availableHeight),
-                Math.min(availableHeight, savedHeight))
-                : WindowManager.LayoutParams.WRAP_CONTENT;
-        collapsedOverlayHeight = initialHeight;
-        layoutParams = new WindowManager.LayoutParams(
-                initialWidth,
-                initialHeight,
-                type,
-                flags,
-                PixelFormat.TRANSLUCENT);
-        // x/y are persisted as physical screen coordinates, independent of layout direction.
-        layoutParams.gravity = Gravity.TOP | Gravity.LEFT;
-        layoutParams.x = preferences.getInt("overlay_x",
-                safeBounds.left + Math.max(0, (availableWidth - initialWidth) / 2));
-        layoutParams.y = preferences.getInt("overlay_y",
-                safeBounds.top + defaultOverlayY(availableHeight));
-        clampOverlayPosition();
-
-    }
-
-    private boolean handleTouch(MotionEvent event) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                startX = layoutParams.x;
-                startY = layoutParams.y;
-                startWidth = currentOverlayWidth();
-                startHeight = currentOverlayHeight();
-                downRawX = event.getRawX();
-                downRawY = event.getRawY();
-                resizeHandle = resizeHandleAt(event);
-                resizing = resizeHandle != RESIZE_NONE;
-                overlayRoot.invalidate();
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (locked) {
-                    return true;
-                }
-                if (resizing) {
-                    resizeOverlay(event);
-                    return true;
-                }
-                layoutParams.x = startX + Math.round(event.getRawX() - downRawX);
-                layoutParams.y = startY + Math.round(event.getRawY() - downRawY);
-                clampOverlayPosition();
-                updateLayout();
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (resizing) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                        resizeOverlay(event);
-                        if (overlayColorsExpanded) {
-                            rebuildOverlayColorOptions();
-                        }
-                        persistOverlayBounds();
-                    }
-                    resizing = false;
-                    resizeHandle = RESIZE_NONE;
-                    overlayRoot.invalidate();
-                    return true;
-                }
-                float distance = Math.abs(event.getRawX() - downRawX)
-                        + Math.abs(event.getRawY() - downRawY);
-                if (event.getActionMasked() == MotionEvent.ACTION_UP && distance < dp(8)) {
-                    return true;
-                }
-                if (locked) {
-                    return true;
-                }
-                clampOverlayPosition();
-                updateLayout();
-                persistOverlayBounds();
-                return true;
-            default:
-                return true;
-        }
-    }
-
-    private boolean shouldInterceptForResize(MotionEvent event) {
-        return !locked && event.getActionMasked() == MotionEvent.ACTION_DOWN
-                && resizeHandleAt(event) != RESIZE_NONE;
-    }
-
-    private int resizeHandleAt(MotionEvent event) {
-        return OverlayResizePolicy.handleAt(currentOverlayWidth(), currentOverlayHeight(),
-                event.getX(), event.getY(), dp(RESIZE_HANDLE_DP), !menuExpanded);
-    }
-
-    private void resizeOverlay(MotionEvent event) {
-        Rect safeBounds = currentSafeBounds();
-        int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), safeBounds.width());
-        int minimumHeight = Math.min(dp(MIN_OVERLAY_HEIGHT_DP), safeBounds.height());
-        boolean horizontalResize = (resizeHandle & (RESIZE_LEFT | RESIZE_RIGHT)) != 0;
-        boolean verticalResize = (resizeHandle & (RESIZE_TOP | RESIZE_BOTTOM)) != 0;
-        int deltaX = Math.round(event.getRawX() - downRawX);
-        int deltaY = Math.round(event.getRawY() - downRawY);
-        int left = startX;
-        int top = startY;
-        int right = startX + startWidth;
-        int bottom = startY + startHeight;
-
-        if ((resizeHandle & RESIZE_LEFT) != 0) {
-            left += deltaX;
-            left = Math.max(safeBounds.left, Math.min(right - minimumWidth, left));
-        } else if ((resizeHandle & RESIZE_RIGHT) != 0) {
-            right += deltaX;
-            right = Math.min(safeBounds.right, Math.max(left + minimumWidth, right));
-        }
-        if ((resizeHandle & RESIZE_TOP) != 0) {
-            top += deltaY;
-            top = Math.max(safeBounds.top, Math.min(bottom - minimumHeight, top));
-        } else if ((resizeHandle & RESIZE_BOTTOM) != 0) {
-            bottom += deltaY;
-            bottom = Math.min(safeBounds.bottom, Math.max(top + minimumHeight, bottom));
-        }
-
-        layoutParams.x = left;
-        layoutParams.y = top;
-        if (horizontalResize) {
-            layoutParams.width = right - left;
-            renderSubtitleText();
-            reflowTranslationPage();
-        }
-        if (verticalResize) {
-            int resizedHeight = bottom - top;
-            if (menuExpanded) {
-                collapsedOverlayHeight = resizedHeight;
-                layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            } else {
-                layoutParams.height = resizedHeight;
-                collapsedOverlayHeight = resizedHeight;
-            }
-            applyCaptionLineCapacity();
-            renderSubtitleText();
-            reflowTranslationPage();
-        }
-        updateLayout();
-        overlayRoot.invalidate();
-    }
-
-    private void drawResizeChrome(Canvas canvas) {
-        boolean editorVisible = menuExpanded && !locked;
-        if (!editorVisible && !resizing) {
-            return;
-        }
-        float width = overlayRoot.getWidth();
-        float height = overlayRoot.getHeight();
-        if (width <= 0f || height <= 0f) {
-            return;
-        }
-        int accent = Color.argb(resizing ? 245 : 215, 77, 216, 164);
-        resizeChromePaint.setStyle(Paint.Style.STROKE);
-        resizeChromePaint.setStrokeWidth(dp(resizing ? 3 : 2));
-        resizeChromePaint.setColor(accent);
-        canvas.drawRoundRect(new RectF(dp(1), dp(1), width - dp(1), height - dp(1)),
-                dp(5), dp(5), resizeChromePaint);
-
-        resizeChromePaint.setStyle(Paint.Style.FILL);
-        resizeChromePaint.setColor(accent);
-        float corner = dp(8);
-        float edgeLong = dp(24);
-        float edgeShort = dp(4);
-        drawHandle(canvas, 0f, 0f, corner, corner);
-        drawHandle(canvas, width - corner, 0f, width, corner);
-        drawHandle(canvas, 0f, height - corner, corner, height);
-        drawHandle(canvas, width - corner, height - corner, width, height);
-        drawHandle(canvas, 0f, height / 2f - edgeLong / 2f,
-                edgeShort, height / 2f + edgeLong / 2f);
-        drawHandle(canvas, width - edgeShort, height / 2f - edgeLong / 2f,
-                width, height / 2f + edgeLong / 2f);
-        if (!menuExpanded) {
-            drawHandle(canvas, width / 2f - edgeLong / 2f, 0f,
-                    width / 2f + edgeLong / 2f, edgeShort);
-            drawHandle(canvas, width / 2f - edgeLong / 2f, height - edgeShort,
-                    width / 2f + edgeLong / 2f, height);
-        }
-        if (resizing) {
-            drawResizeDimensions(canvas, width, height);
-        }
-    }
-
-    private void drawHandle(Canvas canvas, float left, float top, float right, float bottom) {
-        canvas.drawRoundRect(new RectF(left, top, right, bottom), dp(2), dp(2),
-                resizeChromePaint);
-    }
-
-    private void drawResizeDimensions(Canvas canvas, float width, float height) {
-        float density = getResources().getDisplayMetrics().density;
-        String label = Math.round(width / density) + " × " + Math.round(height / density)
-                + " dp";
-        resizeChromePaint.setTextSize(dp(12));
-        resizeChromePaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        resizeChromePaint.setTextAlign(Paint.Align.CENTER);
-        float textWidth = resizeChromePaint.measureText(label);
-        float centerX = width / 2f;
-        float top = dp(8);
-        resizeChromePaint.setColor(Color.argb(220, 20, 28, 24));
-        canvas.drawRoundRect(new RectF(centerX - textWidth / 2f - dp(8), top,
-                centerX + textWidth / 2f + dp(8), top + dp(26)), dp(6), dp(6),
-                resizeChromePaint);
-        resizeChromePaint.setColor(Color.WHITE);
-        canvas.drawText(label, centerX, top + dp(18), resizeChromePaint);
-        resizeChromePaint.setTypeface(null);
-        resizeChromePaint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    private int currentOverlayWidth() {
-        if (layoutParams != null && layoutParams.width > 0) {
-            return layoutParams.width;
-        }
-        return overlayRoot != null && overlayRoot.getWidth() > 0
-                ? overlayRoot.getWidth() : dp(MIN_OVERLAY_WIDTH_DP);
-    }
-
-    private int currentOverlayHeight() {
-        if (layoutParams != null && layoutParams.height > 0) {
-            return layoutParams.height;
-        }
-        return overlayRoot != null && overlayRoot.getHeight() > 0
-                ? overlayRoot.getHeight() : dp(MIN_OVERLAY_HEIGHT_DP);
-    }
-
-    private void persistOverlayBounds() {
-        SettingsBridge.putInt(this, "overlay_x", layoutParams.x);
-        SettingsBridge.putInt(this, "overlay_y", layoutParams.y);
-        SettingsBridge.putInt(this, "overlay_width", layoutParams.width);
-        int persistedHeight = menuExpanded && collapsedOverlayHeight > 0
-                ? collapsedOverlayHeight : layoutParams.height;
-        SettingsBridge.putInt(this, "overlay_height", persistedHeight);
-    }
-
-    private int defaultOverlayWidth(int availableWidth) {
-        int minimumWidth = Math.min(dp(MIN_OVERLAY_WIDTH_DP), availableWidth);
-        return Math.min(dp(320), Math.max(minimumWidth, availableWidth - dp(36)));
-    }
-
-    private int defaultOverlayY(int availableHeight) {
-        return Math.max(0, Math.round(availableHeight * 0.66f));
-    }
-
-    private Rect currentSafeBounds() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowMetrics metrics = windowManager.getCurrentWindowMetrics();
-            Rect bounds = metrics.getBounds();
-            Insets insets = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            Rect safeBounds = new Rect(
-                    bounds.left + insets.left,
-                    bounds.top + insets.top,
-                    bounds.right - insets.right,
-                    bounds.bottom - insets.bottom);
-            return normalizedSafeBounds(safeBounds, bounds);
-        }
-
-        Display display = windowManager.getDefaultDisplay();
-        DisplayMetrics metrics = new DisplayMetrics();
-        display.getRealMetrics(metrics);
-        Rect bounds = new Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
-        int leftInset;
-        int topInset;
-        int rightInset;
-        int bottomInset;
-        WindowInsets attachedInsets = overlayRoot == null
-                ? null : overlayRoot.getRootWindowInsets();
-        if (attachedInsets != null) {
-            leftInset = attachedInsets.getStableInsetLeft();
-            topInset = attachedInsets.getStableInsetTop();
-            rightInset = attachedInsets.getStableInsetRight();
-            bottomInset = attachedInsets.getStableInsetBottom();
-        } else {
-            leftInset = 0;
-            topInset = systemBarDimension("status_bar_height");
-            rightInset = 0;
-            bottomInset = 0;
-        }
-
-        DisplayCutout cutout = attachedInsets != null
-                ? attachedInsets.getDisplayCutout() : display.getCutout();
-        if (cutout != null) {
-            leftInset = Math.max(leftInset, cutout.getSafeInsetLeft());
-            topInset = Math.max(topInset, cutout.getSafeInsetTop());
-            rightInset = Math.max(rightInset, cutout.getSafeInsetRight());
-            bottomInset = Math.max(bottomInset, cutout.getSafeInsetBottom());
-        }
-
-        if (attachedInsets == null && getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE) {
-            int navigationWidth = systemBarDimension("navigation_bar_width");
-            if (display.getRotation() == android.view.Surface.ROTATION_270) {
-                leftInset = Math.max(leftInset, navigationWidth);
-            } else {
-                rightInset = Math.max(rightInset, navigationWidth);
-            }
-        } else if (attachedInsets == null) {
-            bottomInset = Math.max(bottomInset,
-                    systemBarDimension("navigation_bar_height"));
-        }
-
-        Rect safeBounds = new Rect(
-                bounds.left + leftInset,
-                bounds.top + topInset,
-                bounds.right - rightInset,
-                bounds.bottom - bottomInset);
-        return normalizedSafeBounds(safeBounds, bounds);
-    }
-
-    private Rect normalizedSafeBounds(Rect candidate, Rect fallback) {
-        if (candidate != null && candidate.width() > 0 && candidate.height() > 0) {
-            return new Rect(candidate);
-        }
-        if (fallback != null && fallback.width() > 0 && fallback.height() > 0) {
-            return new Rect(fallback);
-        }
-        DisplayMetrics metrics = getResources().getDisplayMetrics();
-        return new Rect(0, 0, Math.max(1, metrics.widthPixels),
-                Math.max(1, metrics.heightPixels));
-    }
-
-    private int systemBarDimension(String name) {
-        int resourceId = getResources().getIdentifier(name, "dimen", "android");
-        return resourceId == 0 ? 0 : getResources().getDimensionPixelSize(resourceId);
-    }
-
-    private void resetOverlayBounds() {
-        menuExpanded = false;
-        overlayMenu.setVisibility(View.GONE);
-        hideOverlayColorOptions();
-        Rect safeBounds = currentSafeBounds();
-        int width = defaultOverlayWidth(safeBounds.width());
-        layoutParams.width = width;
-        layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        collapsedOverlayHeight = WindowManager.LayoutParams.WRAP_CONTENT;
-        layoutParams.x = safeBounds.left + Math.max(0, (safeBounds.width() - width) / 2);
-        layoutParams.y = safeBounds.top + defaultOverlayY(safeBounds.height());
-        applyCaptionLineCapacity();
-        renderSubtitleText();
-        reflowTranslationPage();
-        updateEditorChrome();
-        refreshHeader();
-        updateLayout();
-        persistOverlayBounds();
-        overlayRoot.post(() -> {
-            reconcileOverlayPosition();
-            persistOverlayBounds();
-        });
-    }
-
-    private Button menuButton(String label, Runnable action) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        button.setTextColor(new ColorStateList(
-                new int[][]{
-                        new int[]{-android.R.attr.state_enabled},
-                        new int[]{}
-                },
-                new int[]{
-                        Color.argb(105, 224, 244, 232),
-                        Color.rgb(224, 244, 232)
-                }));
-        button.setAllCaps(false);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
-        button.setPadding(dp(8), 0, dp(8), 0);
-        button.setBackground(menuButtonBackground());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                0, dp(48), 1f);
-        params.setMargins(dp(2), 0, dp(2), 0);
-        button.setLayoutParams(params);
-        button.setOnClickListener(view -> action.run());
-        return button;
-    }
-
-    private RippleDrawable menuButtonBackground() {
-        StateListDrawable content = new StateListDrawable();
-        content.addState(new int[]{-android.R.attr.state_enabled},
-                roundedMenuButtonBackground(Color.argb(65, 42, 83, 61)));
-        content.addState(new int[]{},
-                roundedMenuButtonBackground(Color.argb(150, 42, 83, 61)));
-        GradientDrawable mask = roundedMenuButtonBackground(Color.WHITE);
-        return new RippleDrawable(
-                ColorStateList.valueOf(Color.argb(105, 224, 244, 232)),
-                content,
-                mask);
-    }
-
-    private GradientDrawable roundedMenuButtonBackground(int color) {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
-        background.setCornerRadius(dp(7));
-        return background;
-    }
-
-    private LinearLayout menuRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
-    }
-
-    private LinearLayout.LayoutParams marginTop(int top) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT);
-        params.topMargin = top;
-        return params;
     }
 
     private void openControlApp() {
@@ -1082,302 +473,54 @@ public final class SubtitleOverlayService extends Service {
         startActivity(intent);
     }
 
-    private void toggleOverlayMenu() {
-        menuExpanded = !menuExpanded;
-        if (menuExpanded) {
-            collapsedOverlayHeight = layoutParams.height > 0
-                    ? layoutParams.height : WindowManager.LayoutParams.WRAP_CONTENT;
-            layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        } else {
-            layoutParams.height = collapsedOverlayHeight;
-        }
-        if (!menuExpanded) {
-            hideOverlayColorOptions();
-        }
-        overlayMenu.setVisibility(menuExpanded ? View.VISIBLE : View.GONE);
-        applyCaptionLineCapacity();
-        renderSubtitleText();
-        reflowTranslationPage();
-        updateEditorChrome();
-        refreshHeader();
-        updateLayout();
-        overlayRoot.post(this::reconcileOverlayPosition);
-    }
-
-    private void toggleOverlayLock() {
-        locked = !locked;
-        SettingsBridge.putBoolean(this, "locked", locked);
-        if (locked) {
-            menuExpanded = false;
-            overlayMenu.setVisibility(View.GONE);
-            hideOverlayColorOptions();
-            layoutParams.height = collapsedOverlayHeight;
-            applyCaptionLineCapacity();
-            renderSubtitleText();
-            reflowTranslationPage();
-        }
-        applyLockStateToWindow();
-        refreshHeader();
-        startOverlayForeground();
-        overlayRoot.post(this::reconcileOverlayPosition);
-    }
-
-    private void applyLockStateToWindow() {
-        if (layoutParams == null) {
-            return;
-        }
-        if (appForeground) {
-            layoutParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            layoutParams.alpha = 1f;
-            updateEditorChrome();
-            updateLayout();
-            return;
-        }
-        if (locked) {
-            layoutParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            layoutParams.alpha = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    ? CLICK_THROUGH_ALPHA : 1f;
-        } else {
-            layoutParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            layoutParams.alpha = 1f;
-        }
-        updateEditorChrome();
-        updateLayout();
-    }
-
-    private void updateEditorChrome() {
-        if (overlayRoot == null) {
-            return;
-        }
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.TRANSPARENT);
-        background.setCornerRadius(dp(5));
-        boolean editorVisible = menuExpanded && !locked;
-        if (editorVisible) {
-            background.setStroke(dp(2), Color.argb(220, 77, 216, 164));
-        }
-        overlayRoot.setBackground(background);
-        if (headerView != null) {
-            headerView.setVisibility(editorVisible ? View.VISIBLE : View.GONE);
-        }
-        if (lockButton != null) {
-            lockButton.setText(locked ? "解锁" : "固定");
-            lockButton.setContentDescription(locked
-                    ? "解锁字幕" : "固定字幕并启用点击穿透");
-        }
-    }
-
-    private void applyAppForegroundVisibility() {
-        if (!overlayAttached || overlayRoot == null) {
-            return;
-        }
-        overlayRoot.setVisibility(appForeground ? View.INVISIBLE : View.VISIBLE);
-        applyLockStateToWindow();
-    }
-
-    private void changeFontSize(int delta) {
-        activeFontSize = Math.max(18, Math.min(42, activeFontSize + delta));
-        SettingsBridge.putInt(this, "font_size", activeFontSize);
-        applyCaptionAppearance();
-        renderSubtitleText();
-        reflowTranslationPage();
-        updateLayout();
-    }
-
-    private void updateFontSizeButtonState() {
-        if (decreaseFontButton != null) {
-            decreaseFontButton.setEnabled(activeFontSize > 18);
-        }
-        if (increaseFontButton != null) {
-            increaseFontButton.setEnabled(activeFontSize < 42);
-        }
-    }
-
-    private void toggleOverlayColorOptions() {
-        overlayColorsExpanded = !overlayColorsExpanded;
-        if (overlayColorsExpanded) {
-            rebuildOverlayColorOptions();
-        }
-        overlayColorOptions.setVisibility(overlayColorsExpanded ? View.VISIBLE : View.GONE);
-        updateLayout();
-        overlayRoot.post(() -> {
-            if (overlayColorsExpanded && !activeCustomColor) {
-                int swatchStep = dp(52);
-                int viewportCenter = Math.max(0, overlayColorOptions.getWidth() / 2);
-                overlayColorOptions.smoothScrollTo(
-                        Math.max(0, activeColorIndex * swatchStep - viewportCenter), 0);
-            }
-            reconcileOverlayPosition();
-        });
-    }
-
-    private void hideOverlayColorOptions() {
-        overlayColorsExpanded = false;
-        if (overlayColorOptions != null) {
-            overlayColorOptions.setVisibility(View.GONE);
-        }
-    }
-
-    private void rebuildOverlayColorOptions() {
-        if (overlayColorOptions == null) {
-            return;
-        }
-        overlayColorOptions.removeAllViews();
-        int swatchSize = dp(48);
-        int swatchGap = dp(4);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        for (int index = 0; index < SubtitleColorPalette.PRESET_COLORS.length; index++) {
-            final int selectedIndex = index;
-            boolean selected = !activeCustomColor && activeColorIndex == index;
-            String colorName = SubtitleColorPalette.nameForIndex(index);
-            Button swatch = new Button(this);
-            swatch.setText("");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                swatch.setContentDescription(colorName);
-                swatch.setStateDescription(selected ? "已选择" : null);
-            } else {
-                swatch.setContentDescription(selected ? colorName + "，已选择" : colorName);
-            }
-            swatch.setSelected(selected);
-            swatch.setMinWidth(0);
-            swatch.setMinimumWidth(0);
-            swatch.setMinHeight(swatchSize);
-            swatch.setMinimumHeight(swatchSize);
-            swatch.setPadding(0, 0, 0, 0);
-            swatch.setBackground(overlayColorSwatchBackground(
-                    SubtitleColorPalette.colorForIndex(index), selected));
-            swatch.setOnClickListener(view -> selectOverlayPresetColor(selectedIndex));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    swatchSize, swatchSize);
-            params.setMargins(index == 0 ? 0 : swatchGap, 0, 0, 0);
-            row.addView(swatch, params);
-        }
-        overlayColorOptions.addView(row, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-    }
-
-    private GradientDrawable overlayColorSwatchBackground(int color, boolean selected) {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
-        background.setCornerRadius(dp(6));
-        int border = selected ? Color.rgb(224, 244, 232)
-                : (SubtitleColorPalette.isLight(color)
-                ? Color.rgb(60, 84, 70) : Color.argb(190, 255, 255, 255));
-        background.setStroke(dp(selected ? 2 : 1), border);
-        return background;
-    }
-
-    private void selectOverlayPresetColor(int index) {
-        activeColorIndex = SubtitleColorPalette.clampIndex(index);
-        activeSubtitleColor = SubtitleColorPalette.colorForIndex(activeColorIndex);
-        activeCustomColor = false;
-        SettingsBridge.putInt(this, SubtitleColorPalette.PREF_INDEX, activeColorIndex);
-        SettingsBridge.putInt(this, SubtitleColorPalette.PREF_COLOR, activeSubtitleColor);
-        SettingsBridge.putBoolean(this, SubtitleColorPalette.PREF_IS_CUSTOM, false);
-        applyCaptionAppearance();
-        hideOverlayColorOptions();
-        updateLayout();
-        overlayRoot.post(this::reconcileOverlayPosition);
-    }
-
     private void toggleAudioSource() {
         audioSource = "internal".equals(audioSource) ? "microphone" : "internal";
-        SettingsBridge.putString(this, "audio_source", audioSource);
+        SettingsBridge.putString(this, AppSettings.PREF_AUDIO_SOURCE, audioSource);
         recognitionStatus = "音源已切换，请在 App 中重新开始识别";
         stopRecognition();
         stopTranslation();
         stopMediaProjection();
-        publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
+        publishRecognitionRuntime(CaptureState.RUNTIME_STOPPED, "", false);
         startOverlayForeground();
         refreshHeader();
-    }
-
-    private void toggleSubtitleDisplayOrder() {
-        translationOnTop = !translationOnTop;
-        SettingsBridge.putBoolean(this, MainActivity.PREF_TRANSLATION_ON_TOP,
-                translationOnTop);
-        applySubtitleDisplayOrder();
-        updateLayout();
-        overlayRoot.post(this::reconcileOverlayPosition);
-    }
-
-    private void applySubtitleDisplayOrder() {
-        if (captionStack == null || subtitleView == null || translationView == null) {
-            return;
-        }
-        if (orderButton != null) {
-            orderButton.setContentDescription(translationOnTop
-                    ? "当前翻译在上，点击切换为原文在上"
-                    : "当前原文在上，点击切换为翻译在上");
-            orderButton.setTooltipText(orderButton.getContentDescription());
-        }
-        int desiredTranslationIndex = translationOnTop ? 0 : 1;
-        int desiredSubtitleIndex = translationOnTop ? 1 : 0;
-        if (captionStack.indexOfChild(translationView) == desiredTranslationIndex
-                && captionStack.indexOfChild(subtitleView) == desiredSubtitleIndex) {
-            return;
-        }
-        captionStack.removeView(subtitleView);
-        captionStack.removeView(translationView);
-        if (translationOnTop) {
-            captionStack.addView(translationView);
-            captionStack.addView(subtitleView);
-        } else {
-            captionStack.addView(subtitleView);
-            captionStack.addView(translationView);
-        }
     }
 
     private void applyIntent(Intent intent) {
         appForeground = intent != null
                 && intent.getBooleanExtra(EXTRA_APP_FOREGROUND, appForeground);
         updateAppForegroundToken(intent);
-        String fallbackText = preferences.getString("preview_text", "现在开始说话，识别结果会显示在这里。");
+        String fallbackText = preferences.getString(AppSettings.PREF_PREVIEW_TEXT, "现在开始说话，识别结果会显示在这里。");
         String subtitle = intent == null ? fallbackText : intent.getStringExtra(EXTRA_TEXT);
         if (subtitle == null || subtitle.trim().isEmpty()) {
             subtitle = fallbackText;
         }
         int size = intent == null
-                ? preferences.getInt("font_size", 26)
-                : intent.getIntExtra(EXTRA_FONT_SIZE, preferences.getInt("font_size", 26));
+                ? preferences.getInt(AppSettings.PREF_FONT_SIZE, 26)
+                : intent.getIntExtra(EXTRA_FONT_SIZE, preferences.getInt(AppSettings.PREF_FONT_SIZE, 26));
         int persistedColorIndex = SettingsBridge.getInt(this,
                 SubtitleColorPalette.PREF_INDEX, 0);
         int fallbackColor = SettingsBridge.getInt(this, SubtitleColorPalette.PREF_COLOR,
                 SubtitleColorPalette.colorForIndex(persistedColorIndex));
         int color = intent == null ? fallbackColor : intent.getIntExtra(EXTRA_COLOR, fallbackColor);
-        activeFontSize = Math.max(18, Math.min(42, size));
-        activeColorIndex = SubtitleColorPalette.clampIndex(persistedColorIndex);
-        activeSubtitleColor = color;
-        activeCustomColor = SettingsBridge.getBoolean(this,
+        boolean customColor = SettingsBridge.getBoolean(this,
                 SubtitleColorPalette.PREF_IS_CUSTOM, false);
-        activeTextShadow = intent == null
-                ? SettingsBridge.getBoolean(this, MainActivity.PREF_TEXT_SHADOW_ENABLED, true)
+        boolean textShadow = intent == null
+                ? SettingsBridge.getBoolean(this, AppSettings.PREF_TEXT_SHADOW_ENABLED, true)
                 : intent.getBooleanExtra(EXTRA_TEXT_SHADOW_ENABLED,
-                SettingsBridge.getBoolean(this, MainActivity.PREF_TEXT_SHADOW_ENABLED, true));
-        locked = intent == null
-                ? preferences.getBoolean("locked", false)
-                : intent.getBooleanExtra(EXTRA_LOCKED, preferences.getBoolean("locked", false));
-        if (locked) {
-            menuExpanded = false;
-            overlayMenu.setVisibility(View.GONE);
-            hideOverlayColorOptions();
-            applyCaptionLineCapacity();
-            renderSubtitleText();
-            reflowTranslationPage();
-        }
-        applyLockStateToWindow();
+                SettingsBridge.getBoolean(this, AppSettings.PREF_TEXT_SHADOW_ENABLED, true));
+        boolean locked = intent == null
+                ? preferences.getBoolean(AppSettings.PREF_LOCKED, false)
+                : intent.getBooleanExtra(EXTRA_LOCKED, preferences.getBoolean(AppSettings.PREF_LOCKED, false));
         translationEnabled = intent == null
-                ? preferences.getBoolean("translation_enabled", false)
+                ? preferences.getBoolean(AppSettings.PREF_TRANSLATION_ENABLED, false)
                 : intent.getBooleanExtra(EXTRA_TRANSLATION_ENABLED,
-                preferences.getBoolean("translation_enabled", false));
+                preferences.getBoolean(AppSettings.PREF_TRANSLATION_ENABLED, false));
         boolean persistedTranslationOnTop = SettingsBridge.getBoolean(this,
-                MainActivity.PREF_TRANSLATION_ON_TOP, false);
-        translationOnTop = intent == null
+                AppSettings.PREF_TRANSLATION_ON_TOP, false);
+        boolean translationOnTop = intent == null
                 ? persistedTranslationOnTop
                 : intent.getBooleanExtra(EXTRA_TRANSLATION_ON_TOP,
                 persistedTranslationOnTop);
-        applySubtitleDisplayOrder();
         String translation = intent == null ? null : intent.getStringExtra(EXTRA_TRANSLATION_TEXT);
         if (translation != null) {
             lastTranslationText = translation.trim();
@@ -1388,19 +531,19 @@ public final class SubtitleOverlayService extends Service {
         String requestedTranslationModel = intent == null ? null
                 : intent.getStringExtra(EXTRA_TRANSLATION_MODEL);
         translationModel = requestedTranslationModel == null
-                ? preferences.getString("translation_model_id", "") : requestedTranslationModel;
+                ? preferences.getString(AppSettings.PREF_TRANSLATION_MODEL, "") : requestedTranslationModel;
         String requestedInputLanguage = intent == null ? null
                 : intent.getStringExtra(EXTRA_INPUT_LANGUAGE);
         inputLanguage = normalizeInputLanguage(requestedInputLanguage == null
-                ? preferences.getString("input_language", "auto") : requestedInputLanguage);
+                ? preferences.getString(AppSettings.PREF_INPUT_LANGUAGE, "auto") : requestedInputLanguage);
         String requestedTargetLanguage = intent == null ? null
                 : intent.getStringExtra(EXTRA_TARGET_LANGUAGE);
         targetLanguage = requestedTargetLanguage == null
-                ? preferences.getString("target_language", "zh-CN") : requestedTargetLanguage;
+                ? preferences.getString(AppSettings.PREF_TARGET_LANGUAGE, "zh-CN") : requestedTargetLanguage;
         String requestedAudioSource = intent == null ? null
                 : intent.getStringExtra(EXTRA_AUDIO_SOURCE);
         audioSource = requestedAudioSource == null
-                ? preferences.getString("audio_source", "microphone") : requestedAudioSource;
+                ? preferences.getString(AppSettings.PREF_AUDIO_SOURCE, "microphone") : requestedAudioSource;
         if (targetLanguage == null || targetLanguage.trim().isEmpty()) {
             targetLanguage = "zh-CN";
         }
@@ -1411,129 +554,51 @@ public final class SubtitleOverlayService extends Service {
         if (!translationInFlight) {
             setSubtitleText(subtitle);
         }
-        applyCaptionAppearance();
-        refreshHeader();
         updateTranslationView();
+        overlayWindow.setAppearance(size, persistedColorIndex, color, customColor, textShadow);
+        overlayWindow.setLocked(locked);
+        overlayWindow.setTranslationOnTop(translationOnTop);
+        applyAppForegroundVisibility();
+        refreshHeader();
     }
 
-    /** Updates only visual properties so live text and model sessions remain untouched. */
+    /** Applies appearance and, while idle, the user's preview text. */
     private void applyAppearanceIntent(Intent intent) {
         int persistedColorIndex = SettingsBridge.getInt(this,
                 SubtitleColorPalette.PREF_INDEX, 0);
         int fallbackColor = SettingsBridge.getInt(this, SubtitleColorPalette.PREF_COLOR,
                 SubtitleColorPalette.colorForIndex(persistedColorIndex));
-        int size = intent == null ? activeFontSize
-                : intent.getIntExtra(EXTRA_FONT_SIZE, activeFontSize);
+        int size = intent == null ? overlayWindow.fontSize()
+                : intent.getIntExtra(EXTRA_FONT_SIZE, overlayWindow.fontSize());
         int color = intent == null ? fallbackColor
                 : intent.getIntExtra(EXTRA_COLOR, fallbackColor);
         boolean textShadow = intent == null
-                ? activeTextShadow
+                ? overlayWindow.textShadowEnabled()
                 : intent.getBooleanExtra(EXTRA_TEXT_SHADOW_ENABLED,
-                SettingsBridge.getBoolean(this, MainActivity.PREF_TEXT_SHADOW_ENABLED, true));
-        activeFontSize = Math.max(18, Math.min(42, size));
-        activeColorIndex = SubtitleColorPalette.clampIndex(persistedColorIndex);
-        activeCustomColor = SettingsBridge.getBoolean(this,
+                SettingsBridge.getBoolean(this, AppSettings.PREF_TEXT_SHADOW_ENABLED, true));
+        boolean customColor = SettingsBridge.getBoolean(this,
                 SubtitleColorPalette.PREF_IS_CUSTOM, false);
-        activeSubtitleColor = color;
-        activeTextShadow = textShadow;
-        applyCaptionAppearance();
-        renderSubtitleText();
-        reflowTranslationPage();
+        if (recognitionController == null && !captureStopGuard.isStopping()
+                && intent != null && intent.hasExtra(EXTRA_TEXT)) {
+            setSubtitleText(intent.getStringExtra(EXTRA_TEXT));
+        }
+        overlayWindow.setAppearance(size, persistedColorIndex, color, customColor, textShadow);
         refreshHeader();
-        updateLayout();
-        overlayRoot.post(this::reconcileOverlayPosition);
     }
 
     private void updateTranslationView() {
-        if (translationEnabled) {
-            if (lastTranslationText.isEmpty() && !menuExpanded) {
-                translationView.setText("");
-                translationView.setVisibility(View.GONE);
-                applyCaptionLineCapacity();
-                return;
-            }
-            translationView.setVisibility(View.VISIBLE);
-            if (!lastTranslationText.isEmpty()) {
-                translationView.setText(lastTranslationText);
-            } else if (!translationStatus.isEmpty()) {
-                translationView.setText("翻译 · " + translationStatus);
-            } else if (translationModel != null && !translationModel.trim().isEmpty()) {
-                translationView.setText("翻译已开启 · 等待本地识别（目标：" + targetLanguage + "）");
-            } else {
-                translationView.setText("翻译已开启 · 尚未选择可用翻译模型（目标：" + targetLanguage + "）");
-            }
+        if (overlayWindow == null) {
+            return;
+        }
+        String placeholder;
+        if (!translationStatus.isEmpty()) {
+            placeholder = "翻译 · " + translationStatus;
+        } else if (translationModel != null && !translationModel.trim().isEmpty()) {
+            placeholder = "翻译已开启 · 等待本地识别（目标：" + targetLanguage + "）";
         } else {
-            translationView.setVisibility(View.GONE);
+            placeholder = "翻译已开启 · 尚未选择可用翻译模型（目标：" + targetLanguage + "）";
         }
-        applyCaptionLineCapacity();
-    }
-
-    private void applyCaptionAppearance() {
-        if (subtitleView == null || translationView == null) {
-            return;
-        }
-        subtitleView.setTextColor(activeSubtitleColor);
-        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, activeFontSize);
-        translationView.setTextColor(Color.argb(225, Color.red(activeSubtitleColor),
-                Color.green(activeSubtitleColor), Color.blue(activeSubtitleColor)));
-        translationView.setTextSize(TypedValue.COMPLEX_UNIT_SP,
-                Math.max(14, Math.round(activeFontSize * 0.78f)));
-        applyTextShadow(headerView, 3, 0, 1, Color.argb(220, 0, 0, 0));
-        applyTextShadow(subtitleView, 6, 1, 2, Color.argb(230, 0, 0, 0));
-        applyTextShadow(translationView, 4, 1, 1, Color.argb(220, 0, 0, 0));
-        updateFontSizeButtonState();
-        applyCaptionLineCapacity();
-    }
-
-    private void applyTextShadow(TextView view, int radiusDp, int dxDp, int dyDp, int color) {
-        if (view == null) {
-            return;
-        }
-        view.setShadowLayer(activeTextShadow ? dp(radiusDp) : 0f,
-                activeTextShadow ? dp(dxDp) : 0f,
-                activeTextShadow ? dp(dyDp) : 0f,
-                activeTextShadow ? color : Color.TRANSPARENT);
-    }
-
-    private void applyCaptionLineCapacity() {
-        if (subtitleView == null || translationView == null) {
-            return;
-        }
-        if (menuExpanded) {
-            subtitleView.setMaxLines(1);
-            translationView.setMaxLines(1);
-            subtitleView.setEllipsize(TextUtils.TruncateAt.START);
-            translationView.setEllipsize(TextUtils.TruncateAt.START);
-            return;
-        }
-        subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        translationView.setEllipsize(TextUtils.TruncateAt.END);
-        int effectiveHeight = menuExpanded && collapsedOverlayHeight > 0
-                ? collapsedOverlayHeight
-                : (layoutParams != null ? layoutParams.height : 0);
-        if (effectiveHeight <= 0) {
-            subtitleView.setMaxLines(3);
-            translationView.setMaxLines(TRANSLATION_MAX_LINES);
-            return;
-        }
-        int available = Math.max(dp(36), effectiveHeight
-                - overlayRoot.getPaddingTop() - overlayRoot.getPaddingBottom());
-        int subtitleLineHeight = Math.max(1, subtitleView.getLineHeight());
-        if (!translationEnabled || lastTranslationText.isEmpty()) {
-            subtitleView.setMaxLines(Math.max(1, Math.min(12,
-                    available / subtitleLineHeight)));
-            translationView.setMaxLines(1);
-            return;
-        }
-        int translationLineHeight = Math.max(1, translationView.getLineHeight());
-        int subtitleBudget = Math.round(available * 0.56f);
-        int subtitleLines = Math.max(1, Math.min(10, subtitleBudget / subtitleLineHeight));
-        int translationBudget = Math.max(translationLineHeight,
-                available - subtitleLines * subtitleLineHeight);
-        int translationLines = Math.max(1, Math.min(8,
-                translationBudget / translationLineHeight));
-        subtitleView.setMaxLines(subtitleLines);
-        translationView.setMaxLines(translationLines);
+        overlayWindow.setTranslation(translationEnabled, lastTranslationText, placeholder);
     }
 
     private void configureTranslation(Intent intent) {
@@ -1642,27 +707,28 @@ public final class SubtitleOverlayService extends Service {
         translationProductionControl.onConfigurationChanged();
         translationStatus = "加载模型";
         updateTranslationView();
+        restoreRecognitionPrefixForTranslation();
         createTranslationController();
     }
 
     private void configureRemoteTranslation(RemoteApiFormat apiFormat) {
         boolean openAi = apiFormat == RemoteApiFormat.OPENAI_RESPONSES;
         String apiUrl = SettingsBridge.getString(this, openAi
-                        ? MainActivity.PREF_OPENAI_TRANSLATION_BASE_URL
-                        : MainActivity.PREF_REMOTE_TRANSLATION_API_URL,
-                openAi ? MainActivity.DEFAULT_OPENAI_TRANSLATION_BASE_URL
-                        : MainActivity.DEFAULT_REMOTE_TRANSLATION_API_URL);
+                        ? AppSettings.PREF_OPENAI_TRANSLATION_BASE_URL
+                        : AppSettings.PREF_REMOTE_TRANSLATION_API_URL,
+                openAi ? AppSettings.DEFAULT_OPENAI_TRANSLATION_BASE_URL
+                        : AppSettings.DEFAULT_REMOTE_TRANSLATION_API_URL);
         String model = SettingsBridge.getString(this, openAi
-                        ? MainActivity.PREF_OPENAI_TRANSLATION_MODEL
-                        : MainActivity.PREF_REMOTE_TRANSLATION_MODEL,
-                openAi ? MainActivity.DEFAULT_OPENAI_TRANSLATION_MODEL
-                        : MainActivity.DEFAULT_REMOTE_TRANSLATION_MODEL);
+                        ? AppSettings.PREF_OPENAI_TRANSLATION_MODEL
+                        : AppSettings.PREF_REMOTE_TRANSLATION_MODEL,
+                openAi ? AppSettings.DEFAULT_OPENAI_TRANSLATION_MODEL
+                        : AppSettings.DEFAULT_REMOTE_TRANSLATION_MODEL);
         String apiKey = SettingsBridge.getString(this, openAi
-                ? MainActivity.PREF_OPENAI_TRANSLATION_API_KEY
-                : MainActivity.PREF_REMOTE_TRANSLATION_API_KEY, "");
+                ? AppSettings.PREF_OPENAI_TRANSLATION_API_KEY
+                : AppSettings.PREF_REMOTE_TRANSLATION_API_KEY, "");
         boolean disableReasoning = SettingsBridge.getBoolean(this, openAi
-                        ? MainActivity.PREF_OPENAI_TRANSLATION_DISABLE_REASONING
-                        : MainActivity.PREF_REMOTE_TRANSLATION_DISABLE_REASONING,
+                        ? AppSettings.PREF_OPENAI_TRANSLATION_DISABLE_REASONING
+                        : AppSettings.PREF_REMOTE_TRANSLATION_DISABLE_REASONING,
                 true);
         apiUrl = apiUrl == null ? "" : apiUrl.trim();
         model = model == null ? "" : model.trim();
@@ -1692,7 +758,26 @@ public final class SubtitleOverlayService extends Service {
         translationProductionControl.onConfigurationChanged();
         translationStatus = "连接远程模型";
         updateTranslationView();
+        restoreRecognitionPrefixForTranslation();
         createTranslationController();
+    }
+
+    private void restoreRecognitionPrefixForTranslation() {
+        if (!semanticStableBatching || stableSourceBuffer.stableText().isEmpty()) {
+            return;
+        }
+        // ASR keeps its session when only translation changes. Its promoted
+        // prefix will not be emitted again, so seed the new semantic buffer.
+        List<String> ready = semanticTranslationBuffer.offerStable(
+                stableSourceBuffer.stableText(), false, stableTranslationMaximumCharacters());
+        for (int index = 0; index < ready.size(); index++) {
+            queueRecognizedTranslation(ready.get(index), true,
+                    "translation-prefix:" + translationGeneration + ":" + index, false);
+        }
+        if (!semanticTranslationBuffer.pendingText().isEmpty()) {
+            scheduleStablePendingDrain(semanticTranslationBuffer.pendingText(),
+                    SystemClock.elapsedRealtime());
+        }
     }
 
     private void createTranslationController() {
@@ -1715,7 +800,7 @@ public final class SubtitleOverlayService extends Service {
                             translationStatus = conciseTranslationStatus(status);
                             if (lastTranslationText.isEmpty()) {
                                 updateTranslationView();
-                                updateLayout();
+                                overlayWindow.updateLayout();
                             }
                             if ("翻译就绪".equals(status) && !translationInFlight
                                     && translationRequests.hasPending()) {
@@ -1809,7 +894,7 @@ public final class SubtitleOverlayService extends Service {
                             activeTranslationControllerRequestId = -1L;
                             supersededTranslationDraftRequestId = -1L;
                             updateTranslationView();
-                            updateLayout();
+                            overlayWindow.updateLayout();
                             long delayMs = supersededDraft || translationRequests.hasStable()
                                     ? 0L : (translationRequests.hasPending()
                                     ? DRAFT_TRANSLATION_RESULT_HOLD_MS
@@ -1866,7 +951,7 @@ public final class SubtitleOverlayService extends Service {
                 this::translationFitsPage);
         translationStatus = "正在接收译文";
         updateTranslationView();
-        updateLayout();
+        overlayWindow.updateLayout();
     }
 
     private void handleTranslationFailure(long controllerGeneration, long controllerEpoch,
@@ -1925,7 +1010,7 @@ public final class SubtitleOverlayService extends Service {
                     TranslationRecoveryPolicy.backoffMs(consecutiveTranslationFailures));
         }
         updateTranslationView();
-        updateLayout();
+        overlayWindow.updateLayout();
     }
 
     private void clearActiveTranslationAttempt() {
@@ -1985,8 +1070,9 @@ public final class SubtitleOverlayService extends Service {
                 && intent.getBooleanExtra(EXTRA_RECOGNITION_ENABLED, false);
         if (!requested) {
             stopRecognition();
+            stopTranslation();
             stopMediaProjection();
-            publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
+            publishRecognitionRuntime(CaptureState.RUNTIME_STOPPED, "", false);
             startOverlayForeground();
             recognitionStatus = "";
             refreshHeader();
@@ -1994,23 +1080,13 @@ public final class SubtitleOverlayService extends Service {
         }
         boolean internalAudio = "internal".equals(audioSource);
         if (internalAudio && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            stopRecognition();
-            stopMediaProjection();
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "内部音频需要 Android 10 或更高版本", false);
-            startOverlayForeground();
-            recognitionStatus = "内部音频需要 Android 10+";
-            refreshHeader();
+            rejectRecognitionConfiguration("内部音频需要 Android 10 或更高版本",
+                    "内部音频需要 Android 10+");
             return;
         }
         String modelPath = intent.getStringExtra(EXTRA_ASR_MODEL_PATH);
         if (modelPath == null || modelPath.trim().isEmpty()) {
-            stopRecognition();
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "未选择可用的识别模型", false);
-            startOverlayForeground();
-            recognitionStatus = "未选择模型";
-            refreshHeader();
+            rejectRecognitionConfiguration("未选择可用的识别模型", "未选择模型");
             return;
         }
         File modelFile = new File(modelPath);
@@ -2018,6 +1094,8 @@ public final class SubtitleOverlayService extends Service {
         File modelDirectory = directoryPath == null ? null : new File(directoryPath);
         String engineName = intent.getStringExtra(EXTRA_ASR_ENGINE);
         String format = intent.getStringExtra(EXTRA_ASR_FORMAT);
+        VoiceActivityPolicy.Sensitivity vadSensitivity = VoiceActivityPolicy.sensitivity(
+                intent.getStringExtra(EXTRA_VAD_SENSITIVITY));
         String asrSourceLanguage = intent.getStringExtra(EXTRA_ASR_SOURCE_LANGUAGE);
         List<String> asrLanguages = intent.getStringArrayListExtra(EXTRA_ASR_LANGUAGES);
         long asrCpuMask = CpuCoreSelection.sanitize(
@@ -2026,71 +1104,59 @@ public final class SubtitleOverlayService extends Service {
                                 CpuCoreSelection.ROLE_ASR, engineName)),
                 CpuCoreSelection.defaultMask(CpuCoreSelection.ROLE_ASR, engineName));
         if (!SpeechRecognitionEngine.supports(engineName, format)) {
-            stopRecognition();
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "不支持的识别模型引擎", false);
-            startOverlayForeground();
-            recognitionStatus = "不支持的识别引擎";
-            refreshHeader();
+            rejectRecognitionConfiguration("不支持的识别模型引擎", "不支持的识别引擎");
             return;
         }
         if (!TranslationModelCompatibility.matchesCapabilities(inputLanguage,
                 asrSourceLanguage, asrLanguages)) {
-            stopRecognition();
-            if (internalAudio) {
-                stopMediaProjection();
-            }
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "识别模型不支持输入语言 " + inputLanguage, false);
-            startOverlayForeground();
-            recognitionStatus = "模型语言不兼容";
-            refreshHeader();
+            rejectRecognitionConfiguration("识别模型不支持输入语言 " + inputLanguage,
+                    "模型语言不兼容");
             return;
         }
         if (!modelFile.isFile() || !isModelPathSafe(modelDirectory, modelFile)) {
-            stopRecognition();
-            if (internalAudio) {
-                stopMediaProjection();
-            }
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "识别模型文件不可用", false);
-            startOverlayForeground();
-            recognitionStatus = "模型文件不可用";
-            refreshHeader();
+            rejectRecognitionConfiguration("识别模型文件不可用", "模型文件不可用");
             return;
         }
-        if (recognitionController != null && recognitionController.isRunning()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            rejectRecognitionConfiguration("麦克风权限不可用，请回到设置重新授权",
+                    "需要麦克风权限");
+            return;
+        }
+        if (internalAudio && mediaProjection == null
+                && (intent.getIntExtra(EXTRA_MEDIA_PROJECTION_RESULT_CODE, 0) != Activity.RESULT_OK
+                || intent.getParcelableExtra(EXTRA_MEDIA_PROJECTION_DATA) == null)) {
+            rejectRecognitionConfiguration("缺少系统内部音频授权，请重新开始字幕",
+                    "需要系统内部音频授权");
+            return;
+        }
+        if (!captureStopGuard.isStopping()
+                && recognitionController != null && recognitionController.isRunning()
                 && recognitionController.uses(
                 modelDirectory, modelFile, engineName, format, audioSource,
                 inputLanguage, asrCpuMask)) {
-            publishRecognitionRuntime(MainActivity.RUNTIME_RUNNING,
+            recognitionController.setVadSensitivity(vadSensitivity);
+            publishRecognitionRuntime(CaptureState.RUNTIME_RUNNING,
                     "本地识别正在运行", true);
             return;
         }
+        // Retire the previous recognizer before publishing the new FGS type:
+        // stopRecognition resets activeForegroundCaptureType.
+        stopRecognition();
         if (!promoteForegroundForCapture(internalAudio)) {
-            stopRecognition();
-            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                    "无法启动音频前台服务", false);
-            recognitionStatus = "无法启动音频前台服务";
-            refreshHeader();
+            rejectRecognitionConfiguration("无法启动音频前台服务", "无法启动音频前台服务");
             return;
         }
         if (internalAudio) {
             if (!ensureMediaProjection(intent)) {
-                stopRecognition();
-                publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
-                        "缺少系统内部音频授权", false);
-                startOverlayForeground();
-                recognitionStatus = "需要系统内部音频授权";
-                refreshHeader();
+                rejectRecognitionConfiguration("缺少系统内部音频授权", "需要系统内部音频授权");
                 return;
             }
         } else {
             stopMediaProjection();
         }
-        stopRecognition();
         final long controllerGeneration = recognitionGeneration;
-        publishRecognitionRuntime(MainActivity.RUNTIME_STARTING,
+        publishRecognitionRuntime(CaptureState.RUNTIME_STARTING,
                 "正在加载本地识别模型", true);
         recognitionStatus = "加载模型";
         refreshHeader();
@@ -2121,11 +1187,11 @@ public final class SubtitleOverlayService extends Service {
                             if (drainingRecognitionController != null) {
                                 return;
                             }
-                            recognitionStatus = conciseRecognitionStatus(status);
+                            recognitionStatus = OverlayWindow.conciseRecognitionStatus(status);
                             boolean loading = status != null && status.startsWith("正在加载");
                             publishRecognitionRuntime(loading
-                                            ? MainActivity.RUNTIME_STARTING
-                                            : MainActivity.RUNTIME_RUNNING,
+                                            ? CaptureState.RUNTIME_STARTING
+                                            : CaptureState.RUNTIME_RUNNING,
                                     loading ? "正在加载本地识别模型" : "本地识别正在运行",
                                     true);
                             refreshHeader();
@@ -2178,7 +1244,7 @@ public final class SubtitleOverlayService extends Service {
                                 DiagnosticTrace.asrResolved(eventKey, endpointReason,
                                         completeSource.isEmpty() ? finalDisplay : completeSource);
                                 setSubtitleText(finalDisplay);
-                                updateLayout();
+                                overlayWindow.updateLayout();
                             } else {
                                 stableSourceBuffer.append(stableDelta);
                                 completeSource = "";
@@ -2254,7 +1320,7 @@ public final class SubtitleOverlayService extends Service {
                             if (failedInternalAudio) {
                                 stopMediaProjection();
                             }
-                            publishRecognitionRuntime(MainActivity.RUNTIME_ERROR,
+                            publishRecognitionRuntime(CaptureState.RUNTIME_ERROR,
                                     "识别失败：" + message, false);
                             startOverlayForeground();
                             recognitionStatus = "识别失败";
@@ -2263,11 +1329,25 @@ public final class SubtitleOverlayService extends Service {
                             refreshHeader();
                             setSubtitleText("识别失败：" + message);
                             updateTranslationView();
-                            updateLayout();
+                            overlayWindow.updateLayout();
                         });
                     }
                 });
+        recognitionController.setVadSensitivity(vadSensitivity);
         recognitionController.start();
+    }
+
+    private void rejectRecognitionConfiguration(String message, String status) {
+        stopRecognition();
+        stopTranslation();
+        stopMediaProjection();
+        publishRecognitionRuntime(CaptureState.RUNTIME_ERROR, message, false);
+        recognitionStatus = status;
+        translationStatus = "等待本地识别";
+        clearTranslationHistory();
+        updateTranslationView();
+        startOverlayForeground();
+        refreshHeader();
     }
 
     private void publishRecognitionRuntime(String state, String message, boolean enabled) {
@@ -2372,7 +1452,7 @@ public final class SubtitleOverlayService extends Service {
                     draftTranslationMaximumCharacters()) : text;
             queueRecognizedTranslation(requestText, false, eventKey);
         }
-        updateLayout();
+        overlayWindow.updateLayout();
     }
 
     private void offerRemoteTranslationPartial(PendingRemoteTranslationPartial partial) {
@@ -2567,7 +1647,7 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void stopRecognition() {
-        gracefulStopSequence++;
+        captureStopGuard.cancel();
         pendingGracefulRecognitionStopCompletion = null;
         drainingRecognitionController = null;
         recognitionGeneration++;
@@ -2600,7 +1680,10 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private void requestGracefulRecognitionStop(Runnable completion) {
-        pendingGracefulRecognitionStopCompletion = completion;
+        long token = captureStopGuard.begin(activeCaptureGeneration);
+        pendingGracefulRecognitionStopCompletion = captureStopGuard.guard(
+                token, this::currentCaptureGeneration,
+                () -> drainTranslationBeforeStop(token, completion));
         RealtimeRecognitionController controller = recognitionController;
         if (controller == null) {
             runPendingGracefulRecognitionStopCompletion();
@@ -2634,28 +1717,31 @@ public final class SubtitleOverlayService extends Service {
         }
     }
 
-    private void drainTranslationBeforeStop(Runnable completion) {
-        long token = ++gracefulStopSequence;
+    private long currentCaptureGeneration() {
+        return SettingsBridge.getCaptureState(this).generation;
+    }
+
+    private void drainTranslationBeforeStop(long token, Runnable completion) {
         flushPendingTranslationForStop();
         long deadline = SystemClock.elapsedRealtime() + GRACEFUL_TRANSLATION_DRAIN_MS;
         Runnable poll = new Runnable() {
             @Override
             public void run() {
-                if (token != gracefulStopSequence) {
-                    return;
-                }
                 boolean pending = translationInFlight || translationRequests.hasPending()
                         || !semanticTranslationBuffer.pendingText().isEmpty();
                 if (translationEnabled && pending
                         && SystemClock.elapsedRealtime() < deadline) {
-                    mainHandler.postDelayed(this, GRACEFUL_TRANSLATION_POLL_MS);
+                    mainHandler.postDelayed(captureStopGuard.guard(
+                            token, SubtitleOverlayService.this::currentCaptureGeneration, this),
+                            GRACEFUL_TRANSLATION_POLL_MS);
                     return;
                 }
                 stopTranslation();
+                captureStopGuard.cancel();
                 completion.run();
             }
         };
-        mainHandler.post(poll);
+        mainHandler.post(captureStopGuard.guard(token, this::currentCaptureGeneration, poll));
     }
 
     private void flushPendingTranslationForStop() {
@@ -2782,8 +1868,9 @@ public final class SubtitleOverlayService extends Service {
         translationProductionControl.onConfigurationChanged();
         translationRequests.clear();
         semanticTranslationBuffer.clear();
-        stableSourceBuffer.clear();
-        remoteTranslationResultCache.clear();
+        // A closing worker may still return a result. Keep its cache isolated
+        // from controllers created for the next model/language configuration.
+        remoteTranslationResultCache = new ExactTranslationCache(64);
         droppedStableTranslationRequests = 0L;
         draftTranslationGate.reset();
         activeTranslationSource = "";
@@ -2824,10 +1911,6 @@ public final class SubtitleOverlayService extends Service {
             return;
         }
         if (stable) {
-            if (translationInFlight && activeTranslationStable
-                    && normalized.equals(activeTranslationSource)) {
-                return;
-            }
             if (translationInFlight && !activeTranslationStable) {
                 // A complete sentence arrived: the in-flight draft no longer matters.
                 // Abort it (remote requests are cancelled outright) and clear its UI
@@ -2916,7 +1999,7 @@ public final class SubtitleOverlayService extends Service {
         }
         translationStatus = "正在翻译";
         updateTranslationView();
-        updateLayout();
+        overlayWindow.updateLayout();
         String current = text.trim();
         activeTranslationSource = current;
         activeTranslationRequestGeneration = translationRequestGeneration;
@@ -3066,86 +2149,32 @@ public final class SubtitleOverlayService extends Service {
 
     private void setSubtitleText(String text) {
         lastRecognitionText = text == null ? "" : text.trim();
-        renderSubtitleText();
+        overlayWindow.setRecognitionText(lastRecognitionText);
     }
 
-    private void renderSubtitleText() {
-        float fontPixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, activeFontSize,
-                getResources().getDisplayMetrics());
-        int availableTextWidth = Math.max(1, currentOverlayWidth()
-                - overlayRoot.getPaddingLeft() - overlayRoot.getPaddingRight());
-        int visibleLines = Math.max(1, subtitleView.getMaxLines());
-        int maximumCharacters = Math.max(16, Math.min(160,
-                Math.round((availableTextWidth / Math.max(1f, fontPixels)) * visibleLines)));
-        String display = OverlayCaptionDisplayPolicy.recognitionText(
-                lastRecognitionText, maximumCharacters, menuExpanded);
-        subtitleView.setText(display);
-    }
-
-    private boolean translationFitsPage(String value) {
-        if (translationView == null || overlayRoot == null || value == null || value.isEmpty()) {
-            return true;
-        }
-        int availableTextWidth = Math.max(1, currentOverlayWidth()
-                - overlayRoot.getPaddingLeft() - overlayRoot.getPaddingRight()
-                - translationView.getPaddingLeft() - translationView.getPaddingRight());
-        StaticLayout layout = StaticLayout.Builder.obtain(value, 0, value.length(),
-                        translationView.getPaint(), availableTextWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(translationView.getIncludeFontPadding())
-                .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
-                .build();
-        int lineCapacity = menuExpanded
-                ? collapsedTranslationLineCapacity() : translationView.getMaxLines();
-        return layout.getLineCount() <= Math.max(1, lineCapacity);
+    private boolean translationFitsPage(String text) {
+        return overlayWindow.translationFitsPage(text);
     }
 
     private void reflowTranslationPage() {
-        if (translationView == null) {
+        if (overlayWindow == null) {
             return;
         }
         if (!translationEnabled || lastTranslationText.isEmpty()) {
             updateTranslationView();
             return;
         }
-        if (menuExpanded) {
+        if (overlayWindow.isMenuExpanded()) {
             updateTranslationView();
             return;
         }
-        if (!committedTranslationText.isEmpty()
-                && !translationFitsPage(committedTranslationText)
-                && !latestCommittedTranslationText.isEmpty()) {
-            committedTranslationText = latestCommittedTranslationText;
-        }
+        committedTranslationText = StreamingTranslationHistory.reflowCommitted(
+                committedTranslationText, latestCommittedTranslationText, this::translationFitsPage);
         lastTranslationText = draftTranslationText.isEmpty()
                 ? committedTranslationText
                 : StreamingTranslationHistory.compose(committedTranslationText,
                 draftTranslationText, this::translationFitsPage);
         updateTranslationView();
-    }
-
-    private int collapsedTranslationLineCapacity() {
-        if (translationView == null || subtitleView == null || overlayRoot == null) {
-            return TRANSLATION_MAX_LINES;
-        }
-        int effectiveHeight = collapsedOverlayHeight > 0
-                ? collapsedOverlayHeight : (layoutParams != null ? layoutParams.height : 0);
-        if (effectiveHeight <= 0) {
-            return TRANSLATION_MAX_LINES;
-        }
-        int available = Math.max(dp(36), effectiveHeight
-                - overlayRoot.getPaddingTop() - overlayRoot.getPaddingBottom());
-        int translationLineHeight = Math.max(1, translationView.getLineHeight());
-        if (!translationEnabled) {
-            return 1;
-        }
-        int subtitleLineHeight = Math.max(1, subtitleView.getLineHeight());
-        int subtitleBudget = Math.round(available * 0.56f);
-        int subtitleLines = Math.max(1, Math.min(10,
-                subtitleBudget / subtitleLineHeight));
-        int translationBudget = Math.max(translationLineHeight,
-                available - subtitleLines * subtitleLineHeight);
-        return Math.max(1, Math.min(8, translationBudget / translationLineHeight));
     }
 
     private static boolean isModelPathSafe(File directory, File entry) {
@@ -3160,40 +2189,24 @@ public final class SubtitleOverlayService extends Service {
         }
     }
 
-    private void refreshHeader() {
-        String audioLabel = "internal".equals(audioSource) ? "内部音频" : "麦克风";
-        String state = recognitionStatus == null || recognitionStatus.isEmpty()
-                ? "待机" : conciseRecognitionStatus(recognitionStatus);
-        if (locked) {
-            headerView.setText("已固定 · 点击穿透 · " + state);
-        } else {
-            headerView.setText((menuExpanded ? "编辑中" : "可编辑")
-                    + " · " + state + " · " + audioLabel);
-        }
-    }
-
-    private static String conciseRecognitionStatus(String status) {
-        if (status == null) {
-            return "";
-        }
-        if (status.startsWith("正在加载")) {
-            return "加载模型";
-        }
-        if (status.startsWith("正在识别")) {
-            return "识别中";
-        }
-        if (status.startsWith("正在监听")) {
-            return "识别中";
-        }
-        return status;
-    }
-
     private static String normalizeInputLanguage(String language) {
         if ("zh".equals(language) || "yue".equals(language) || "en".equals(language)
                 || "ja".equals(language) || "ko".equals(language)) {
             return language;
         }
         return "auto";
+    }
+
+    private void refreshHeader() {
+        if (overlayWindow != null) {
+            overlayWindow.setStatus(recognitionStatus, audioSource);
+        }
+    }
+
+    private void applyAppForegroundVisibility() {
+        if (overlayWindow != null) {
+            overlayWindow.setAppForeground(appForeground);
+        }
     }
 
     private static String conciseTranslationStatus(String status) {
@@ -3220,98 +2233,48 @@ public final class SubtitleOverlayService extends Service {
         return UnicodeText.safePrefix(trimmed, 96) + "…";
     }
 
-    private boolean showOverlay() {
-        if (!overlayAttached) {
-            try {
-                windowManager.addView(overlayRoot, layoutParams);
-                overlayAttached = true;
-                overlayRoot.post(this::reconcileOverlayPosition);
-            } catch (RuntimeException error) {
-                handleOverlayWindowFailure("添加悬浮窗失败", error);
-                return false;
-            }
-        } else {
-            updateLayout();
-        }
-        applyAppForegroundVisibility();
-        return overlayAttached;
-    }
-
-    private void reconcileOverlayPosition() {
-        if (!overlayAttached || overlayRoot.getWidth() <= 0 || overlayRoot.getHeight() <= 0) {
-            return;
-        }
-        int oldX = layoutParams.x;
-        int oldY = layoutParams.y;
-        clampOverlayPosition();
-        if (oldX != layoutParams.x || oldY != layoutParams.y) {
-            updateLayout();
-            SettingsBridge.putInt(this, "overlay_x", layoutParams.x);
-            SettingsBridge.putInt(this, "overlay_y", layoutParams.y);
-        }
-    }
-
-    private void clampOverlayPosition() {
-        Rect safeBounds = currentSafeBounds();
-        int overlayWidth = Math.min(safeBounds.width(), currentOverlayWidth());
-        int overlayHeight = Math.min(safeBounds.height(), currentOverlayHeight());
-        int maximumX = Math.max(safeBounds.left, safeBounds.right - overlayWidth);
-        int maximumY = Math.max(safeBounds.top, safeBounds.bottom - overlayHeight);
-        layoutParams.x = Math.max(safeBounds.left, Math.min(maximumX, layoutParams.x));
-        layoutParams.y = Math.max(safeBounds.top, Math.min(maximumY, layoutParams.y));
-    }
-
-    private void updateLayout() {
-        if (overlayAttached) {
-            try {
-                windowManager.updateViewLayout(overlayRoot, layoutParams);
-            } catch (RuntimeException error) {
-                handleOverlayWindowFailure("更新悬浮窗失败", error);
-            }
-        }
-    }
-
     private void hideOverlay() {
-        hideOverlayViewOnly();
-        requestGracefulRecognitionStop(() -> drainTranslationBeforeStop(() -> {
-            stopMediaProjection();
-            activeForegroundCaptureType = 0;
-            publishRecognitionRuntime(MainActivity.RUNTIME_STOPPED, "", false);
+        overlayWindow.hide();
+        final long stopGeneration = activeCaptureGeneration;
+        requestGracefulRecognitionStop(() -> finishCaptureStop(stopGeneration));
+    }
+
+    private void finishCaptureStop(long stopGeneration) {
+        stopMediaProjection();
+        activeForegroundCaptureType = 0;
+        SettingsBridge.publishCaptureRuntime(this, stopGeneration,
+                false, CaptureState.RUNTIME_STOPPED, "");
+        if (!overlayWindow.isAttached()) {
             stopForeground(true);
             stopSelf();
-        }));
+            return;
+        }
+        // SHOW may have attached a new preview while the old capture drained.
+        recognitionStatus = "";
+        refreshHeader();
+        startOverlayForeground();
     }
 
     private void closeOverlayFromMenu() {
         activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                this, false, MainActivity.RUNTIME_STOPPED, "");
+                this, false, CaptureState.RUNTIME_STOPPED, "");
         hideOverlay();
     }
 
     private void handleOverlayWindowFailure(String message, RuntimeException error) {
         Log.e(SCHEDULE_TAG, message, error);
-        hideOverlayViewOnly();
+        overlayWindow.hide();
         activeCaptureGeneration = SettingsBridge.updateCaptureState(
-                this, false, MainActivity.RUNTIME_ERROR, message);
+                this, false, CaptureState.RUNTIME_ERROR, message);
         stopRecognition();
         stopTranslation();
         stopMediaProjection();
         activeForegroundCaptureType = 0;
         recognitionStatus = message;
         translationStatus = "等待本地识别";
-        publishRecognitionRuntime(MainActivity.RUNTIME_ERROR, message, false);
+        publishRecognitionRuntime(CaptureState.RUNTIME_ERROR, message, false);
         stopForeground(true);
         stopSelf();
-    }
-
-    private void hideOverlayViewOnly() {
-        if (overlayAttached) {
-            try {
-                windowManager.removeView(overlayRoot);
-            } catch (RuntimeException ignored) {
-            }
-            overlayAttached = false;
-        }
     }
 
     private void createNotificationChannel() {
@@ -3325,6 +2288,7 @@ public final class SubtitleOverlayService extends Service {
     }
 
     private Notification buildNotification() {
+        boolean locked = overlayWindow != null && overlayWindow.isLocked();
         Intent openApp = new Intent(this, MainActivity.class);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 this,
@@ -3355,7 +2319,4 @@ public final class SubtitleOverlayService extends Service {
         return builder.build();
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
 }

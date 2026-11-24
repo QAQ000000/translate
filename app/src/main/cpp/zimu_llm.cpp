@@ -408,18 +408,7 @@ std::string translate(TranslationState & state, const std::string & source,
         }
         state.last_tokens++;
         const std::string piece = token_to_piece(state.vocabulary, token);
-        for (char value : piece) {
-            if (value == '\n') {
-                if (!result.empty()) {
-                    // The model completed its single-line answer: generation is done.
-                    state.last_eos_reached = true;
-                    state.last_decode_duration_milliseconds = monotonic_milliseconds() - decode_started;
-                    return result;
-                }
-                continue;
-            }
-            result.push_back(value);
-        }
+        result.append(piece);
         llama_batch batch = llama_batch_get_one(const_cast<llama_token *>(&token), 1);
         const int32_t status = llama_decode(state.context, batch);
         if (status != 0) {

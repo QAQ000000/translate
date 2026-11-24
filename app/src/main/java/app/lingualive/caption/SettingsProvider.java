@@ -15,6 +15,7 @@ public final class SettingsProvider extends ContentProvider {
     static final Uri URI = Uri.parse("content://" + AUTHORITY);
     static final String METHOD_PUT = "put";
     static final String METHOD_GET = "get";
+    static final String METHOD_GET_CAPTURE_STATE = "get_capture_state";
     static final String METHOD_UPDATE_CAPTURE_STATE = "update_capture_state";
     static final String METHOD_PUBLISH_CAPTURE_RUNTIME = "publish_capture_runtime";
     static final String EXTRA_TYPE = "type";
@@ -37,21 +38,24 @@ public final class SettingsProvider extends ContentProvider {
         if (key == null || extras == null || getContext() == null) {
             return Bundle.EMPTY;
         }
+        if (METHOD_GET_CAPTURE_STATE.equals(method)) {
+            return "capture".equals(key) ? readCaptureState() : Bundle.EMPTY;
+        }
         if (METHOD_UPDATE_CAPTURE_STATE.equals(method)) {
             if (!"capture".equals(key)) {
                 return Bundle.EMPTY;
             }
             SharedPreferences preferences = getContext()
-                    .getSharedPreferences(MainActivity.PREFS, 0);
-            long generation = preferences.getLong(MainActivity.PREF_CAPTURE_GENERATION, 0L) + 1L;
+                    .getSharedPreferences(AppSettings.PREFS, 0);
+            long generation = preferences.getLong(AppSettings.PREF_CAPTURE_GENERATION, 0L) + 1L;
             preferences.edit()
-                    .putBoolean(MainActivity.PREF_CAPTURE_DESIRED,
+                    .putBoolean(AppSettings.PREF_CAPTURE_DESIRED,
                             extras.getBoolean(EXTRA_DESIRED, false))
-                    .putString(MainActivity.PREF_RECOGNITION_RUNTIME_STATE,
-                            extras.getString(EXTRA_RUNTIME_STATE, MainActivity.RUNTIME_STOPPED))
-                    .putString(MainActivity.PREF_RECOGNITION_RUNTIME_MESSAGE,
+                    .putString(AppSettings.PREF_RECOGNITION_RUNTIME_STATE,
+                            extras.getString(EXTRA_RUNTIME_STATE, CaptureState.RUNTIME_STOPPED))
+                    .putString(AppSettings.PREF_RECOGNITION_RUNTIME_MESSAGE,
                             extras.getString(EXTRA_RUNTIME_MESSAGE, ""))
-                    .putLong(MainActivity.PREF_CAPTURE_GENERATION, generation)
+                    .putLong(AppSettings.PREF_CAPTURE_GENERATION, generation)
                     .commit();
             Bundle result = new Bundle();
             result.putLong(EXTRA_GENERATION, generation);
@@ -62,19 +66,19 @@ public final class SettingsProvider extends ContentProvider {
                 return Bundle.EMPTY;
             }
             SharedPreferences preferences = getContext()
-                    .getSharedPreferences(MainActivity.PREFS, 0);
+                    .getSharedPreferences(AppSettings.PREFS, 0);
             long expectedGeneration = extras.getLong(EXTRA_GENERATION, -1L);
             long currentGeneration = preferences.getLong(
-                    MainActivity.PREF_CAPTURE_GENERATION, 0L);
+                    AppSettings.PREF_CAPTURE_GENERATION, 0L);
             boolean accepted = expectedGeneration == currentGeneration;
             if (accepted) {
                 preferences.edit()
-                        .putBoolean(MainActivity.PREF_CAPTURE_DESIRED,
+                        .putBoolean(AppSettings.PREF_CAPTURE_DESIRED,
                                 extras.getBoolean(EXTRA_DESIRED, false))
-                        .putString(MainActivity.PREF_RECOGNITION_RUNTIME_STATE,
+                        .putString(AppSettings.PREF_RECOGNITION_RUNTIME_STATE,
                                 extras.getString(EXTRA_RUNTIME_STATE,
-                                        MainActivity.RUNTIME_STOPPED))
-                        .putString(MainActivity.PREF_RECOGNITION_RUNTIME_MESSAGE,
+                                        CaptureState.RUNTIME_STOPPED))
+                        .putString(AppSettings.PREF_RECOGNITION_RUNTIME_MESSAGE,
                                 extras.getString(EXTRA_RUNTIME_MESSAGE, ""))
                         .commit();
             }
@@ -89,7 +93,7 @@ public final class SettingsProvider extends ContentProvider {
             return Bundle.EMPTY;
         }
         SharedPreferences.Editor editor = getContext()
-                .getSharedPreferences(MainActivity.PREFS, 0).edit();
+                .getSharedPreferences(AppSettings.PREFS, 0).edit();
         String type = extras.getString(EXTRA_TYPE, "");
         if ("boolean".equals(type)) {
             editor.putBoolean(key, extras.getBoolean(EXTRA_VALUE));
@@ -108,7 +112,7 @@ public final class SettingsProvider extends ContentProvider {
 
     private Bundle read(String key, Bundle extras) {
         SharedPreferences preferences = getContext()
-                .getSharedPreferences(MainActivity.PREFS, 0);
+                .getSharedPreferences(AppSettings.PREFS, 0);
         String type = extras.getString(EXTRA_TYPE, "");
         Bundle result = new Bundle();
         if ("boolean".equals(type)) {
@@ -124,6 +128,20 @@ public final class SettingsProvider extends ContentProvider {
         } else {
             throw new IllegalArgumentException("Unsupported settings type");
         }
+        return result;
+    }
+
+    private Bundle readCaptureState() {
+        SharedPreferences preferences = getContext().getSharedPreferences(AppSettings.PREFS, 0);
+        Bundle result = new Bundle();
+        result.putLong(EXTRA_GENERATION,
+                preferences.getLong(AppSettings.PREF_CAPTURE_GENERATION, 0L));
+        result.putBoolean(EXTRA_DESIRED,
+                preferences.getBoolean(AppSettings.PREF_CAPTURE_DESIRED, false));
+        result.putString(EXTRA_RUNTIME_STATE, preferences.getString(
+                AppSettings.PREF_RECOGNITION_RUNTIME_STATE, CaptureState.RUNTIME_STOPPED));
+        result.putString(EXTRA_RUNTIME_MESSAGE,
+                preferences.getString(AppSettings.PREF_RECOGNITION_RUNTIME_MESSAGE, ""));
         return result;
     }
 

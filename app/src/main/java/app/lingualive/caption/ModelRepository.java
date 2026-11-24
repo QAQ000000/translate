@@ -30,11 +30,21 @@ public final class ModelRepository {
     }
 
     static List<ModelInfo> discover(File root, String expectedRole, ModelCatalog catalog) {
+        return discover(root, expectedRole, catalog, 0);
+    }
+
+    static List<ModelInfo> inspectInstallation(File staging, String expectedRole) {
+        // The published folder will be one level below the role's discovery root.
+        return discover(staging, expectedRole, ModelCatalog.empty(), 1);
+    }
+
+    private static List<ModelInfo> discover(File root, String expectedRole, ModelCatalog catalog,
+                                            int initialDepth) {
         if (root == null || !root.isDirectory()) {
             return Collections.emptyList();
         }
         List<File> manifestFiles = new ArrayList<>();
-        collectManifests(root, 0, manifestFiles);
+        collectManifests(root, initialDepth, manifestFiles);
         List<ModelInfo> result = new ArrayList<>();
         for (File manifest : manifestFiles) {
             ModelInfo info = parseManifest(manifest, catalog);
@@ -50,6 +60,31 @@ public final class ModelRepository {
             }
         });
         return result;
+    }
+
+    static String selectionIdentity(ModelInfo model) {
+        try {
+            return "directory:" + model.directory.getCanonicalPath();
+        } catch (java.io.IOException ignored) {
+            return "directory:" + model.directory.getAbsolutePath();
+        }
+    }
+
+    static ModelInfo findSelected(List<ModelInfo> models, String identity) {
+        for (ModelInfo model : models) {
+            if (selectionIdentity(model).equals(identity)) {
+                return model;
+            }
+        }
+        // Preferences written before directory identities used only the catalog ID.
+        if (identity != null && !identity.startsWith("directory:")) {
+            for (ModelInfo model : models) {
+                if (model.id.equals(identity)) {
+                    return model;
+                }
+            }
+        }
+        return null;
     }
 
     public static int countFiles(File root) {

@@ -2,7 +2,7 @@
 
 原生 Android 实时字幕工具。语音识别和字幕分段在设备端运行，翻译可选择本地模型或用户配置的远程模型；本地模型不打包进 APK，只有用户启用悬浮字幕时才启动前台服务并加载所需资源。
 
-当前版本：`0.3.27 (42)`。
+当前版本：`0.3.32 (47)`。工作区中的未发布修复见 `CHANGELOG.md`。
 
 ## 主要功能
 
@@ -12,6 +12,7 @@
 - 支持原文/译文上下顺序、字号、鲜艳预设色、调色板和可关闭文字阴影。
 - ASR 与翻译模型分目录保存，可从内置目录下载，也可导入自定义模型和目录元数据。
 - 可为识别和翻译模型分别选择 CPU 核心。
+- 设置页提供低／标准／高三档人声检测，以及电池优化状态和后台运行设置入口。
 
 ## 快速开始
 
@@ -21,6 +22,12 @@
 4. 启动字幕后切换到视频应用。悬浮窗未锁定时可展开菜单，菜单内提供字号、颜色、显示顺序、设置和“关闭”（停止识别翻译并收起悬浮窗）；锁定后触摸事件会传给下层应用。
 
 模型首次加载和切换模型可能需要额外时间。应用未运行字幕时不会加载推理模型。
+
+等待麦克风、内部音频或悬浮窗授权时，旋转屏幕后会继续原来的启动请求；
+已经打开的内部音频授权页面不会重复弹出。停止后立即重新启动会创建新的识别会话，
+旧会话的排空回调不会再停止新会话。
+停止并隐藏后重新显示预览，旧会话排空也会保留新窗口。外观页的“应用到悬浮字幕”
+可在未采集时更新字号、颜色、阴影和预览文字；采集中应用外观会保留当前识别文字。
 
 ## 模型目录
 
@@ -61,7 +68,14 @@ Android/data/app.lingualive.caption/files/models/catalog/*.json
 
 识别模型可从 ModelScope 获取；翻译模型可使用 ModelScope 镜像，缺失时通过系统代理访问 Hugging Face。下载器支持 HTTP Range 续传和 SHA-256 校验。当前运行时支持 SenseVoice ONNX、sherpa-onnx Streaming Zipformer、Marian/OPUS-MT ONNX、Bergamot 和 llama.cpp GGUF。
 
+下载更新先在独立暂存目录完成文件校验，再发布为新的模型目录；失败不覆盖原有模型，
+正在运行的模型也不会被原位改写。模型选择绑定具体目录，因此同 ID 的不同导入版本可以分别选择。
+导入保留包内安全的原文件名和相对引用，支持中文、空格；复制失败不会留下可被发现的半成品。
+
 Bergamot 单向模型使用 `engine: "bergamot"`、`format: "bergamot"`，并将 `config.yml` 设为 `entry`。配置引用的模型、词表和 shortlist 文件也必须全部列入同一目录的 `files`。双阶段模型包将入口放在 `stage1/config.yml`，并提供 `stage2/config.yml`；运行时会自动使用 Bergamot pivot 模式。
+
+Bergamot 的 JNI 源码、取消回归和预编译库重建入口已纳入仓库，见
+[Bergamot native 构建与验证](docs/bergamot-native.md)。
 
 HY-MT1.5 直连多语言模型使用 `engine: "llama.cpp"`、`format: "gguf"`。当前保留官方 `HY-MT1.5-1.8B-Q4_K_M.gguf`；单个模型可直接将日语、韩语等语言翻译为简体中文，不经过英语中转。Redmi K20 Pro 使用在线 Zipformer 的 15 条真实日语 endpoint 实测：CPU 4-7 下 P50 1.345 秒、P95 3.504 秒、解码 10.15 token/s；CPU 5-7 则为 P50 1.646 秒、P95 4.328 秒、解码 7.74 token/s。因此 llama.cpp 默认选择四个最高频核心，不应在异构 CPU 上盲目选择全部核心。1.25-bit STQ1_0 与 Q2_0C 变体因实测速度和关键语义均未达到要求，应用不会再将其列入可选模型。
 
@@ -71,9 +85,21 @@ HY-MT1.5 直连多语言模型使用 `engine: "llama.cpp"`、`format: "gguf"`。
 | --- | --- | --- |
 | SenseVoice Small | 多语言兼容优先；中英日韩粤语；滑窗识别 | 约 242 MB，不是状态化在线解码 |
 | Multilingual Streaming Zipformer | 真正的在线流式识别；支持日英中等八种语言 | 约 324 MiB，当前为实验模型 |
-| ReazonSpeech Zipformer JA INT8 | 日语新闻和技术内容；持续在线解码 | 约 162 MiB，仅支持日语 |
+| ReazonSpeech Zipformer JA INT8 | 日语新闻和技术内容；滑窗离线识别 | 约 162 MiB，仅支持日语，当前接入使用 OfflineRecognizer |
 
 SenseVoice 当前使用 1 秒 partial 窗口、600 ms partial 间隔、4 秒校正窗口和 500 ms 静音 endpoint，并保留 8 秒物理分段上限。Streaming Zipformer 使用 3 秒无 token、600 ms 尾静音和 12 秒最长语音的 endpoint 规则。具体支持语言、文件大小和设备要求以内置模型目录为准。
+
+音频短读会先拼成 100 ms 帧，再交给离线 VAD 或在线识别队列；停止时不足一帧的有效尾音
+按实际长度保留，避免设备读取块大小改变断句时间。
+在线 Zipformer 在停止解码时另补模型需要的尾部静音上下文；离线 8 秒、在线 12 秒的技术
+切段不作为自然句尾，连续语音可以继续累积到语义边界。稳定增量保留实际说出的重复词。
+
+“设置 -> 人声检测”可调整灵敏度：低档减少背景音误判，高档更容易拾取轻声，标准档保留原有
+检测行为。适用于 SenseVoice、ReazonSpeech 等离线窗口模型，运行时切换无需重新加载模型；
+在线 Zipformer 使用模型自带检测。各档保留 500 ms 静音和 8 秒物理分段上限，实际效果需按片源选择。
+
+若锁屏或切后台后字幕中断，可在“设置 -> 后台运行”查看电池优化状态并打开系统电池设置，
+或从应用详情检查厂商提供的自启动、后台活动选项。相关系统设置由用户自行调整。
 
 ## 模型下载源
 
@@ -81,11 +107,19 @@ SenseVoice 当前使用 1 秒 partial 窗口、600 ms partial 间隔、4 秒校�
 
 SenseVoice 当前只有与运行时文件结构匹配的魔搭包，因此不提供 Hugging Face 选项。HY-MT1.5 的两个仓库命名空间不同：魔搭使用 `Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF`，Hugging Face 使用 `tencent/HY-MT1.5-1.8B-GGUF`。
 
+续传使用文件摘要或 HTTP 验证器确认对象身份，并核对响应区间和最终长度；无法确认同一
+对象时重新下载。连续非法的续传响应会终止该来源的尝试，自动模式随后尝试备用来源。
+
 ## 远程翻译
 
 翻译模型选择器提供两个独立的远程选项：“远程模型”使用 Anthropic Messages 兼容接口，“OpenAI 兼容模型”使用 Responses API。两项分别保存地址、模型名和 API Key，切换模型不会覆盖另一项配置。Anthropic 选项保留原 DeepSeek 端点和 `deepseek-v4-flash` 默认值；OpenAI 兼容选项默认 Base URL 为 `https://api.deepseek.com`，默认模型为 `deepseek-flash`。应用不附带 API Key。
 
 远程模式仍在设备端完成音频捕获和 ASR，只把待翻译文字及必要上下文发送到用户配置的接口。两种格式都通过 SSE 增量更新当前译文；OpenAI Responses 模式在 Base URL 后补全 `/responses`，使用 Bearer 认证和 `response.output_text.delta` 事件，并发送 `store:false`。API Key 当前保存在应用私有 `SharedPreferences` 中，不会写入诊断日志，但尚未使用硬件密钥库加密；不要在共享设备上保存生产密钥。
+
+OpenAI Responses 只有收到 `response.completed` 才提交正式译文；仅收到 `[DONE]` 或流中断会按
+未完成响应处理。远程翻译可切回本地模型；不同识别事件中重复说出的相同句子仍会分别进入翻译队列。
+SSE 按完整事件合并多行 `data:` 后解析。请求不自动跟随重定向，接口地址应直接指向最终
+HTTPS 端点；非法密钥字符会得到不含输入值的错误提示，错误消息中的凭证会被移除。
 
 项目只支持设备端 ASR，不规划上传音频的远程识别或自托管服务端。
 
@@ -99,11 +133,14 @@ Download/LinguaLive/logs/
 
 日志记录音频窗口、endpoint、识别 partial/final、翻译请求、队列等待、推理耗时和最终字幕，可直接从设置页分享。日志可能包含识别文字、翻译内容、模型名称和本地文件路径；反馈问题前应先检查其中是否有隐私信息。不需要诊断时应保持关闭。
 
+“分享本次日志”会先刷新已写入的内容，再生成包含本次会话全部总链路、ASR 和翻译分卷的
+ZIP 快照。分享后继续记录不会改变该快照，停止记录后仍可分享原会话。
+
 ## 低内存约束
 
-- 未启用悬浮字幕时不启动 `SubtitleOverlayService`。
+- 未启用悬浮字幕时不常驻 `SubtitleOverlayService`；分享日志可短暂启动服务生成快照。
 - 推理/悬浮服务位于独立 `:caption` 进程。
-- 隐藏字幕会停止识别和翻译、释放 ONNX/llama.cpp 资源并结束服务进程。
+- 隐藏字幕会停止识别和翻译、释放 ONNX/llama.cpp 资源并结束服务。
 - 主 Activity 不在 `onCreate` 中触碰 ONNX Runtime 或原生库。
 
 ## 构建
@@ -135,6 +172,13 @@ Debug 仍保留调试能力，但证书与正式版一致，可覆盖安装并�
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
+PR 和 `main` 分支推送会通过 `Android Checks` 自动执行 JVM 测试与 Android lint，
+保存测试报告。这条检查流程不读取发布密钥、不生成安装包；本地对应命令为：
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug
+```
+
 为明确支持 ARMv8.2 dot-product 的测试设备构建优化版：
 
 ```powershell
@@ -148,3 +192,7 @@ Debug 仍保留调试能力，但证书与正式版一致，可覆盖安装并�
 ## 继续开发
 
 新会话开始前先阅读 [`docs/development-handoff.md`](docs/development-handoff.md)。该文档记录当前基线、核心链路、模块职责、验证命令、已知限制和接续检查清单；历史方案文档不能替代当前状态说明。当前全链路加固任务见 [`docs/realtime-pipeline-hardening-2026-08-15.md`](docs/realtime-pipeline-hardening-2026-08-15.md)。
+
+2026-11-24 全链路审查的 33 项修复、构建与设备验证结果见
+[`docs/chain-repair-2026-11-24.md`](docs/chain-repair-2026-11-24.md)。
+后续职责提取将模型操作、窗口交互和共享采集状态分开维护，模块边界及最新验证见开发交接。

@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# The APK is debug-signed during device iteration, but LLM kernels must not run at -O0.
+# Debug variants retain optimized LLM kernels; all APK variants use the official signing key.
 if(ANDROID AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_options(-O3)
     add_compile_definitions(NDEBUG)

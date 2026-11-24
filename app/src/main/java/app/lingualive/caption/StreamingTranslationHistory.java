@@ -18,11 +18,18 @@ final class StreamingTranslationHistory {
         if (previous.isEmpty()) {
             return latestPage(current, capacity);
         }
-        if (previous.endsWith(current)) {
-            return previous;
-        }
+        // Each call represents a distinct accepted stable event, including repeated text.
         String combined = previous + separator(previous, current) + current;
         return fits(capacity, combined) ? combined : latestPage(current, capacity);
+    }
+
+    static String reflowCommitted(String page, String latestTranslation, Capacity capacity) {
+        String previous = normalize(page);
+        if (fits(capacity, previous)) {
+            return previous;
+        }
+        String latest = normalize(latestTranslation);
+        return latestPage(latest.isEmpty() ? previous : latest, capacity);
     }
 
     static String compose(String page, String draft, Capacity capacity) {
@@ -38,34 +45,28 @@ final class StreamingTranslationHistory {
         return fits(capacity, combined) ? combined : latestPage(current, capacity);
     }
 
-    private static String latestPage(String value, Capacity capacity) {
-        if (fits(capacity, value)) {
+    static String latestPage(String value, Capacity capacity) {
+        if (value.isEmpty() || fits(capacity, value)) {
             return value;
         }
         int low = 1;
-        int high = value.length() - 1;
-        String best = value.substring(value.length() - 1);
+        int high = value.codePointCount(0, value.length()) - 1;
+        String best = "";
         while (low <= high) {
-            int start = (low + high) >>> 1;
-            if (start < value.length() && Character.isLowSurrogate(value.charAt(start))) {
-                start++;
-            }
-            if (start >= value.length()) {
-                high = ((low + high) >>> 1) - 1;
-                continue;
-            }
+            int dropped = (low + high) >>> 1;
+            int start = value.offsetByCodePoints(0, dropped);
             String candidate = "…" + value.substring(start).trim();
             if (fits(capacity, candidate)) {
                 best = candidate;
-                high = start - 1;
+                high = dropped - 1;
             } else {
-                low = start + 1;
+                low = dropped + 1;
             }
         }
-        if (fits(capacity, best)) {
+        if (!best.isEmpty()) {
             return best;
         }
-        String last = value.substring(value.length() - 1);
+        String last = value.substring(value.offsetByCodePoints(value.length(), -1));
         return fits(capacity, last) ? last : "";
     }
 

@@ -11,12 +11,19 @@ interface StreamingSpeechRecognitionEngine extends SpeechRecognitionEngine {
     final class Update {
         final String text;
         final boolean endpoint;
+        final EndpointReason endpointReason;
         final int decodeSteps;
         final long decodeMs;
 
         Update(String text, boolean endpoint, int decodeSteps, long decodeMs) {
+            this(text, endpoint ? EndpointReason.MODEL : EndpointReason.NONE,
+                    decodeSteps, decodeMs);
+        }
+
+        Update(String text, EndpointReason endpointReason, int decodeSteps, long decodeMs) {
             this.text = text == null ? "" : text.trim();
-            this.endpoint = endpoint;
+            this.endpointReason = endpointReason;
+            this.endpoint = endpointReason != EndpointReason.NONE;
             this.decodeSteps = decodeSteps;
             this.decodeMs = decodeMs;
         }

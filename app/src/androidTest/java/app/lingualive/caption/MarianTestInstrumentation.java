@@ -34,6 +34,50 @@ public final class MarianTestInstrumentation extends Instrumentation {
         Bundle resultBundle = new Bundle();
         try {
             Context target = getTargetContext();
+            if (arguments != null && "settings_contract".equals(arguments.getString("mode"))) {
+                SettingsContractProbe.run(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "model_import".equals(arguments.getString("mode"))) {
+                runModelImportProbe(target, arguments, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "service_lifecycle".equals(arguments.getString("mode"))) {
+                ServiceLifecycleProbe.run(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "online_finish".equals(arguments.getString("mode"))) {
+                runOnlineFinishProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "diagnostic_snapshot".equals(arguments.getString("mode"))) {
+                runDiagnosticSnapshotProbe(target, resultBundle);
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
+            if (arguments != null && "overlay_regression".equals(arguments.getString("mode"))) {
+                AtomicReference<Throwable> failure = new AtomicReference<>();
+                runOnMainSync(() -> {
+                    try {
+                        OverlayRegressionProbe.run(target, resultBundle);
+                    } catch (Throwable error) {
+                        failure.set(error);
+                    }
+                });
+                if (failure.get() != null) {
+                    Throwable cause = failure.get();
+                    while (cause.getCause() != null) {
+                        cause = cause.getCause();
+                    }
+                    throw new AssertionError("Overlay regression failed: " + cause, failure.get());
+                }
+                finish(Activity.RESULT_OK, resultBundle);
+                return;
+            }
             if (arguments != null
                     && "translation_benchmark".equals(arguments.getString("mode"))) {
                 TranslationBenchmarkProbe.run(target, arguments, resultBundle);
@@ -128,10 +172,159 @@ public final class MarianTestInstrumentation extends Instrumentation {
         }
     }
 
+    private static void runModelImportProbe(Context target, Bundle args, Bundle results)
+            throws Exception {
+        String expectedName = args.getString("expected_name", "");
+        String tree = args.getString("tree_uri", "");
+        if (expectedName.isEmpty() || tree.isEmpty()) {
+            throw new IllegalArgumentException("Pass an authorized tree_uri and expected_name");
+        }
+        ModelManager manager = ModelManager.create(target);
+        android.net.Uri treeUri = android.net.Uri.parse(tree);
+        ModelManager.ImportSource source = ModelManager.documentTree(
+                target.getContentResolver(), treeUri);
+        String actualName = source.displayName();
+        if (!expectedName.equals(actualName)) {
+            throw new AssertionError("Selected directory name was lost: " + actualName);
+        }
+        if (new File(manager.translationDirectory(), expectedName).exists()) {
+            throw new AssertionError("Use a test directory that has not already been imported");
+        }
+        File imported = manager.importDirectory(source, true);
+        if (!expectedName.equals(imported.getName())) {
+            throw new AssertionError("Published directory name was changed");
+        }
+        results.putString("imported_directory", imported.getAbsolutePath());
+        results.putInt("model_import_checks", 2);
+        for (android.content.UriPermission permission
+                : target.getContentResolver().getPersistedUriPermissions()) {
+            if (treeUri.equals(permission.getUri())) {
+                int flags = (permission.isReadPermission()
+                        ? android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                        | (permission.isWritePermission()
+                        ? android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+                target.getContentResolver().releasePersistableUriPermission(treeUri, flags);
+            }
+        }
+    }
+
+    private static void runDiagnosticSnapshotProbe(Context target, Bundle results) throws Exception {
+        if (ServiceLifecycleProbe.serviceRunning(target)) {
+            throw new AssertionError("Stop the caption service before testing stopped-session sharing");
+        }
+        String before = SettingsBridge.getString(target, "diagnostic_log_session_files", "");
+        org.json.JSONObject session = new org.json.JSONObject(before);
+        String sessionName = session.getString("name");
+        int expectedParts = session.getJSONArray("files").length();
+        if (expectedParts < 3) {
+            throw new AssertionError("A completed diagnostic session is required");
+        }
+        CountDownLatch ready = new CountDownLatch(1);
+        AtomicReference<Bundle> result = new AtomicReference<>();
+        android.os.ResultReceiver receiver = new android.os.ResultReceiver(
+                new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override
+            protected void onReceiveResult(int code, Bundle data) {
+                if (code == DiagnosticLogCapture.SNAPSHOT_READY) {
+                    result.set(data);
+                }
+                ready.countDown();
+            }
+        };
+        // The caption process does not load instrumentation-only classes.
+        android.os.ResultReceiver transportedReceiver;
+        android.os.Parcel parcel = android.os.Parcel.obtain();
+        try {
+            receiver.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            transportedReceiver = android.os.ResultReceiver.CREATOR.createFromParcel(parcel);
+        } finally {
+            parcel.recycle();
+        }
+        android.net.Uri snapshot = null;
+        try {
+            target.startForegroundService(new android.content.Intent(
+                    target, SubtitleOverlayService.class)
+                    .setAction(DiagnosticLogCapture.ACTION_SHARE_SNAPSHOT)
+                    .putExtra(DiagnosticLogCapture.EXTRA_SNAPSHOT_RECEIVER, transportedReceiver));
+            if (!ready.await(15, TimeUnit.SECONDS) || result.get() == null) {
+                throw new AssertionError("Stopped-session snapshot was not published");
+            }
+            ArrayList<android.net.Uri> uris = result.get().getParcelableArrayList(
+                    DiagnosticLogCapture.EXTRA_SNAPSHOT_URIS);
+            if (uris == null || uris.size() != 1) {
+                throw new AssertionError("Expected one fixed ZIP snapshot");
+            }
+            snapshot = uris.get(0);
+            int parts = 0;
+            try (java.util.zip.ZipInputStream input = new java.util.zip.ZipInputStream(
+                    target.getContentResolver().openInputStream(snapshot))) {
+                java.util.zip.ZipEntry entry;
+                byte[] buffer = new byte[8192];
+                while ((entry = input.getNextEntry()) != null) {
+                    if (!sessionName.equals(DiagnosticLogSession.sessionName(entry.getName()))) {
+                        throw new AssertionError("Snapshot mixed different log sessions");
+                    }
+                    while (input.read(buffer) != -1) {
+                        // Validate every entry, including ZIP CRC, without exposing log contents.
+                    }
+                    parts++;
+                }
+            }
+            if (parts != expectedParts || !before.equals(SettingsBridge.getString(
+                    target, "diagnostic_log_session_files", ""))) {
+                throw new AssertionError("Sharing omitted parts or replaced the stopped session");
+            }
+            results.putInt("snapshot_parts", parts);
+            results.putBoolean("stopped_session_preserved", true);
+        } finally {
+            target.stopService(new android.content.Intent(target, SubtitleOverlayService.class));
+            if (snapshot != null) {
+                // Only this probe's newly created archive; source logs remain available.
+                target.getContentResolver().delete(snapshot, null, null);
+            }
+        }
+    }
+
+    private static void runOnlineFinishProbe(Context target, Bundle results) throws Exception {
+        ModelRepository.ModelInfo online = null;
+        for (ModelRepository.ModelInfo model : ModelRepository.discover(
+                new File(target.getExternalFilesDir("models"), "asr"), "asr")) {
+            if (model.ready && "sherpa-onnx".equals(model.engine)
+                    && "online-transducer".equals(model.format)) {
+                online = model;
+                break;
+            }
+        }
+        if (online == null) {
+            throw new AssertionError("An installed online Zipformer model is required");
+        }
+        int decodeSteps = 0;
+        try (OnlineZipformerEngine engine = new OnlineZipformerEngine(
+                online.directory, online.entryFile,
+                CpuCoreSelection.defaultMask(CpuCoreSelection.ROLE_ASR, online.engine))) {
+            for (int count : new int[]{17, 1599, 3207}) {
+                engine.acceptAudio(new short[count], count);
+                StreamingSpeechRecognitionEngine.Update finished = engine.finishInput();
+                if (finished.endpointReason != EndpointReason.STOP || finished.decodeSteps <= 0) {
+                    throw new AssertionError("Native finish did not drain right context");
+                }
+                decodeSteps += finished.decodeSteps;
+                if (engine.finishInput().decodeSteps != 0) {
+                    throw new AssertionError("Repeated finish appended more padding");
+                }
+                engine.resetStream();
+            }
+            engine.transcribe(new short[1600], 1600);
+        }
+        results.putInt("sample_offsets", 3);
+        results.putInt("native_decode_steps", decodeSteps);
+    }
+
     private static void runSettingsProbe(Context target, Bundle arguments,
                                          Bundle resultBundle) {
         SharedPreferences preferences = target.getSharedPreferences(
-                MainActivity.PREFS, Context.MODE_PRIVATE);
+                AppSettings.PREFS, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = preferences.edit();
         if (arguments.containsKey("translation_enabled")) {
             editor.putBoolean("translation_enabled",
@@ -153,15 +346,15 @@ public final class MarianTestInstrumentation extends Instrumentation {
         }
         if (hasRecognitionSetting) {
             SettingsBridge.updateCaptureState(target, recognitionSetting,
-                    recognitionSetting ? MainActivity.RUNTIME_STARTING : MainActivity.RUNTIME_STOPPED,
+                    recognitionSetting ? CaptureState.RUNTIME_STARTING : CaptureState.RUNTIME_STOPPED,
                     recognitionSetting ? "测试探针请求启动" : "");
         }
         resultBundle.putBoolean("translation_enabled",
                 preferences.getBoolean("translation_enabled", false));
         resultBundle.putBoolean("recognition_enabled",
-                preferences.getBoolean(MainActivity.PREF_CAPTURE_DESIRED, false));
+                preferences.getBoolean(AppSettings.PREF_CAPTURE_DESIRED, false));
         resultBundle.putLong("capture_generation",
-                preferences.getLong(MainActivity.PREF_CAPTURE_GENERATION, 0L));
+                preferences.getLong(AppSettings.PREF_CAPTURE_GENERATION, 0L));
         resultBundle.putString("audio_source",
                 preferences.getString("audio_source", "microphone"));
     }

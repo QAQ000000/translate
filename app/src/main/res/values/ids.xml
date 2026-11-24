@@ -14,6 +14,9 @@
     <item name="action_manage_overlay_permission" type="id" />
     <item name="action_recording_permission" type="id" />
     <item name="action_notification_permission" type="id" />
+    <item name="action_battery_optimization" type="id" />
+    <item name="action_background_settings" type="id" />
+    <item name="picker_vad_sensitivity" type="id" />
     <item name="audio_microphone" type="id" />
     <item name="audio_internal" type="id" />
     <item name="picker_input_language" type="id" />

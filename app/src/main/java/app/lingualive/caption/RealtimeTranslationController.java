@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /** Runs one translation request at a time and keeps only the newest caption. */
 public final class RealtimeTranslationController implements AutoCloseable {
@@ -93,6 +94,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private final AtomicBoolean drainQueued = new AtomicBoolean(false);
     private final Object requestLock = new Object();
     private final ExactTranslationCache remoteResultCache;
+    private final Supplier<RemoteTranslationEngine> remoteEngineFactory;
 
     private volatile QwenTranslationEngine engine;
     private volatile MarianTranslationEngine marianEngine;
@@ -134,6 +136,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         CpuCoreSelection.ROLE_TRANSLATION, this.engineName));
         this.listener = listener;
         this.remoteResultCache = new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES);
+        this.remoteEngineFactory = null;
     }
 
     public RealtimeTranslationController(String apiUrl, String model, String apiKey,
@@ -164,6 +167,15 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                   RemoteApiFormat apiFormat, boolean disableReasoning,
                                   String inputLanguage, String targetLanguage,
                                   Listener listener, ExactTranslationCache remoteResultCache) {
+        this(apiUrl, model, apiKey, apiFormat, disableReasoning, inputLanguage,
+                targetLanguage, listener, remoteResultCache, null);
+    }
+
+    RealtimeTranslationController(String apiUrl, String model, String apiKey,
+                                  RemoteApiFormat apiFormat, boolean disableReasoning,
+                                  String inputLanguage, String targetLanguage,
+                                  Listener listener, ExactTranslationCache remoteResultCache,
+                                  Supplier<RemoteTranslationEngine> remoteEngineFactory) {
         this.modelDirectory = null;
         this.modelFile = null;
         this.engineName = "anthropic-remote";
@@ -180,6 +192,9 @@ public final class RealtimeTranslationController implements AutoCloseable {
         this.listener = listener;
         this.remoteResultCache = remoteResultCache == null
                 ? new ExactTranslationCache(REMOTE_RESULT_CACHE_ENTRIES) : remoteResultCache;
+        this.remoteEngineFactory = remoteEngineFactory == null
+                ? () -> new RemoteTranslationEngine(remoteApiUrl, remoteModel, remoteApiKey,
+                        remoteApiFormat, disableReasoning) : remoteEngineFactory;
     }
 
     public void start() {
@@ -190,9 +205,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
             try {
                 if (isRemote()) {
                     listener.onStatus("正在连接远程翻译…");
-                    RemoteTranslationEngine opened = new RemoteTranslationEngine(
-                            remoteApiUrl, remoteModel, remoteApiKey, remoteApiFormat,
-                            disableReasoning);
+                    RemoteTranslationEngine opened = remoteEngineFactory.get();
                     synchronized (requestLock) {
                         if (!running.get()) {
                             opened.close();
@@ -246,26 +259,11 @@ public final class RealtimeTranslationController implements AutoCloseable {
                 listener.onStatus("翻译就绪");
                 scheduleDrain();
             } catch (OutOfMemoryError error) {
-                if (running.get()) {
-                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
-                }
-                running.set(false);
-                closeEngine();
-                worker.shutdown();
+                failAndStop(FailurePhase.INIT, error);
             } catch (LinkageError error) {
-                if (running.get()) {
-                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
-                }
-                running.set(false);
-                closeEngine();
-                worker.shutdown();
+                failAndStop(FailurePhase.INIT, error);
             } catch (Exception error) {
-                if (running.get()) {
-                    listener.onFailure(failure(FailurePhase.INIT, error, 0L, ""));
-                }
-                running.set(false);
-                closeEngine();
-                worker.shutdown();
+                failAndStop(FailurePhase.INIT, error);
             }
         });
     }
@@ -276,7 +274,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
 
     public boolean uses(File directory, File file, String engine, String language,
                         long requestedCpuMask) {
-        return modelDirectory.equals(directory) && modelFile.equals(file)
+        return !isRemote() && modelDirectory.equals(directory) && modelFile.equals(file)
                 && engineName.equalsIgnoreCase(engine) && targetLanguage.equals(language)
                 && cpuMask == CpuCoreSelection.sanitize(requestedCpuMask,
                 CpuCoreSelection.defaultMask(CpuCoreSelection.ROLE_TRANSLATION, engineName));
@@ -430,11 +428,17 @@ public final class RealtimeTranslationController implements AutoCloseable {
                                         targetLanguage, partial -> {
                                             boolean isLatestPartial;
                                             synchronized (requestLock) {
-                                                isLatestPartial = requestId == latestRequestId;
+                                                isLatestPartial = requestId == latestRequestId
+                                                        && requestId != supersededDraftRequestId;
                                             }
                                             if (isLatestPartial && running.get()) {
                                                 listener.onTranslationPartial(
                                                         requestId, source, partial);
+                                            }
+                                        }, () -> {
+                                            synchronized (requestLock) {
+                                                return !running.get()
+                                                        || requestId == supersededDraftRequestId;
                                             }
                                         });
                                 translation = result.text;
@@ -544,40 +548,14 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         }
                     }
                 } catch (OutOfMemoryError error) {
-                    long requestId;
-                    String source;
-                    synchronized (requestLock) {
-                        requestId = latestRequestId;
-                        source = latestSource;
-                    }
-                    if (running.get()) {
-                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
-                                requestId, source));
-                    }
-                    running.set(false);
-                    closeEngine();
-                    worker.shutdown();
+                    failAndStop(FailurePhase.INFERENCE, error);
                 } catch (LinkageError error) {
-                    long requestId;
-                    String source;
-                    synchronized (requestLock) {
-                        requestId = latestRequestId;
-                        source = latestSource;
-                    }
-                    if (running.get()) {
-                        listener.onFailure(failure(FailurePhase.INFERENCE, error,
-                                requestId, source));
-                    }
-                    running.set(false);
-                    closeEngine();
-                    worker.shutdown();
+                    failAndStop(FailurePhase.INFERENCE, error);
                 } catch (Exception error) {
                     long requestId;
-                    String source;
                     boolean superseded;
                     synchronized (requestLock) {
                         requestId = inFlightRequestId > 0L ? inFlightRequestId : latestRequestId;
-                        source = latestSource;
                         superseded = requestId == supersededDraftRequestId;
                         if (superseded) {
                             completedRequestId = Math.max(completedRequestId, requestId);
@@ -590,13 +568,7 @@ public final class RealtimeTranslationController implements AutoCloseable {
                         Log.d(TAG, "superseded draft aborted request=" + requestId);
                         listener.onTranslationSuperseded(requestId);
                     } else {
-                        if (running.get()) {
-                            listener.onFailure(failure(FailurePhase.INFERENCE, error,
-                                    requestId, source));
-                        }
-                        running.set(false);
-                        closeEngine();
-                        worker.shutdown();
+                        failAndStop(FailurePhase.INFERENCE, error);
                     }
                 } finally {
                     drainQueued.set(false);
@@ -613,6 +585,28 @@ public final class RealtimeTranslationController implements AutoCloseable {
     private boolean hasPendingRequest() {
         synchronized (requestLock) {
             return latestRequestId > completedRequestId;
+        }
+    }
+
+    private void failAndStop(FailurePhase phase, Throwable error) {
+        final long requestId;
+        final String source;
+        synchronized (requestLock) {
+            if (!running.getAndSet(false)) {
+                return;
+            }
+            // Terminating the controller also terminates its newest accepted request.
+            // Stop accepting submissions before taking this snapshot so none can be stranded.
+            requestId = latestRequestId;
+            source = latestSource;
+            completedRequestId = Math.max(completedRequestId, requestId);
+            inFlightRequestId = 0L;
+        }
+        try {
+            listener.onFailure(failure(phase, error, requestId, source, remoteApiKey));
+        } finally {
+            closeEngine();
+            worker.shutdown();
         }
     }
 
@@ -690,8 +684,8 @@ public final class RealtimeTranslationController implements AutoCloseable {
     }
 
     static Failure failure(FailurePhase phase, Throwable error,
-                           long requestId, String source) {
-        String message = conciseError(error);
+                           long requestId, String source, String... secrets) {
+        String message = RemoteErrorSanitizer.redact(conciseError(error), secrets);
         FailureKind kind;
         boolean retryable;
         FailurePhase resolvedPhase = phase;

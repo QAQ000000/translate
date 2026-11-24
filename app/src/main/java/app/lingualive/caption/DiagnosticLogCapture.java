@@ -1,14 +1,18 @@
 package app.lingualive.caption;
 
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
 import android.os.Process;
+import android.os.ResultReceiver;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -25,6 +29,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,6 +41,15 @@ final class DiagnosticLogCapture {
     static final String STATUS_RECORDING = "recording";
     static final String STATUS_STOPPED = "stopped";
     static final String STATUS_ERROR = "error";
+    static final String ACTION_SHARE_SNAPSHOT =
+            "app.lingualive.caption.action.SHARE_DIAGNOSTIC_SNAPSHOT";
+    static final String EXTRA_SNAPSHOT_RECEIVER = "diagnostic_snapshot_receiver";
+    static final String EXTRA_SNAPSHOT_URIS = "diagnostic_snapshot_uris";
+    static final String EXTRA_SNAPSHOT_ERROR = "diagnostic_snapshot_error";
+    static final String SNAPSHOT_MIME_TYPE = "application/zip";
+    static final int SNAPSHOT_READY = 1;
+    static final int SNAPSHOT_FAILED = 0;
+
 
     private static final String TAG = "LinguaLive.Diagnostic";
     private static final String RELATIVE_DIRECTORY =
@@ -48,6 +62,10 @@ final class DiagnosticLogCapture {
 
     private final Context context;
     private final Object lock = new Object();
+    // Never hold the worker-state lock while doing a potentially large snapshot copy.
+    private final Object fileLock = new Object();
+    private final List<LogFile> sessionFiles = new ArrayList<>();
+    private DiagnosticLogSession session;
     private Thread worker;
     private java.lang.Process logcatProcess;
     private boolean stopRequested;
@@ -101,6 +119,125 @@ final class DiagnosticLogCapture {
         }
     }
 
+    /** Runs on a worker; completion runs on the main thread so the Service can stop an idle start. */
+    void snapshotAsync(ResultReceiver receiver, Runnable completion) {
+        Handler main = new Handler(context.getMainLooper());
+        Thread snapshot = new Thread(() -> {
+            Bundle result = new Bundle();
+            int resultCode;
+            try {
+                ArrayList<Uri> uris = new ArrayList<>();
+                uris.add(createShareSnapshot());
+                result.putParcelableArrayList(EXTRA_SNAPSHOT_URIS, uris);
+                resultCode = SNAPSHOT_READY;
+            } catch (Exception exception) {
+                // Provider/file exceptions can include private paths or arbitrary external text.
+                result.putString(EXTRA_SNAPSHOT_ERROR, "无法生成完整日志快照，请检查日志文件和可用空间");
+                resultCode = SNAPSHOT_FAILED;
+            }
+            final int code = resultCode;
+            main.post(() -> {
+                try {
+                    if (receiver != null) {
+                        receiver.send(code, result);
+                    }
+                } finally {
+                    if (completion != null) {
+                        completion.run();
+                    }
+                }
+            });
+        }, "diagnostic-log-snapshot");
+        snapshot.setDaemon(true);
+        snapshot.start();
+    }
+
+    private Uri createShareSnapshot() throws Exception {
+        synchronized (fileLock) {
+            DiagnosticLogSession source = session == null ? restoreSession() : session;
+            if (source.isEmpty()) {
+                throw new IOException("No diagnostic log session");
+            }
+            ContentResolver resolver = context.getContentResolver();
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,
+                    "LinguaLive-" + source.name + "-snapshot-" + UUID.randomUUID() + ".zip");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, SNAPSHOT_MIME_TYPE);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_DIRECTORY + "/shared");
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri archive = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (archive == null) {
+                throw new IOException("Unable to create diagnostic snapshot");
+            }
+            try {
+                try (OutputStream output = resolver.openOutputStream(archive, "w")) {
+                    if (output == null) {
+                        throw new IOException("Unable to open diagnostic snapshot");
+                    }
+                    source.writeSnapshot(output, () -> {
+                        for (LogFile file : sessionFiles) {
+                            if (!file.closed) {
+                                file.writer.flush();
+                            }
+                        }
+                    }, uri -> resolver.openInputStream(Uri.parse(uri)));
+                }
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                if (resolver.update(archive, ready, null, null) != 1) {
+                    throw new IOException("Unable to publish diagnostic snapshot");
+                }
+                return archive;
+            } catch (Exception exception) {
+                try {
+                    resolver.delete(archive, null, null);
+                } catch (RuntimeException ignored) {
+                }
+                throw exception;
+            }
+        }
+    }
+
+    private DiagnosticLogSession restoreSession() throws Exception {
+        String stored = SettingsBridge.getString(context, AppSettings.PREF_DIAGNOSTIC_LOG_SESSION, "");
+        DiagnosticLogSession restored = stored.isEmpty()
+                ? null : DiagnosticLogSession.decode(stored);
+        // Logs captured before session indexes existed still have a stable session-name prefix.
+        ContentResolver resolver = context.getContentResolver();
+        String name;
+        if (restored == null) {
+            String lastUri = SettingsBridge.getString(
+                    context, AppSettings.PREF_DIAGNOSTIC_LOG_URI, "");
+            String lastName = lastUri.isEmpty() ? "" : queryDisplayName(
+                    resolver, Uri.parse(lastUri), "");
+            name = DiagnosticLogSession.sessionName(lastName);
+            if (name == null) {
+                throw new IOException("No diagnostic log session");
+            }
+            restored = new DiagnosticLogSession(name);
+        } else {
+            name = restored.name;
+        }
+        // Reconcile a final file created just before index persistence/process shutdown failed.
+        String[] projection = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME};
+        try (Cursor cursor = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection,
+                MediaStore.MediaColumns.RELATIVE_PATH + " = ?",
+                new String[]{RELATIVE_DIRECTORY + "/"}, MediaStore.MediaColumns._ID + " ASC")) {
+            if (cursor == null) {
+                throw new IOException("Unable to list diagnostic log session");
+            }
+            while (cursor.moveToNext()) {
+                String fileName = cursor.getString(1);
+                if (name.equals(DiagnosticLogSession.sessionName(fileName))) {
+                    restored.add(ContentUris.withAppendedId(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            cursor.getLong(0)).toString(), fileName);
+                }
+            }
+        }
+        return restored;
+    }
+
     private void captureLoop() {
         LogSink all = null;
         LogSink asr = null;
@@ -113,12 +250,17 @@ final class DiagnosticLogCapture {
         LogCategory previousCategory = LogCategory.GENERAL;
         String sessionName = ZonedDateTime.now().format(
                 DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT))
-                + "-p" + Process.myPid();
+                + "-p" + Process.myPid() + "-" + UUID.randomUUID();
         try {
-            all = createLogSink(sessionName, LogKind.ALL, filterInProcess);
-            asr = createLogSink(sessionName, LogKind.ASR, filterInProcess);
-            translation = createLogSink(sessionName, LogKind.TRANSLATION, filterInProcess);
-            flush(all, asr, translation);
+            synchronized (fileLock) {
+                session = new DiagnosticLogSession(sessionName);
+                sessionFiles.clear();
+                persistSession();
+                all = createLogSink(sessionName, LogKind.ALL, filterInProcess);
+                asr = createLogSink(sessionName, LogKind.ASR, filterInProcess);
+                translation = createLogSink(sessionName, LogKind.TRANSLATION, filterInProcess);
+                flush(all, asr, translation);
+            }
             publishStatus(STATUS_RECORDING, "正在记录", all, asr, translation);
 
             java.lang.Process process = new ProcessBuilder(logcatCommand(
@@ -165,24 +307,27 @@ final class DiagnosticLogCapture {
                     category = previousCategory;
                 }
                 byte[] encoded = (line + "\n").getBytes(StandardCharsets.UTF_8);
-                boolean rotated = writeLine(all, line, encoded.length,
-                        sessionName, filterInProcess);
-                if (category == LogCategory.ASR || category == LogCategory.BOTH) {
-                    rotated |= writeLine(asr, line, encoded.length,
+                boolean rotated;
+                long now = SystemClock.elapsedRealtime();
+                synchronized (fileLock) {
+                    rotated = writeLine(all, line, encoded.length,
                             sessionName, filterInProcess);
-                }
-                if (category == LogCategory.TRANSLATION || category == LogCategory.BOTH) {
-                    rotated |= writeLine(translation, line, encoded.length,
-                            sessionName, filterInProcess);
+                    if (category == LogCategory.ASR || category == LogCategory.BOTH) {
+                        rotated |= writeLine(asr, line, encoded.length,
+                                sessionName, filterInProcess);
+                    }
+                    if (category == LogCategory.TRANSLATION || category == LogCategory.BOTH) {
+                        rotated |= writeLine(translation, line, encoded.length,
+                                sessionName, filterInProcess);
+                    }
+                    if (now - lastFlush >= FLUSH_INTERVAL_MS) {
+                        flush(all, asr, translation);
+                        lastFlush = now;
+                    }
                 }
                 if (rotated) {
                     publishStatus(STATUS_RECORDING, "正在记录，日志已分卷",
                             all, asr, translation);
-                }
-                long now = SystemClock.elapsedRealtime();
-                if (now - lastFlush >= FLUSH_INTERVAL_MS) {
-                    flush(all, asr, translation);
-                    lastFlush = now;
                 }
             }
             if (!isStopRequested()) {
@@ -196,10 +341,10 @@ final class DiagnosticLogCapture {
             }
         } catch (Exception exception) {
             if (!isStopRequested()) {
-                String message = exception.getMessage();
-                failure = message == null || message.trim().isEmpty()
-                        ? exception.getClass().getSimpleName() : message.trim();
-                Log.e(TAG, "Diagnostic capture failed", exception);
+                // Throwable messages/causes may contain provider URLs, paths or header values.
+                failure = "诊断日志记录失败（" + exception.getClass().getSimpleName() + "）";
+                Log.e(TAG, "Diagnostic capture failed type="
+                        + exception.getClass().getSimpleName());
             }
         } finally {
             DiagnosticTrace.setEnabled(false);
@@ -212,9 +357,12 @@ final class DiagnosticLogCapture {
             if (process != null) {
                 process.destroy();
             }
-            closeQuietly(all);
-            closeQuietly(asr);
-            closeQuietly(translation);
+            synchronized (fileLock) {
+                // Includes a newly opened part if writing its header failed before sink assignment.
+                for (LogFile file : sessionFiles) {
+                    closeQuietly(file);
+                }
+            }
             synchronized (lock) {
                 worker = null;
             }
@@ -271,8 +419,21 @@ final class DiagnosticLogCapture {
             throw new IOException("无法打开诊断日志文件");
         }
         String storedName = queryDisplayName(resolver, uri, name);
-        return new LogFile(uri, displayPath(storedName), new BufferedWriter(
+        LogFile file = new LogFile(uri, displayPath(storedName), new BufferedWriter(
                 new OutputStreamWriter(output, StandardCharsets.UTF_8)));
+        sessionFiles.add(file);
+        session.add(uri.toString(), storedName);
+        try {
+            persistSession();
+        } catch (Exception exception) {
+            closeQuietly(file);
+            throw new IOException("Unable to index diagnostic log part", exception);
+        }
+        return file;
+    }
+
+    private void persistSession() throws Exception {
+        SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_LOG_SESSION, session.encode());
     }
 
     private static String queryDisplayName(ContentResolver resolver, Uri uri, String fallback) {
@@ -322,24 +483,24 @@ final class DiagnosticLogCapture {
 
     private void publishStatus(String status, String message, LogSink all,
                                LogSink asr, LogSink translation) {
-        SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_LOG_STATUS, status);
-        SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_LOG_MESSAGE, message);
+        SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_LOG_STATUS, status);
+        SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_LOG_MESSAGE, message);
         if (all != null && all.file != null) {
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_LOG_PATH,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_LOG_PATH,
                     all.file.path);
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_LOG_URI,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_LOG_URI,
                     all.file.uri.toString());
         }
         if (asr != null && asr.file != null) {
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_ASR_LOG_PATH,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_ASR_LOG_PATH,
                     asr.file.path);
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_ASR_LOG_URI,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_ASR_LOG_URI,
                     asr.file.uri.toString());
         }
         if (translation != null && translation.file != null) {
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH,
                     translation.file.path);
-            SettingsBridge.putString(context, MainActivity.PREF_DIAGNOSTIC_TRANSLATION_LOG_URI,
+            SettingsBridge.putString(context, AppSettings.PREF_DIAGNOSTIC_TRANSLATION_LOG_URI,
                     translation.file.uri.toString());
         }
     }
@@ -461,6 +622,7 @@ final class DiagnosticLogCapture {
         final String path;
         final BufferedWriter writer;
         long bytesWritten;
+        boolean closed;
 
         LogFile(Uri uri, String path, BufferedWriter writer) {
             this.uri = uri;
@@ -470,12 +632,17 @@ final class DiagnosticLogCapture {
 
         @Override
         public void close() throws IOException {
-            writer.flush();
-            writer.close();
+            if (!closed) {
+                try {
+                    writer.close();
+                } finally {
+                    closed = true;
+                }
+            }
         }
     }
 
-    private static final class LogSink implements AutoCloseable {
+    private static final class LogSink {
         final LogKind kind;
         int part = 1;
         LogFile file;
@@ -484,11 +651,5 @@ final class DiagnosticLogCapture {
             this.kind = kind;
         }
 
-        @Override
-        public void close() throws Exception {
-            if (file != null) {
-                file.close();
-            }
-        }
     }
 }

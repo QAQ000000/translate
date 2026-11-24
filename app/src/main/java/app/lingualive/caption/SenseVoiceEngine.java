@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Pattern;
 
 /** Runs the FunASR SenseVoice ONNX export from a complete local model folder. */
@@ -38,7 +39,8 @@ public final class SenseVoiceEngine implements SpeechRecognitionEngine {
     private final List<String> tokens;
     private final String modelName;
     private final int languageId;
-    private volatile OrtSession.RunOptions activeRunOptions;
+    private final RunGuard runGuard = new RunGuard();
+    private boolean closed;
 
     public SenseVoiceEngine(File modelDirectory, File modelFile) throws Exception {
         this(modelDirectory, modelFile, "auto",
@@ -86,7 +88,9 @@ public final class SenseVoiceEngine implements SpeechRecognitionEngine {
     }
 
     public synchronized String transcribe(short[] pcm, int sampleCount) throws Exception {
+        runGuard.checkCancelled();
         FbankExtractor.Features features = frontend.extract(pcm, sampleCount);
+        runGuard.checkCancelled();
         if (features.frameCount == 0) {
             return "";
         }
@@ -100,50 +104,88 @@ public final class SenseVoiceEngine implements SpeechRecognitionEngine {
         textNormData.put(WITHOUT_ITN).rewind();
 
         OrtSession.RunOptions runOptions = new OrtSession.RunOptions();
-        activeRunOptions = runOptions;
-        try (OnnxTensor speech = OnnxTensor.createTensor(environment, speechData,
-                new long[]{1, features.frameCount, FbankExtractor.FEATURE_DIMENSION});
-             OnnxTensor speechLengths = OnnxTensor.createTensor(environment, lengthData, new long[]{1});
-             OnnxTensor language = OnnxTensor.createTensor(environment, languageData, new long[]{1});
-             OnnxTensor textNorm = OnnxTensor.createTensor(environment, textNormData, new long[]{1})) {
-            Map<String, OnnxTensor> inputs = new HashMap<>();
-            inputs.put("speech", speech);
-            inputs.put("speech_lengths", speechLengths);
-            inputs.put("language", language);
-            inputs.put("textnorm", textNorm);
-            try (OrtSession.Result result = session.run(inputs, runOptions)) {
-                OnnxTensor logits = requiredTensor(result, "ctc_logits");
-                OnnxTensor outputLengths = requiredTensor(result, "encoder_out_lens");
-                long[] shape = ((TensorInfo) logits.getInfo()).getShape();
-                if (shape.length != 3 || shape[0] != 1 || shape[2] != VOCABULARY_SIZE) {
-                    throw new IllegalStateException("意外的 CTC 输出：" + Arrays.toString(shape));
+        try {
+            runGuard.publish(() -> {
+                try {
+                    runOptions.setTerminate(true);
+                } catch (Exception ignored) {
+                    // The inference worker still owns native cleanup.
                 }
-                int allocatedFrames = Math.toIntExact(shape[1]);
-                IntBuffer lengths = outputLengths.getIntBuffer();
-                int validFrames = lengths.get(0);
-                if (validFrames < 0 || validFrames > allocatedFrames) {
-                    throw new IllegalStateException("无效的 CTC 输出长度：" + validFrames);
+            });
+            try (OnnxTensor speech = OnnxTensor.createTensor(environment, speechData,
+                    new long[]{1, features.frameCount, FbankExtractor.FEATURE_DIMENSION});
+                 OnnxTensor speechLengths = OnnxTensor.createTensor(
+                         environment, lengthData, new long[]{1});
+                 OnnxTensor language = OnnxTensor.createTensor(
+                         environment, languageData, new long[]{1});
+                 OnnxTensor textNorm = OnnxTensor.createTensor(
+                         environment, textNormData, new long[]{1})) {
+                Map<String, OnnxTensor> inputs = new HashMap<>();
+                inputs.put("speech", speech);
+                inputs.put("speech_lengths", speechLengths);
+                inputs.put("language", language);
+                inputs.put("textnorm", textNorm);
+                runGuard.checkCancelled();
+                try (OrtSession.Result result = session.run(inputs, runOptions)) {
+                    OnnxTensor logits = requiredTensor(result, "ctc_logits");
+                    OnnxTensor outputLengths = requiredTensor(result, "encoder_out_lens");
+                    long[] shape = ((TensorInfo) logits.getInfo()).getShape();
+                    if (shape.length != 3 || shape[0] != 1 || shape[2] != VOCABULARY_SIZE) {
+                        throw new IllegalStateException("意外的 CTC 输出：" + Arrays.toString(shape));
+                    }
+                    int allocatedFrames = Math.toIntExact(shape[1]);
+                    IntBuffer lengths = outputLengths.getIntBuffer();
+                    int validFrames = lengths.get(0);
+                    if (validFrames < 0 || validFrames > allocatedFrames) {
+                        throw new IllegalStateException("无效的 CTC 输出长度：" + validFrames);
+                    }
+                    return decode(logits.getFloatBuffer(), validFrames);
                 }
-                return decode(logits.getFloatBuffer(), validFrames);
             }
         } finally {
-            activeRunOptions = null;
-            runOptions.close();
+            runGuard.release(runOptions::close);
         }
     }
 
     public void cancel() {
-        OrtSession.RunOptions options = activeRunOptions;
-        if (options != null) {
-            try {
-                options.setTerminate(true);
-            } catch (Exception ignored) {
+        runGuard.cancel();
+    }
+
+    /** Cancellation lasts for this engine's session; inference never holds this short lock. */
+    static final class RunGuard {
+        private Runnable cancelAction;
+        private boolean cancelled;
+
+        synchronized void checkCancelled() {
+            if (cancelled) {
+                throw new CancellationException("SenseVoice session cancelled");
             }
+        }
+
+        synchronized void publish(Runnable action) {
+            checkCancelled();
+            cancelAction = action;
+        }
+
+        synchronized void cancel() {
+            if (cancelled) {
+                return;
+            }
+            cancelled = true;
+            if (cancelAction != null) {
+                cancelAction.run();
+            }
+        }
+
+        synchronized void release(Runnable cleanup) {
+            cancelAction = null;
+            cleanup.run();
         }
     }
 
     @Override
     public synchronized SpeechRecognitionEngine.Probe probe() throws Exception {
+        runGuard.checkCancelled();
         short[] oneFrame = new short[FbankExtractor.FRAME_SAMPLES];
         FbankExtractor.Features features = frontend.extract(oneFrame, oneFrame.length);
         FloatBuffer speechData = directFloats(features.values.length);
@@ -274,6 +316,11 @@ public final class SenseVoiceEngine implements SpeechRecognitionEngine {
 
     @Override
     public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        runGuard.cancel();
         try {
             session.close();
         } catch (Exception ignored) {

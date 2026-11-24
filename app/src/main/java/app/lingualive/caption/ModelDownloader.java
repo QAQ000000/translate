@@ -1,9 +1,8 @@
 package app.lingualive.caption;
 
-import android.net.Uri;
-
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -11,11 +10,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 /** Resumable downloader used by the model catalog. HttpURLConnection honors ProxySelector. */
 public final class ModelDownloader {
     private static final int BUFFER_SIZE = 1024 * 1024;
+    private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+|\\*)");
 
     public interface Progress {
         void onProgress(long downloaded, long total);
@@ -139,98 +141,133 @@ public final class ModelDownloader {
         }
         File partial = new File(destination.getAbsolutePath() + ".part");
         File metadata = new File(partial.getAbsolutePath() + ".meta");
-        long offset = partial.isFile() ? partial.length() : 0L;
-        URL url = new URL(Uri.parse(source).toString());
-        Properties saved = loadMetadata(metadata);
-        if (offset > 0L && !source.equals(saved.getProperty("source", ""))) {
-            resetPartial(partial, metadata);
-            offset = 0L;
+        // A bad range or changed object gets one fresh request, then the other source.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return transfer(destination, source, sha256, progress, partial, metadata);
+            } catch (ResetRequired error) {
+                resetPartial(partial, metadata);
+                if (attempt == 1) {
+                    throw new IOException("模型下载源持续返回无效的续传响应", error);
+                }
+            }
         }
-        if (offset > 0L && saved.getProperty("total", "").isEmpty()) {
+        throw new AssertionError("unreachable");
+    }
+
+    private static File transfer(File destination, String source, String expectedSha256,
+                                 Progress progress, File partial, File metadata) throws Exception {
+        long offset = partial.isFile() ? partial.length() : 0L;
+        String expectedHash = expectedSha256 == null ? ""
+                : expectedSha256.trim().toLowerCase(Locale.ROOT);
+        Properties saved = loadMetadata(metadata);
+        String previousEtag = strongEtag(saved.getProperty("etag", ""));
+        long previousTotal = positiveLong(saved.getProperty("total", ""));
+        if (offset > 0L && (!source.equals(saved.getProperty("source", ""))
+                || !expectedHash.equals(saved.getProperty("sha256", ""))
+                || previousTotal <= offset
+                || (expectedHash.isEmpty() && previousEtag.isEmpty()))) {
             resetPartial(partial, metadata);
             offset = 0L;
         }
         // Opening without an explicit Proxy delegates to Android's system ProxySelector.
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        HttpURLConnection connection = (HttpURLConnection) new URL(source).openConnection();
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(60_000);
         connection.setInstanceFollowRedirects(true);
         connection.setRequestProperty("Accept-Encoding", "identity");
         if (offset > 0) {
             connection.setRequestProperty("Range", "bytes=" + offset + "-");
-        }
-        int status = connection.getResponseCode();
-        boolean resumed = status == HttpURLConnection.HTTP_PARTIAL;
-        if (offset > 0L && status == 416) {
-            connection.disconnect();
-            resetPartial(partial, metadata);
-            return downloadOne(destination, source, sha256, progress);
-        }
-        if (status < 200 || status >= 300) {
-            connection.disconnect();
-            throw new IllegalStateException("模型下载失败（HTTP " + status + "）");
-        }
-        if (!resumed) {
-            offset = 0L;
-        }
-        if (resumed) {
-            String contentRange = connection.getHeaderField("Content-Range");
-            if (!contentRangeStartsAt(contentRange, offset)) {
-                connection.disconnect();
-                resetPartial(partial, metadata);
-                return downloadOne(destination, source, sha256, progress);
-            }
-            String previousEtag = saved.getProperty("etag", "");
-            String currentEtag = connection.getHeaderField("ETag");
-            if (!previousEtag.isEmpty() && currentEtag != null
-                    && !previousEtag.equals(currentEtag)) {
-                connection.disconnect();
-                resetPartial(partial, metadata);
-                return downloadOne(destination, source, sha256, progress);
+            String validator = !previousEtag.isEmpty() ? previousEtag
+                    : saved.getProperty("lastModified", "");
+            if (!validator.isEmpty()) {
+                connection.setRequestProperty("If-Range", validator);
             }
         }
-        long contentLength = connection.getContentLengthLong();
-        long total = resumed ? contentRangeTotal(connection.getHeaderField("Content-Range"))
-                : (contentLength < 0 ? -1L : contentLength);
-        if (total > 0L) {
-            saved.setProperty("total", Long.toString(total));
-        }
-        saved.setProperty("source", source);
-        String etag = connection.getHeaderField("ETag");
-        if (etag != null && !etag.trim().isEmpty()) {
-            saved.setProperty("etag", etag);
-        }
-        String modified = connection.getHeaderField("Last-Modified");
-        if (modified != null && !modified.trim().isEmpty()) {
-            saved.setProperty("lastModified", modified);
-        }
-        saveMetadata(metadata, saved);
-        try (InputStream input = connection.getInputStream();
-             FileOutputStream output = new FileOutputStream(partial, resumed)) {
-            byte[] buffer = new byte[BUFFER_SIZE];
-            long downloaded = offset;
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                output.write(buffer, 0, count);
-                downloaded += count;
-                if (progress != null) {
-                    progress.onProgress(downloaded, total);
+        try {
+            int status = connection.getResponseCode();
+            if (offset > 0L && status == 416) {
+                throw new ResetRequired("续传范围已失效");
+            }
+            boolean ranged = status == HttpURLConnection.HTTP_PARTIAL;
+            if (status != HttpURLConnection.HTTP_OK && !ranged) {
+                throw new IOException("模型下载失败（HTTP " + status + "）");
+            }
+            long contentLength = connection.getContentLengthLong();
+            long total = contentLength;
+            long responseLength = contentLength;
+            if (ranged) {
+                long[] range = parseContentRange(connection.getHeaderField("Content-Range"));
+                if (range == null || range[0] != offset
+                        || (contentLength >= 0L && contentLength != range[1] - range[0] + 1L)) {
+                    throw new ResetRequired("续传区间或长度无效");
                 }
+                total = range[2];
+                responseLength = range[1] - range[0] + 1L;
+                if (offset > 0L) {
+                    String modified = saved.getProperty("lastModified", "");
+                    if ((!previousEtag.isEmpty()
+                            && !previousEtag.equals(connection.getHeaderField("ETag")))
+                            || (!modified.isEmpty()
+                            && !modified.equals(connection.getHeaderField("Last-Modified")))
+                            || (total > 0L && total != previousTotal)) {
+                        throw new ResetRequired("续传对象已改变");
+                    }
+                }
+            } else {
+                // If-Range mismatch or a server that ignores Range sends a whole new object.
+                offset = 0L;
             }
-            output.getFD().sync();
+            Properties current = new Properties();
+            current.setProperty("source", source);
+            current.setProperty("sha256", expectedHash);
+            current.setProperty("total", Long.toString(total));
+            String etag = connection.getHeaderField("ETag");
+            if (etag != null) {
+                current.setProperty("etag", etag);
+            }
+            String modified = connection.getHeaderField("Last-Modified");
+            if (modified != null) {
+                current.setProperty("lastModified", modified);
+            }
+            long downloaded = offset;
+            // Truncate before replacing metadata so a failed fresh request cannot label an
+            // old prefix with the new object's validator.
+            try (InputStream input = connection.getInputStream();
+                 FileOutputStream output = new FileOutputStream(partial, offset > 0L)) {
+                saveMetadata(metadata, current);
+                byte[] buffer = new byte[BUFFER_SIZE];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (responseLength >= 0L && downloaded - offset > responseLength - count) {
+                        throw new ResetRequired("下载内容超出声明区间");
+                    }
+                    output.write(buffer, 0, count);
+                    downloaded += count;
+                    if (progress != null) {
+                        progress.onProgress(downloaded, total);
+                    }
+                }
+                output.getFD().sync();
+            }
+            if ((responseLength >= 0L && downloaded - offset != responseLength)
+                    || (total >= 0L && downloaded != total) || downloaded <= 0L
+                    || (ranged && total < 0L)) {
+                // Keep a correctly identified prefix for a later resume; never publish it.
+                throw new IOException("模型文件尚未下载完整");
+            }
+            if (!expectedHash.isEmpty() && !expectedHash.equalsIgnoreCase(sha256(partial))) {
+                resetPartial(partial, metadata);
+                throw new IOException("模型 SHA-256 校验失败");
+            }
+            if (destination.exists() || !partial.renameTo(destination)) {
+                throw new IOException("无法完成模型文件写入");
+            }
+            metadata.delete();
+            return destination;
         } finally {
             connection.disconnect();
         }
-        if (sha256 != null && !sha256.trim().isEmpty()
-                && !sha256.equalsIgnoreCase(sha256(partial))) {
-            resetPartial(partial, metadata);
-            throw new IllegalStateException("模型 SHA-256 校验失败");
-        }
-        if (!partial.renameTo(destination)) {
-            throw new IllegalStateException("无法完成模型文件写入");
-        }
-        metadata.delete();
-        return destination;
     }
 
     private static Properties loadMetadata(File file) {
@@ -253,39 +290,43 @@ public final class ModelDownloader {
         }
     }
 
-    private static void resetPartial(File partial, File metadata) {
-        partial.delete();
-        metadata.delete();
-    }
-
-    private static boolean contentRangeStartsAt(String value, long offset) {
-        if (value == null) {
-            return false;
-        }
-        int space = value.indexOf(' ');
-        int dash = value.indexOf('-', space + 1);
-        if (space < 0 || dash < 0) {
-            return false;
-        }
-        try {
-            return Long.parseLong(value.substring(space + 1, dash).trim()) == offset;
-        } catch (NumberFormatException ignored) {
-            return false;
+    private static void resetPartial(File partial, File metadata) throws IOException {
+        if ((partial.exists() && !partial.delete()) || (metadata.exists() && !metadata.delete())) {
+            throw new IOException("无法清理失效的模型续传文件");
         }
     }
 
-    private static long contentRangeTotal(String value) {
-        if (value == null) {
-            return -1L;
-        }
-        int slash = value.indexOf('/');
-        if (slash < 0) {
-            return -1L;
-        }
+    private static String strongEtag(String value) {
+        return value.startsWith("\"") && value.endsWith("\"") && value.length() >= 2
+                ? value : "";
+    }
+
+    private static long positiveLong(String value) {
         try {
-            return Long.parseLong(value.substring(slash + 1).trim());
+            return Long.parseLong(value);
         } catch (NumberFormatException ignored) {
             return -1L;
+        }
+    }
+
+    private static long[] parseContentRange(String value) {
+        Matcher match = CONTENT_RANGE.matcher(value == null ? "" : value.trim());
+        if (!match.matches()) {
+            return null;
+        }
+        long start = positiveLong(match.group(1));
+        long end = positiveLong(match.group(2));
+        long total = "*".equals(match.group(3)) ? -1L : positiveLong(match.group(3));
+        if (start < 0L || end < start || end == Long.MAX_VALUE
+                || (!"*".equals(match.group(3)) && (total <= end || total <= 0L))) {
+            return null;
+        }
+        return new long[]{start, end, total};
+    }
+
+    private static final class ResetRequired extends IOException {
+        ResetRequired(String message) {
+            super(message);
         }
     }
 

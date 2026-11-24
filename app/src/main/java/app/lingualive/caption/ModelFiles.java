@@ -12,7 +12,6 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -88,7 +87,9 @@ final class ModelFiles {
 
     static String documentDisplayName(ContentResolver resolver, Uri uri) {
         String[] projection = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
-        try (Cursor cursor = resolver.query(uri, projection, null, null, null)) {
+        Uri documentUri = DocumentsContract.buildDocumentUriUsingTree(
+                uri, DocumentsContract.getTreeDocumentId(uri));
+        try (Cursor cursor = resolver.query(documentUri, projection, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getString(0);
             }
@@ -137,7 +138,8 @@ final class ModelFiles {
         String[] projection = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE
         };
         try (Cursor cursor = resolver.query(children, projection, null, null, null)) {
             if (cursor == null) {
@@ -146,22 +148,22 @@ final class ModelFiles {
             int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
             int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
             int typeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
             while (cursor.moveToNext()) {
                 String childId = cursor.getString(idColumn);
-                String name = sanitizeFileName(cursor.getString(nameColumn));
-                if (name.isEmpty()) {
-                    name = "unnamed";
-                }
+                String name = cursor.getString(nameColumn);
+                File child = ModelInstallation.importChild(destination, name);
                 String mimeType = cursor.getString(typeColumn);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType)) {
-                    File childDirectory = uniqueDirectory(destination, name);
-                    if (!childDirectory.mkdirs()) {
+                    if (!child.mkdir()) {
                         throw new IllegalStateException("无法创建子目录：" + name);
                     }
-                    copyTreeChildren(resolver, treeUri, childId, childDirectory);
+                    copyTreeChildren(resolver, treeUri, childId, child);
                 } else {
                     Uri document = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
-                    copyUriToFile(resolver, document, uniqueFile(destination, name));
+                    long size = sizeColumn < 0 || cursor.isNull(sizeColumn)
+                            ? -1L : cursor.getLong(sizeColumn);
+                    copyUriToFile(resolver, document, child, size);
                 }
             }
         }
@@ -169,16 +171,27 @@ final class ModelFiles {
 
     static void copyUriToFile(ContentResolver resolver, Uri uri,
                               File destination) throws Exception {
+        copyUriToFile(resolver, uri, destination, -1L);
+    }
+
+    private static void copyUriToFile(ContentResolver resolver, Uri uri,
+                                      File destination, long expectedSize) throws Exception {
         try (InputStream input = resolver.openInputStream(uri);
-             OutputStream output = new FileOutputStream(destination)) {
+             FileOutputStream output = new FileOutputStream(destination)) {
             if (input == null) {
                 throw new IllegalStateException("无法读取所选文件");
             }
             byte[] buffer = new byte[1024 * 1024];
+            long copied = 0L;
             int count;
             while ((count = input.read(buffer)) != -1) {
                 output.write(buffer, 0, count);
+                copied += count;
             }
+            if (expectedSize >= 0L && expectedSize != copied) {
+                throw new java.io.IOException("所选模型文件读取不完整");
+            }
+            output.getFD().sync();
         }
     }
 

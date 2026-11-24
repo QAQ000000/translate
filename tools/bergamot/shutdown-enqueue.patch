@@ -1,0 +1,14 @@
+diff --git a/src/translator/threadsafe_batching_pool.cpp b/src/translator/threadsafe_batching_pool.cpp
+--- a/src/translator/threadsafe_batching_pool.cpp
++++ b/src/translator/threadsafe_batching_pool.cpp
+@@ -23,6 +23,9 @@ template <class... Args>
+ void ThreadsafeBatchingPool<BatchingPoolType>::enqueueRequest(Args &&...args) {
+   std::unique_lock<std::mutex> lock(mutex_);
+-  assert(!shutdown_);
++  // A running pivot's first stage can finish after shutdown starts. Its
++  // continuation must not enqueue the second stage into a stopped service.
++  // LinguaLive has already settled the caller's completion on cancellation.
++  if (shutdown_) return;
+   enqueued_ += backend_.enqueueRequest(std::forward<Args>(args)...);
+   work_.notify_all();
+ }

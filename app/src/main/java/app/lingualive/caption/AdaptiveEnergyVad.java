@@ -2,13 +2,17 @@ package app.lingualive.caption;
 
 /** Low-cost fallback used only when the bundled neural VAD cannot be loaded. */
 final class AdaptiveEnergyVad {
-    private static final double MINIMUM_THRESHOLD = 120.0;
     private double noiseFloor = 60.0;
 
     boolean hasVoice(short[] samples, int length, boolean speechActive) {
+        return hasVoice(samples, length, speechActive, VoiceActivityPolicy.Sensitivity.STANDARD);
+    }
+
+    boolean hasVoice(short[] samples, int length, boolean speechActive,
+                     VoiceActivityPolicy.Sensitivity sensitivity) {
         double rms = rms(samples, length);
-        double ratio = speechActive ? 1.55 : 2.20;
-        double threshold = Math.max(MINIMUM_THRESHOLD, noiseFloor * ratio + 35.0);
+        double ratio = speechActive ? sensitivity.continueEnergyRatio : sensitivity.startEnergyRatio;
+        double threshold = Math.max(sensitivity.minimumEnergy, noiseFloor * ratio + 35.0);
         boolean voice = rms >= threshold;
         if (!voice) {
             double alpha = rms < noiseFloor ? 0.18 : 0.035;

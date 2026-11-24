@@ -32,11 +32,35 @@ public final class StableSourceBufferTest {
     }
 
     @Test
-    public void overlappingChunksDoNotRepeatTheirBoundary() {
+    public void stableDeltasPreserveRepeatedWordsAtTheirBoundary() {
         StableSourceBuffer buffer = new StableSourceBuffer();
         buffer.append("what happened that");
 
-        assertEquals("what happened that night", buffer.finish("that night"));
+        assertEquals("what happened that that night", buffer.finish("that night"));
+    }
+
+    @Test
+    public void assemblerDeltasReconstructTheCompleteRepeatedPhrase() {
+        StreamingTranscriptAssembler assembler = new StreamingTranscriptAssembler();
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        assembler.accept("I know that that should", false, false);
+        StreamingTranscriptAssembler.Update prefix =
+                assembler.accept("I know that that should work", false, false);
+        buffer.append(prefix.stableText);
+        StreamingTranscriptAssembler.Update endpoint =
+                assembler.accept("I know that that should work", true, true);
+
+        assertEquals("I know that", prefix.stableText);
+        assertEquals("that should work", endpoint.stableText);
+        assertEquals(endpoint.displayText, buffer.finish(endpoint.stableText));
+    }
+
+    @Test
+    public void stableDeltasPreserveRepeatedChineseText() {
+        StableSourceBuffer buffer = new StableSourceBuffer();
+        buffer.append("他说谢谢");
+
+        assertEquals("他说谢谢谢谢大家", buffer.finish("谢谢大家"));
     }
 
     @Test

@@ -1,20 +1,13 @@
 package app.lingualive.caption;
 
-import static app.lingualive.caption.ModelFiles.copyDocumentTree;
+import static app.lingualive.caption.AppSettings.*;
+import static app.lingualive.caption.CaptureState.*;
+
 import static app.lingualive.caption.ModelFiles.defaultModelSelection;
-import static app.lingualive.caption.ModelFiles.documentDisplayName;
 import static app.lingualive.caption.ModelFiles.downloadSourceLabel;
-import static app.lingualive.caption.ModelFiles.isSupportedAsr;
-import static app.lingualive.caption.ModelFiles.isSupportedTranslation;
 import static app.lingualive.caption.ModelFiles.remoteTranslationConfigurationError;
-import static app.lingualive.caption.ModelFiles.sanitizeFileName;
-import static app.lingualive.caption.ModelFiles.uniqueDirectory;
-import static app.lingualive.caption.ModelFiles.uniqueFile;
-import static app.lingualive.caption.ModelFiles.writeRecommendedManifest;
 import static app.lingualive.caption.UiFormat.clamp;
 import static app.lingualive.caption.UiFormat.colorHex;
-import static app.lingualive.caption.UiFormat.conciseError;
-import static app.lingualive.caption.UiFormat.humanBytes;
 import static app.lingualive.caption.UiFormat.parseColorChannel;
 import static app.lingualive.caption.UiFormat.textValue;
 
@@ -24,6 +17,7 @@ import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ClipData;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -42,7 +36,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Binder;
-import android.os.SystemClock;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -74,13 +68,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 /** The user-facing control surface. Model files remain outside the APK. */
 public final class MainActivity extends Activity implements ModelOperationCoordinator.Listener {
-    public static final String PREFS = "subtitle_settings";
 
     private static final int NAVIGATION_HEIGHT_DP = 64;
 
@@ -92,65 +84,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final int MIN_FONT_SIZE_SP = 18;
     private static final int MAX_FONT_SIZE_SP = 42;
     private static final String STATE_SELECTED_MAIN_PAGE = "selected_main_page";
-    private static final String PREF_ASR_MODEL = "asr_model_id";
-    private static final String PREF_TRANSLATION_MODEL = "translation_model_id";
-    static final String REMOTE_TRANSLATION_MODEL_ID = "remote_anthropic";
-    static final String OPENAI_TRANSLATION_MODEL_ID = "remote_openai_responses";
-    static final String PREF_REMOTE_TRANSLATION_API_URL = "remote_translation_api_url";
-    static final String PREF_REMOTE_TRANSLATION_MODEL = "remote_translation_model";
-    static final String PREF_REMOTE_TRANSLATION_API_KEY = "remote_translation_api_key";
-    /** Suppresses provider-side chain-of-thought for the Anthropic-compatible option. */
-    static final String PREF_REMOTE_TRANSLATION_DISABLE_REASONING
-            = "remote_translation_disable_reasoning";
-    private static final String LEGACY_REMOTE_TRANSLATION_API_FORMAT =
-            "remote_translation_api_format";
-    static final String DEFAULT_REMOTE_TRANSLATION_API_URL =
-            "https://api.deepseek.com/anthropic/v1/messages";
-    static final String DEFAULT_REMOTE_TRANSLATION_MODEL = "deepseek-v4-flash";
-    static final String PREF_OPENAI_TRANSLATION_BASE_URL = "openai_translation_base_url";
-    static final String PREF_OPENAI_TRANSLATION_MODEL = "openai_translation_model";
-    static final String PREF_OPENAI_TRANSLATION_API_KEY = "openai_translation_api_key";
-    /** DeepSeek accepts reasoning.effort=none for the OpenAI-compatible option. */
-    static final String PREF_OPENAI_TRANSLATION_DISABLE_REASONING
-            = "openai_translation_disable_reasoning";
-    static final String DEFAULT_OPENAI_TRANSLATION_BASE_URL = "https://api.deepseek.com";
-    static final String DEFAULT_OPENAI_TRANSLATION_MODEL = "deepseek-flash";
-    private static final String PREF_TRANSLATION_ENABLED = "translation_enabled";
-    private static final String PREF_INPUT_LANGUAGE = "input_language";
-    private static final String PREF_TARGET_LANGUAGE = "target_language";
-    private static final String PREF_AUDIO_SOURCE = "audio_source";
-    private static final String PREF_MODEL_DOWNLOAD_SOURCE = "model_download_source";
-    static final String PREF_CAPTURE_DESIRED = "desired_capture_enabled";
-    private static final String PREF_MICROPHONE_PERMISSION_REQUESTED =
-            "microphone_permission_requested";
-    private static final String PREF_NOTIFICATION_PERMISSION_REQUESTED =
-            "notification_permission_requested";
-    static final String PREF_RECOGNITION_RUNTIME_STATE = "recognition_runtime_state";
-    static final String PREF_RECOGNITION_RUNTIME_MESSAGE = "recognition_runtime_message";
-    static final String PREF_CAPTURE_GENERATION = "capture_generation";
-    static final String RUNTIME_STOPPED = "stopped";
-    static final String RUNTIME_STARTING = "starting";
-    static final String RUNTIME_RUNNING = "running";
-    static final String RUNTIME_ERROR = "error";
-    static final String PREF_TRANSLATION_ON_TOP = "translation_on_top";
-    static final String PREF_TEXT_SHADOW_ENABLED = "text_shadow_enabled";
-    static final String PREF_DIAGNOSTIC_LOG_ENABLED = "diagnostic_log_enabled";
-    static final String PREF_DIAGNOSTIC_LOG_STATUS = "diagnostic_log_status";
-    static final String PREF_DIAGNOSTIC_LOG_MESSAGE = "diagnostic_log_message";
-    static final String PREF_DIAGNOSTIC_LOG_PATH = "diagnostic_log_path";
-    static final String PREF_DIAGNOSTIC_LOG_URI = "diagnostic_log_uri";
-    static final String PREF_DIAGNOSTIC_ASR_LOG_PATH = "diagnostic_asr_log_path";
-    static final String PREF_DIAGNOSTIC_ASR_LOG_URI = "diagnostic_asr_log_uri";
-    static final String PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH =
-            "diagnostic_translation_log_path";
-    static final String PREF_DIAGNOSTIC_TRANSLATION_LOG_URI =
-            "diagnostic_translation_log_uri";
-    private static final String AUDIO_MICROPHONE = "microphone";
-    private static final String AUDIO_INTERNAL = "internal";
-    private static final String MODELSCOPE_RESOLVE =
-            "https://modelscope.cn/models/%s/resolve/%s/%s";
-    private static final String HUGGING_FACE_RESOLVE =
-            "https://huggingface.co/%s/resolve/%s/%s";
+    private static final String STATE_CAPTURE_PERMISSION_STAGE = "capture_permission_stage";
+    private static final String STATE_PENDING_CAPTURE_GENERATION = "pending_capture_generation";
 
     private static final String[] INPUT_LANGUAGE_CODES = {"auto", "zh", "yue", "en", "ja", "ko"};
     private static final String[] INPUT_LANGUAGE_LABELS = {
@@ -162,7 +97,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     };
 
     private SharedPreferences preferences;
+    private ModelManager modelManager;
+    private ModelManagementController modelManagement;
     private ModelCatalog modelCatalog = ModelCatalog.empty();
+    private int modelFileCount;
     private UiTokens ui;
     private MainViewFactory views;
     private TextView sessionStatus;
@@ -193,6 +131,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private Button settingsOverlayPermissionButton;
     private Button recordingPermissionButton;
     private Button notificationPermissionButton;
+    private Button batteryOptimizationButton;
+    private TextView backgroundRestrictionNote;
     private Button recognitionProbeButton;
     private Button translationProbeButton;
     private Button downloadRecognitionButton;
@@ -207,6 +147,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private Switch textShadowSwitch;
     private Switch diagnosticLogSwitch;
     private Button shareDiagnosticLogButton;
+    private DiagnosticShareReceiver diagnosticShareReceiver;
     private SeekBar fontSizeSeekBar;
     private TextView asrModelPicker;
     private Spinner inputLanguageSpinner;
@@ -252,9 +193,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private boolean customSubtitleColor;
     private boolean populatingCpuCores;
     private boolean uiReady;
-    private boolean pendingRecognitionStart;
-    private long pendingCaptureGeneration = -1L;
-    private boolean pendingOverlayPermissionStart;
+    private final PendingCaptureStart pendingCaptureStart = new PendingCaptureStart();
     private boolean changingAudioSource;
     private boolean changingSubtitleOrder;
     private boolean appForeground;
@@ -262,8 +201,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private final Binder appForegroundToken = new Binder();
     private int mediaProjectionResultCode;
     private Intent mediaProjectionData;
-    private long renderedModelRevision = -1L;
-    private long renderedModelCompletionId = -1L;
     private final Handler coreConfigurationHandler = new Handler(Looper.getMainLooper());
     private final Runnable applyCoreConfiguration = () -> {
         if (uiReady && !isFinishing() && !isDestroyed()) {
@@ -295,10 +232,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 if (PREF_TRANSLATION_ON_TOP.equals(key)) {
                     runOnUiThread(this::synchronizeTranslationOrderState);
                 }
-                if ("locked".equals(key)) {
+                if (PREF_LOCKED.equals(key)) {
                     runOnUiThread(this::synchronizeLockState);
                 }
-                if ("font_size".equals(key)) {
+                if (PREF_FONT_SIZE.equals(key)) {
                     runOnUiThread(this::synchronizeFontSizeState);
                 }
                 if (PREF_TEXT_SHADOW_ENABLED.equals(key)) {
@@ -327,7 +264,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 ? 0 : savedInstanceState.getInt(STATE_SELECTED_MAIN_PAGE, 0);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         migrateCombinedRemoteTranslationSettings();
-        modelCatalog = loadModelCatalog();
+        modelManager = ModelManager.create(getApplicationContext());
+        modelManagement = new ModelManagementController(modelManager, ui.actionPrimary,
+                ui.stateInfo, ui.stateSuccess, ui.stateWarning);
+        modelCatalog = modelManager.loadCatalog();
         if (!preferences.contains(PREF_CAPTURE_DESIRED)) {
             SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
             preferences.edit().remove("recognition_enabled").apply();
@@ -338,6 +278,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 && Boolean.FALSE.equals(captionProcessRunning);
         if (clearStaleCapture) {
             SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
+        }
+        if (savedInstanceState != null) {
+            pendingCaptureStart.restore(
+                    savedInstanceState.getInt(STATE_CAPTURE_PERMISSION_STAGE, PendingCaptureStart.NONE),
+                    savedInstanceState.getLong(STATE_PENDING_CAPTURE_GENERATION, -1L),
+                    SettingsBridge.getCaptureState(this));
         }
         // Keep Activity startup cheap: no Service, native runtime, or model is loaded here.
         reloadSubtitleColor();
@@ -377,6 +323,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putInt(STATE_SELECTED_MAIN_PAGE, selectedMainPage);
+        outState.putInt(STATE_CAPTURE_PERMISSION_STAGE, pendingCaptureStart.stage());
+        outState.putLong(STATE_PENDING_CAPTURE_GENERATION, pendingCaptureStart.generation());
         super.onSaveInstanceState(outState);
     }
 
@@ -395,22 +343,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         ModelOperationCoordinator.Snapshot modelSnapshot =
                 ModelOperationCoordinator.snapshot();
         refreshModels();
-        renderedModelCompletionId = modelSnapshot.completionId;
+        modelManagement.inventoryRefreshed(modelSnapshot);
         renderModelOperationSnapshot(modelSnapshot);
         synchronizeStoppedCaptureState();
         setOverlayAppForeground(true);
-        if (pendingRecognitionStart && hasMicrophonePermission()
-                && pendingCaptureGeneration == SettingsBridge.getLong(
-                this, PREF_CAPTURE_GENERATION, 0L)
-                && isRecognitionRequested()) {
+        if (pendingCaptureStart.isWaitingFor(PendingCaptureStart.MICROPHONE)
+                && hasMicrophonePermission() && isPendingCaptureStartCurrent()) {
             if (AUDIO_INTERNAL.equals(selectedAudioSource())) {
                 requestMediaProjectionPermission();
             } else {
                 activateRecognitionAfterPermission();
             }
         }
-        if (pendingOverlayPermissionStart && Settings.canDrawOverlays(this)) {
-            pendingOverlayPermissionStart = false;
+        if (pendingCaptureStart.isWaitingFor(PendingCaptureStart.OVERLAY)
+                && Settings.canDrawOverlays(this)) {
+            pendingCaptureStart.clear();
             beginRecognitionFromPrimaryAction();
         }
     }
@@ -419,7 +366,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     protected void onPause() {
         ModelOperationCoordinator.unregisterListener(this);
         if (subtitleInput != null) {
-            preferences.edit().putString("preview_text", subtitleInput.getText().toString()).apply();
+            preferences.edit().putString(PREF_PREVIEW_TEXT, subtitleInput.getText().toString()).apply();
         }
         appForeground = false;
         setOverlayAppForeground(false);
@@ -514,11 +461,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         autoShowSwitch.setText("开机后恢复字幕悬浮窗");
         autoShowSwitch.setId(R.id.switch_auto_show_overlay);
         views.configureSwitch(autoShowSwitch);
-        autoShowSwitch.setChecked(preferences.getBoolean("auto_show_overlay", false));
+        autoShowSwitch.setChecked(preferences.getBoolean(PREF_AUTO_SHOW_OVERLAY, false));
         views.setBooleanStateDescription(autoShowSwitch, autoShowSwitch.isChecked());
         autoShowSwitch.setOnCheckedChangeListener((button, enabled) -> {
             views.setBooleanStateDescription(button, enabled);
-            preferences.edit().putBoolean("auto_show_overlay", enabled).apply();
+            preferences.edit().putBoolean(PREF_AUTO_SHOW_OVERLAY, enabled).apply();
             updateConfigurationSummary();
         });
         content.addView(views.sectionTitle("会话"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
@@ -742,7 +689,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             views.refreshSegmentedGroup(group);
             preferences.edit().putString(PREF_AUDIO_SOURCE,
                     checkedId == internalAudioRadioId ? AUDIO_INTERNAL : AUDIO_MICROPHONE).apply();
-            pendingRecognitionStart = false;
+            pendingCaptureStart.clear();
             mediaProjectionResultCode = 0;
             mediaProjectionData = null;
             if (isRecognitionRequested()) {
@@ -796,11 +743,11 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         lockedSwitch.setText("锁定并允许点击穿透");
         lockedSwitch.setId(R.id.switch_overlay_locked);
         views.configureSwitch(lockedSwitch);
-        lockedSwitch.setChecked(preferences.getBoolean("locked", false));
+        lockedSwitch.setChecked(preferences.getBoolean(PREF_LOCKED, false));
         views.setBooleanStateDescription(lockedSwitch, lockedSwitch.isChecked());
         lockedSwitch.setOnCheckedChangeListener((button, locked) -> {
             views.setBooleanStateDescription(button, locked);
-            preferences.edit().putBoolean("locked", locked).apply();
+            preferences.edit().putBoolean(PREF_LOCKED, locked).apply();
             if (uiReady) {
                 sendOverlayLockCommand(locked);
             }
@@ -875,7 +822,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int size = MIN_FONT_SIZE_SP + progress;
                 views.setStateDescription(seekBar, size + "sp");
-                preferences.edit().putInt("font_size", size).apply();
+                preferences.edit().putInt(PREF_FONT_SIZE, size).apply();
                 refreshStyleLabels();
             }
 
@@ -956,7 +903,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
         subtitleInput = new EditText(this);
         subtitleInput.setId(R.id.input_preview_subtitle);
-        subtitleInput.setText(preferences.getString("preview_text", "现在开始说话，识别结果会显示在这里。"));
+        subtitleInput.setText(preferences.getString(PREF_PREVIEW_TEXT, "现在开始说话，识别结果会显示在这里。"));
         subtitleInput.setTextSize(16);
         subtitleInput.setMinLines(2);
         subtitleInput.setGravity(Gravity.TOP | Gravity.START);
@@ -987,9 +934,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         Button updateButton = views.filledButton("应用到悬浮字幕");
         updateButton.setId(R.id.action_update_preview);
         updateButton.setOnClickListener(v -> {
-            preferences.edit().putString("preview_text", subtitleInput.getText().toString()).apply();
+            preferences.edit().putString(PREF_PREVIEW_TEXT, subtitleInput.getText().toString()).apply();
             refreshStyleLabels();
-            updateOverlay();
+            updateOverlayAppearance();
             Toast.makeText(this, "字幕外观已应用", Toast.LENGTH_SHORT).show();
         });
         content.addView(updateButton, views.margins(0, ui.spacingItem, 0, 0));
@@ -1020,6 +967,38 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         content.addView(views.actionRow(modelDetailsButton, refreshModelsButton),
                 views.margins(0, views.dp(10), 0, 0));
 
+        settingsContent.addView(views.sectionTitle("人声检测"),
+                views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        Spinner vadSensitivityPicker = views.createSpinner();
+        vadSensitivityPicker.setId(R.id.picker_vad_sensitivity);
+        vadSensitivityPicker.setContentDescription("人声检测灵敏度");
+        ArrayAdapter<String> vadSensitivityAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"低（嘈杂环境）", "标准", "高（轻声）"});
+        vadSensitivityAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
+        vadSensitivityPicker.setAdapter(vadSensitivityAdapter);
+        vadSensitivityPicker.setSelection(VoiceActivityPolicy.sensitivity(
+                preferences.getString(VoiceActivityPolicy.PREF_SENSITIVITY, "standard")).ordinal());
+        vadSensitivityPicker.setOnItemSelectedListener(new SimpleItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                VoiceActivityPolicy.Sensitivity sensitivity =
+                        VoiceActivityPolicy.Sensitivity.values()[position];
+                if (sensitivity == VoiceActivityPolicy.sensitivity(preferences.getString(
+                        VoiceActivityPolicy.PREF_SENSITIVITY, "standard"))) {
+                    return;
+                }
+                preferences.edit().putString(VoiceActivityPolicy.PREF_SENSITIVITY,
+                        sensitivity.preferenceValue).apply();
+                onConfigurationChanged();
+            }
+        });
+        settingsContent.addView(vadSensitivityPicker);
+        settingsContent.addView(views.sectionDescription(
+                "低档减少背景音被当成人声，高档更容易拾取轻声。适用于 SenseVoice、ReazonSpeech 等模型；在线 Zipformer 使用模型自带检测。"),
+                views.margins(0, ui.spacingCompact, 0, 0));
+
         settingsContent.addView(views.sectionTitle("权限与通知"), views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
         settingsOverlayPermissionButton = views.permissionStatusButton("悬浮窗 · 正在检查");
         settingsOverlayPermissionButton.setId(R.id.action_manage_overlay_permission);
@@ -1039,6 +1018,21 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 13, ui.contentSecondary);
         permissionNote.setLineSpacing(views.dp(2), 1f);
         settingsContent.addView(permissionNote, views.margins(0, ui.spacingCompact, 0, 0));
+
+        settingsContent.addView(views.sectionTitle("后台运行"),
+                views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
+        batteryOptimizationButton = views.permissionStatusButton("电池优化 · 正在检查");
+        batteryOptimizationButton.setId(R.id.action_battery_optimization);
+        batteryOptimizationButton.setOnClickListener(view -> openBatteryOptimizationSettings());
+        settingsContent.addView(batteryOptimizationButton);
+        Button backgroundSettingsButton = views.outlinedButton("应用后台设置");
+        backgroundSettingsButton.setId(R.id.action_background_settings);
+        backgroundSettingsButton.setOnClickListener(view -> openApplicationPermissionSettings());
+        settingsContent.addView(backgroundSettingsButton,
+                views.margins(0, ui.spacingCompact, 0, 0));
+        backgroundRestrictionNote = views.sectionDescription("");
+        settingsContent.addView(backgroundRestrictionNote,
+                views.margins(0, ui.spacingCompact, 0, 0));
 
         settingsContent.addView(views.sectionTitle("诊断与反馈"),
                 views.margins(0, ui.spacingSection, 0, ui.spacingCompact));
@@ -1462,7 +1456,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return;
         }
         if (!Settings.canDrawOverlays(this)) {
-            pendingOverlayPermissionStart = true;
+            pendingCaptureStart.waitForOverlay();
             requestOverlayPermission();
             return;
         }
@@ -1470,19 +1464,17 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private boolean isRecognitionRequested() {
-        return preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
+        return SettingsBridge.getCaptureState(this).desired;
     }
 
     private void requestRecognitionStart() {
-        pendingCaptureGeneration = SettingsBridge.updateCaptureState(
-                this, true, RUNTIME_STARTING, "正在等待音频权限");
+        pendingCaptureStart.begin(SettingsBridge.updateCaptureState(
+                this, true, RUNTIME_STARTING, "正在等待音频权限"));
         if (!hasMicrophonePermission()) {
-            pendingRecognitionStart = true;
             requestMicrophonePermission();
             return;
         }
         if (AUDIO_INTERNAL.equals(selectedAudioSource())) {
-            pendingRecognitionStart = true;
             requestMediaProjectionPermission();
             return;
         }
@@ -1490,8 +1482,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void stopRecognition() {
-        pendingRecognitionStart = false;
-        pendingCaptureGeneration = -1L;
+        pendingCaptureStart.clear();
         mediaProjectionResultCode = 0;
         mediaProjectionData = null;
         long generation = SettingsBridge.updateCaptureState(this, false, RUNTIME_STOPPED, "");
@@ -1532,6 +1523,14 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         startActivity(intent);
     }
 
+    private void openBatteryOptimizationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (ActivityNotFoundException unavailable) {
+            openApplicationPermissionSettings();
+        }
+    }
+
     private void requestNotificationPermissionForOverlay() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -1568,9 +1567,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void requestMediaProjectionPermission() {
+        if (!isPendingCaptureStartCurrent()) {
+            pendingCaptureStart.clear();
+            return;
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            pendingRecognitionStart = false;
+            stopRecognition();
             Toast.makeText(this, "内部音频需要 Android 10 或更高版本", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!pendingCaptureStart.waitForMediaProjection()) {
             return;
         }
         MediaProjectionManager manager = (MediaProjectionManager)
@@ -1579,12 +1585,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void activateRecognitionAfterPermission() {
-        long generation = pendingCaptureGeneration;
-        pendingRecognitionStart = false;
-        pendingCaptureGeneration = -1L;
-        if (generation < 0L
-                || generation != SettingsBridge.getLong(this, PREF_CAPTURE_GENERATION, 0L)
-                || !preferences.getBoolean(PREF_CAPTURE_DESIRED, false)) {
+        boolean current = isPendingCaptureStartCurrent();
+        long generation = pendingCaptureStart.consume();
+        if (!current) {
             mediaProjectionResultCode = 0;
             mediaProjectionData = null;
             return;
@@ -1593,7 +1596,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         SettingsBridge.publishCaptureRuntime(this, generation, true, RUNTIME_STARTING,
                 "正在启动本地识别");
         sendOverlayCommand(SubtitleOverlayService.ACTION_START_CAPTURE, generation);
+        mediaProjectionResultCode = 0;
+        mediaProjectionData = null;
         onConfigurationChanged();
+    }
+
+    private boolean isPendingCaptureStartCurrent() {
+        return pendingCaptureStart.isCurrent(SettingsBridge.getCaptureState(this));
     }
 
     private void updateRecognitionControlText() {
@@ -1613,7 +1622,9 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (preferences.getBoolean(PREF_CAPTURE_DESIRED, false)) {
             return;
         }
-        pendingRecognitionStart = false;
+        if (!pendingCaptureStart.isWaitingFor(PendingCaptureStart.OVERLAY)) {
+            pendingCaptureStart.clear();
+        }
         mediaProjectionResultCode = 0;
         mediaProjectionData = null;
         updateConfigurationSummary();
@@ -1636,7 +1647,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (lockedSwitch == null) {
             return;
         }
-        boolean locked = preferences.getBoolean("locked", false);
+        boolean locked = preferences.getBoolean(PREF_LOCKED, false);
         if (lockedSwitch.isChecked() != locked) {
             lockedSwitch.setChecked(locked);
         }
@@ -1700,13 +1711,22 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         }
         boolean granted = grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (granted && pendingRecognitionStart) {
+        if (!pendingCaptureStart.isWaitingFor(PendingCaptureStart.MICROPHONE)) {
+            refreshPermissionState();
+            return;
+        }
+        if (!isPendingCaptureStartCurrent()) {
+            pendingCaptureStart.clear();
+            refreshPermissionState();
+            return;
+        }
+        if (granted) {
             if (AUDIO_INTERNAL.equals(selectedAudioSource())) {
                 requestMediaProjectionPermission();
             } else {
                 activateRecognitionAfterPermission();
             }
-        } else if (!granted) {
+        } else {
             stopRecognition();
             Toast.makeText(this, "未授予麦克风权限，实时识别未启动", Toast.LENGTH_LONG).show();
         }
@@ -1724,7 +1744,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             return;
         }
         requestNotificationPermissionForOverlay();
-        preferences.edit().putString("preview_text", subtitleInput.getText().toString()).apply();
+        preferences.edit().putString(PREF_PREVIEW_TEXT, subtitleInput.getText().toString()).apply();
         sendOverlayCommand(SubtitleOverlayService.ACTION_SHOW);
         refreshPermissionState();
         if (appForeground) {
@@ -1753,6 +1773,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         intent.putExtra(SubtitleOverlayService.EXTRA_COLOR, subtitleColor);
         intent.putExtra(SubtitleOverlayService.EXTRA_TEXT_SHADOW_ENABLED,
                 isTextShadowEnabled());
+        intent.putExtra(SubtitleOverlayService.EXTRA_TEXT, subtitleInput.getText().toString());
         startService(intent);
     }
 
@@ -1768,10 +1789,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private void resetOverlayBounds() {
         preferences.edit()
-                .remove("overlay_x")
-                .remove("overlay_y")
-                .remove("overlay_width")
-                .remove("overlay_height")
+                .remove(PREF_OVERLAY_X)
+                .remove(PREF_OVERLAY_Y)
+                .remove(PREF_OVERLAY_WIDTH)
+                .remove(PREF_OVERLAY_HEIGHT)
                 .apply();
         if (Boolean.TRUE.equals(captionProcessRunningState())) {
             Intent intent = new Intent(this, SubtitleOverlayService.class);
@@ -1805,8 +1826,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private void hideOverlay() {
         overlaySessionRequested = false;
-        pendingRecognitionStart = false;
-        pendingCaptureGeneration = -1L;
+        pendingCaptureStart.clear();
         mediaProjectionResultCode = 0;
         mediaProjectionData = null;
         long generation = SettingsBridge.updateCaptureState(
@@ -1926,6 +1946,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 asr == null ? new ArrayList<>() : new ArrayList<>(asr.languages));
         intent.putExtra(SubtitleOverlayService.EXTRA_ASR_CPU_MASK,
                 CpuCoreSelection.load(preferences, CpuCoreSelection.ROLE_ASR, asr));
+        intent.putExtra(SubtitleOverlayService.EXTRA_VAD_SENSITIVITY,
+                preferences.getString(VoiceActivityPolicy.PREF_SENSITIVITY, "standard"));
         intent.putExtra(SubtitleOverlayService.EXTRA_TRANSLATION_CPU_MASK,
                 CpuCoreSelection.load(preferences, CpuCoreSelection.ROLE_TRANSLATION,
                         translation));
@@ -2020,92 +2042,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void downloadRecommendedModel(ModelCatalog.Entry entry) {
-        boolean translation = "translation".equals(entry.role);
-        ModelOperationCoordinator.Operation operation = translation
-                ? ModelOperationCoordinator.Operation.DOWNLOAD_TRANSLATION
-                : ModelOperationCoordinator.Operation.DOWNLOAD_ASR;
-        final String downloadSource = selectedModelDownloadSource();
-        final String directoryName = entry.directoryName;
-        final File destination = new File(translation
-                ? translationModelDirectory() : asrModelDirectory(), directoryName);
-        ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "准备下载 " + directoryName + "…", ui.actionPrimary, true);
-        if (handle == null) {
-            Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        new Thread(() -> {
-            boolean successful = false;
-            String finalStatus = "模型下载已中断，再次点击下载可继续。";
-            int finalColor = ui.stateWarning;
-            try {
-                for (int index = 0; index < entry.files.size(); index++) {
-                    final int fileIndex = index;
-                    ModelCatalog.DownloadFile modelFile = entry.files.get(index);
-                    File target = new File(destination, modelFile.path);
-                    if (ModelDownloader.isVerified(target, modelFile.sha256)) {
-                        continue;
-                    }
-                    if (target.exists() && !target.delete()) {
-                        throw new IllegalStateException("无法替换校验失败的模型文件");
-                    }
-                    if (!modelFile.content.isEmpty()) {
-                        ModelOperationCoordinator.publishProgress(handle,
-                                "正在准备 " + directoryName
-                                        + "\n" + (fileIndex + 1) + "/" + entry.files.size()
-                                        + " · " + modelFile.path,
-                                ui.stateInfo, fileIndex, entry.files.size());
-                        ModelDownloader.installInlineContent(target, modelFile.content,
-                                modelFile.sha256);
-                        continue;
-                    }
-                    String modelScopeUrl = entry.modelScopeRepository.isEmpty() ? ""
-                            : String.format(java.util.Locale.ROOT,
-                            MODELSCOPE_RESOLVE, entry.modelScopeRepository,
-                            entry.modelScopeRevision, modelFile.path);
-                    String huggingFaceUrl = entry.huggingFaceRepository.isEmpty() ? ""
-                            : String.format(java.util.Locale.ROOT, HUGGING_FACE_RESOLVE,
-                            entry.huggingFaceRepository, entry.huggingFaceRevision,
-                            modelFile.path);
-                    ModelDownloadSource.Selection selectedUrls = modelFile.url.isEmpty()
-                            ? ModelDownloadSource.select(downloadSource, modelScopeUrl, huggingFaceUrl)
-                            : ModelDownloadSource.direct(modelFile.url);
-                    if (!selectedUrls.isAvailable()) {
-                        throw new IllegalArgumentException(
-                                ModelDownloadSource.label(downloadSource)
-                                        + "没有该模型的可用下载地址");
-                    }
-                    ModelDownloader.Progress progressCallback = (downloaded, total) -> {
-                                String progressText = total > 0
-                                        ? Math.round(downloaded * 100f / total) + "%"
-                                        : humanBytes(downloaded);
-                                ModelOperationCoordinator.publishProgress(handle,
-                                        "正在下载 " + directoryName
-                                                + "\n" + (fileIndex + 1) + "/" + entry.files.size()
-                                                + " · " + modelFile.path + " · " + progressText,
-                                        ui.stateInfo, downloaded, total);
-                            };
-                    if ("gzip".equals(modelFile.compression)) {
-                        ModelDownloader.downloadGzip(target, selectedUrls.primaryUrl,
-                                selectedUrls.fallbackUrl, modelFile.archiveSha256,
-                                modelFile.sha256, progressCallback);
-                    } else {
-                        ModelDownloader.download(target, selectedUrls.primaryUrl,
-                                selectedUrls.fallbackUrl, modelFile.sha256, progressCallback);
-                    }
-                }
-                writeRecommendedManifest(destination, entry);
-                successful = true;
-                finalStatus = directoryName + " 下载完成，已加入本地模型。";
-                finalColor = ui.stateSuccess;
-            } catch (Exception error) {
-                finalStatus = "模型下载暂停：" + conciseError(error)
-                        + "\n再次点击下载会继续或复用已校验文件。";
-            } finally {
-                ModelOperationCoordinator.complete(
-                        handle, successful, finalStatus, finalColor);
-            }
-        }, "model-download-" + entry.id).start();
+        showModelOperationRejection(modelManagement.download(entry, selectedModelDownloadSource()));
     }
 
     private String selectedModelDownloadSource() {
@@ -2124,6 +2061,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == MEDIA_PROJECTION_REQUEST) {
+            if (!pendingCaptureStart.isWaitingFor(PendingCaptureStart.MEDIA_PROJECTION)) {
+                return;
+            }
+            if (!isPendingCaptureStartCurrent()) {
+                pendingCaptureStart.clear();
+                return;
+            }
             if (resultCode == RESULT_OK && data != null) {
                 mediaProjectionResultCode = resultCode;
                 mediaProjectionData = new Intent(data);
@@ -2146,102 +2090,28 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void importTreeAsync(Uri treeUri, int flags, boolean translation) {
-        ModelOperationCoordinator.Operation operation = translation
-                ? ModelOperationCoordinator.Operation.IMPORT_TRANSLATION
-                : ModelOperationCoordinator.Operation.IMPORT_ASR;
-        String initialStatus = translation
-                ? "正在导入翻译模型目录…" : "正在导入识别模型目录…";
-        ModelOperationCoordinator.Handle handle = beginModelImport(operation, initialStatus);
-        if (handle == null) {
+        if (ModelOperationCoordinator.isBusy()) {
+            showModelOperationRejection(ModelManagementController.BUSY_MESSAGE);
             return;
         }
-        Toast.makeText(this, initialStatus, Toast.LENGTH_SHORT).show();
         ContentResolver resolver = getApplicationContext().getContentResolver();
-        File root = translation ? translationModelDirectory() : asrModelDirectory();
-        new Thread(() -> {
-            boolean successful = false;
-            String finalStatus = "导入目录失败：操作已中断";
-            int finalColor = ui.stateWarning;
-            try {
-                try {
-                    int takeFlags = flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                    if (takeFlags != 0) {
-                        resolver.takePersistableUriPermission(treeUri, takeFlags);
-                    }
-                } catch (SecurityException ignored) {
-                    // The immediate read grant is sufficient for this one-time copy.
-                }
-                String folderName = sanitizeFileName(documentDisplayName(resolver, treeUri));
-                if (!root.exists() && !root.mkdirs()) {
-                    throw new IllegalStateException("无法创建模型目录");
-                }
-                File target = uniqueDirectory(root, folderName.isEmpty() ? "imported-model" : folderName);
-                if (!target.mkdirs()) {
-                    throw new IllegalStateException("无法创建导入目录");
-                }
-                copyDocumentTree(resolver, treeUri, target);
-                successful = true;
-                finalStatus = "模型目录已导入：" + target.getName();
-                finalColor = ui.stateSuccess;
-            } catch (Exception error) {
-                finalStatus = "导入目录失败：" + conciseError(error);
-            } finally {
-                ModelOperationCoordinator.complete(
-                        handle, successful, finalStatus, finalColor);
+        try {
+            int takeFlags = flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (takeFlags != 0) {
+                resolver.takePersistableUriPermission(treeUri, takeFlags);
             }
-        }, "model-directory-import").start();
-    }
-
-    private ModelOperationCoordinator.Handle beginModelImport(
-            ModelOperationCoordinator.Operation operation, String initialStatus) {
-        ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, initialStatus, ui.actionPrimary, true);
-        if (handle == null) {
-            Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
-            return null;
+        } catch (SecurityException ignored) {
+            // The immediate read grant is sufficient for this one-time copy.
         }
-        return handle;
-    }
-
-    private File modelDirectory() {
-        File directory = getExternalFilesDir("models");
-        if (directory == null) {
-            directory = new File(getFilesDir(), "models");
+        String error = modelManagement.importDirectory(
+                ModelManager.documentTree(resolver, treeUri), translation);
+        if (error == null) {
+            Toast.makeText(this, ModelManagementController.importStatus(translation),
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            showModelOperationRejection(error);
         }
-        return directory;
-    }
-
-    private File modelCatalogDirectory() {
-        File directory = new File(modelDirectory(), "catalog");
-        if (!directory.exists()) {
-            directory.mkdirs();
-        }
-        return directory;
-    }
-
-    private ModelCatalog loadModelCatalog() {
-        try (InputStream bundled = getAssets().open("model-catalog.json")) {
-            return ModelCatalog.load(bundled, modelCatalogDirectory());
-        } catch (Exception ignored) {
-            return ModelCatalog.load(null, modelCatalogDirectory());
-        }
-    }
-
-    private File asrModelDirectory() {
-        File directory = new File(modelDirectory(), "asr");
-        if (!directory.exists()) {
-            directory.mkdirs();
-        }
-        return directory;
-    }
-
-    private File translationModelDirectory() {
-        File directory = new File(modelDirectory(), "translation");
-        if (!directory.exists()) {
-            directory.mkdirs();
-        }
-        return directory;
     }
 
     private void refreshPermissionState() {
@@ -2294,6 +2164,19 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             notificationPermissionButton.setEnabled(true);
             notificationPermissionButton.setVisibility(View.VISIBLE);
         }
+        if (batteryOptimizationButton != null) {
+            PowerManager powerManager = getSystemService(PowerManager.class);
+            boolean exempt = powerManager != null
+                    && powerManager.isIgnoringBatteryOptimizations(getPackageName());
+            batteryOptimizationButton.setText(exempt
+                    ? "电池优化    已豁免  ›" : "电池优化    受系统管理  ›");
+            batteryOptimizationButton.setContentDescription(
+                    "管理电池优化，当前" + (exempt ? "已豁免" : "受系统管理"));
+            ActivityManager activityManager = getSystemService(ActivityManager.class);
+            boolean restricted = activityManager != null && activityManager.isBackgroundRestricted();
+            backgroundRestrictionNote.setText((restricted ? "系统已限制此应用后台活动。\n" : "")
+                    + "若锁屏或切到后台后字幕中断，可在电池设置中选择 LinguaLive 并设为不限制。部分手机还需在应用详情中允许自启动和后台活动；具体入口由系统决定。");
+        }
         updateConfigurationSummary();
     }
 
@@ -2338,33 +2221,102 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         appendDiagnosticPath(display, "翻译日志",
                 preferences.getString(PREF_DIAGNOSTIC_TRANSLATION_LOG_PATH, ""));
         diagnosticLogPathValue.setText(display.toString());
-        shareDiagnosticLogButton.setEnabled(!diagnosticLogUris().isEmpty());
+        shareDiagnosticLogButton.setEnabled(
+                diagnosticShareReceiver == null && !diagnosticLogUris().isEmpty());
     }
 
     private void shareDiagnosticLog() {
-        ArrayList<Uri> uris = diagnosticLogUris();
-        if (uris.isEmpty()) {
+        if (diagnosticShareReceiver != null) {
+            return;
+        }
+        if (diagnosticLogUris().isEmpty()) {
             Toast.makeText(this, "还没有可分享的日志", Toast.LENGTH_SHORT).show();
             return;
         }
+        DiagnosticShareReceiver receiver = new DiagnosticShareReceiver(this);
+        diagnosticShareReceiver = receiver;
+        shareDiagnosticLogButton.setEnabled(false);
+        Intent request = new Intent(this, SubtitleOverlayService.class)
+                .setAction(DiagnosticLogCapture.ACTION_SHARE_SNAPSHOT)
+                .putExtra(DiagnosticLogCapture.EXTRA_SNAPSHOT_RECEIVER, receiver);
+        try {
+            // The capture process owns its buffered writers and the complete session index.
+            startService(request);
+        } catch (RuntimeException exception) {
+            receiver.finish(DiagnosticLogCapture.SNAPSHOT_FAILED, null);
+        }
+    }
+
+    private void shareDiagnosticLogSnapshot(ArrayList<Uri> uris) {
         Intent share = new Intent(uris.size() == 1
                 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
-        share.setType("text/plain");
+        share.setType(DiagnosticLogCapture.SNAPSHOT_MIME_TYPE);
         if (uris.size() == 1) {
             share.putExtra(Intent.EXTRA_STREAM, uris.get(0));
         } else {
             share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
         }
-        ClipData clipData = ClipData.newRawUri("LinguaLive diagnostic logs", uris.get(0));
+        ClipData clipData = ClipData.newRawUri("LinguaLive diagnostic snapshot", uris.get(0));
         for (int index = 1; index < uris.size(); index++) {
             clipData.addItem(new ClipData.Item(uris.get(index)));
         }
         share.setClipData(clipData);
         share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            startActivity(Intent.createChooser(share, "分享诊断日志"));
+            Intent chooser = Intent.createChooser(share, "分享诊断日志");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
         } catch (RuntimeException exception) {
             Toast.makeText(this, "无法打开分享面板", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** A delayed service reply must not keep a destroyed Activity or launch its share sheet. */
+    private static final class DiagnosticShareReceiver extends android.os.ResultReceiver {
+        private final java.lang.ref.WeakReference<MainActivity> activity;
+        private final Handler handler;
+        private final Runnable timeout;
+        private boolean finished;
+
+        DiagnosticShareReceiver(MainActivity activity) {
+            this(activity, new Handler(Looper.getMainLooper()));
+        }
+
+        private DiagnosticShareReceiver(MainActivity activity, Handler handler) {
+            super(handler);
+            this.activity = new java.lang.ref.WeakReference<>(activity);
+            this.handler = handler;
+            timeout = () -> finish(DiagnosticLogCapture.SNAPSHOT_FAILED, null);
+            handler.postDelayed(timeout, 120_000L);
+        }
+
+        @Override
+        protected void onReceiveResult(int resultCode, Bundle resultData) {
+            finish(resultCode, resultData);
+        }
+
+        private void finish(int resultCode, Bundle resultData) {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            handler.removeCallbacks(timeout);
+            MainActivity owner = activity.get();
+            activity.clear();
+            if (owner == null || owner.isFinishing() || owner.isDestroyed()
+                    || owner.diagnosticShareReceiver != this) {
+                return;
+            }
+            owner.diagnosticShareReceiver = null;
+            owner.refreshDiagnosticLogState();
+            ArrayList<Uri> uris = resultData == null ? null : resultData.getParcelableArrayList(
+                    DiagnosticLogCapture.EXTRA_SNAPSHOT_URIS);
+            if (resultCode != DiagnosticLogCapture.SNAPSHOT_READY
+                    || uris == null || uris.isEmpty() || uris.contains(null)) {
+                Toast.makeText(owner, "无法生成完整日志快照，请稍后重试", Toast.LENGTH_LONG).show();
+                return;
+            }
+            owner.shareDiagnosticLogSnapshot(uris);
         }
     }
 
@@ -2399,24 +2351,15 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void refreshModels() {
-        modelCatalog = loadModelCatalog();
+        ModelManager.Inventory inventory = modelManager.discover();
+        modelCatalog = inventory.catalog;
+        modelFileCount = inventory.fileCount;
         allModels.clear();
-        allModels.addAll(ModelRepository.discover(asrModelDirectory(), "asr", modelCatalog));
-        allModels.addAll(ModelRepository.discover(
-                translationModelDirectory(), "translation", modelCatalog));
+        allModels.addAll(inventory.all);
         asrModels.clear();
+        asrModels.addAll(inventory.recognition);
         translationModels.clear();
-        for (ModelRepository.ModelInfo model : allModels) {
-            if (ModelProfile.isRetired(model)) {
-                continue;
-            }
-            if (model.ready && "asr".equals(model.role) && isSupportedAsr(model)) {
-                asrModels.add(model);
-            } else if (model.ready && "translation".equals(model.role)
-                    && isSupportedTranslation(model)) {
-                translationModels.add(model);
-            }
-        }
+        translationModels.addAll(inventory.translation);
         bindModelPicker(asrModelPicker, asrModels, PREF_ASR_MODEL,
                 "未发现可用识别模型", "选择识别模型");
         bindModelPicker(translationModelPicker, translationModels, PREF_TRANSLATION_MODEL,
@@ -2430,196 +2373,27 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void probeSelectedRecognitionModel() {
-        ModelOperationCoordinator.Operation operation =
-                ModelOperationCoordinator.Operation.PROBE_ASR;
-        ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "正在准备识别模型健康检查…", ui.actionPrimary, true);
-        if (handle == null) {
-            Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
-            return;
-        }
         ModelRepository.ModelInfo model = selectedModel(asrModels, PREF_ASR_MODEL);
-        if (model == null) {
-            ModelOperationCoordinator.complete(handle, false,
-                    "请先下载或导入可用的本地识别模型。", ui.stateWarning);
-            Toast.makeText(this, "请先放入并选择可用的本地识别模型", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (!SpeechRecognitionEngine.supports(model.engine, model.format)) {
-            ModelOperationCoordinator.complete(handle, false,
-                    "当前识别模型引擎不受支持。", ui.stateWarning);
-            Toast.makeText(this, "当前识别模型引擎不受支持", Toast.LENGTH_LONG).show();
-            return;
-        }
-        ModelOperationCoordinator.publishStatus(handle,
-                "正在加载 " + model.name + " 并执行本地健康检查…", ui.actionPrimary);
-        String inputLanguage = selectedInputLanguage();
-        String inputLanguageLabel = selectedInputLanguageLabel();
-        long cpuMask = CpuCoreSelection.load(
-                preferences, CpuCoreSelection.ROLE_ASR, model);
-        new Thread(() -> {
-            boolean successful = false;
-            String finalStatus = "识别引擎检查失败：操作已中断";
-            int finalColor = ui.stateWarning;
-            try (SpeechRecognitionEngine engine = SpeechRecognitionEngine.open(
-                    model.engine, model.format, model.directory, model.entryFile,
-                    inputLanguage, cpuMask)) {
-                SpeechRecognitionEngine.Probe probe = engine.probe();
-                successful = true;
-                finalStatus = "识别引擎可用：" + probe.modelName
-                        + "\n" + probe.runtimeLabel
-                        + " · 输入语言 " + inputLanguageLabel
-                        + " · CPU " + CpuCoreSelection.coreList(cpuMask)
-                        + " · " + probe.details;
-                finalColor = ui.stateSuccess;
-            } catch (Exception error) {
-                finalStatus = "识别引擎检查失败：" + conciseError(error);
-            } finally {
-                ModelOperationCoordinator.complete(
-                        handle, successful, finalStatus, finalColor);
-            }
-        }, "asr-probe").start();
+        showModelOperationRejection(modelManagement.probeRecognition(model,
+                selectedInputLanguage(), selectedInputLanguageLabel(),
+                model == null ? 0L : CpuCoreSelection.load(
+                        preferences, CpuCoreSelection.ROLE_ASR, model)));
     }
 
     private void probeSelectedTranslationModel() {
-        ModelOperationCoordinator.Operation operation =
-                ModelOperationCoordinator.Operation.PROBE_TRANSLATION;
-        ModelOperationCoordinator.Handle handle = ModelOperationCoordinator.tryBegin(
-                operation, "正在准备翻译模型健康检查…", ui.actionPrimary, true);
-        if (handle == null) {
-            Toast.makeText(this, "请等待当前模型操作完成", Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (isRemoteTranslationSelected()) {
-            probeRemoteTranslationModel(handle);
+            probeRemoteTranslationModel();
             return;
         }
         ModelRepository.ModelInfo model = selectedModel(
                 translationModels, PREF_TRANSLATION_MODEL);
-        if (model == null) {
-            ModelOperationCoordinator.complete(handle, false,
-                    "请先下载或导入可用的翻译模型。", ui.stateWarning);
-            Toast.makeText(this, "请先放入并选择可用的翻译模型", Toast.LENGTH_LONG).show();
-            return;
-        }
-        boolean qwen = "llama.cpp".equalsIgnoreCase(model.engine)
-                && "gguf".equalsIgnoreCase(model.format);
-        boolean marian = "onnxruntime-marian".equalsIgnoreCase(model.engine)
-                && "onnx".equalsIgnoreCase(model.format);
-        boolean bergamot = "bergamot".equalsIgnoreCase(model.engine)
-                && "bergamot".equalsIgnoreCase(model.format);
-        if (!qwen && !marian && !bergamot) {
-            ModelOperationCoordinator.complete(handle, false,
-                    "当前翻译引擎尚未实现：" + model.engine, ui.stateWarning);
-            Toast.makeText(this, "当前翻译引擎尚未实现：" + model.engine,
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        ModelOperationCoordinator.publishStatus(handle,
-                "正在加载 " + model.name + " 并执行一条本地翻译…", ui.actionPrimary);
-        final String targetLanguage = selectedTargetLanguage();
-        final String inputLanguage = selectedInputLanguage();
-        final long cpuMask = CpuCoreSelection.load(
-                preferences, CpuCoreSelection.ROLE_TRANSLATION, model);
-        new Thread(() -> {
-            long startedAt = SystemClock.elapsedRealtime();
-            boolean successful = false;
-            String finalStatus = "翻译引擎检查失败：操作已中断";
-            int finalColor = ui.stateWarning;
-            try {
-                if (bergamot) {
-                    try (BergamotTranslationEngine engine =
-                                 new BergamotTranslationEngine(model.entryFile, cpuMask)) {
-                        long loadedAt = SystemClock.elapsedRealtime();
-                        String normalizedSource = model.sourceLanguage.toLowerCase(
-                                java.util.Locale.ROOT);
-                        String source;
-                        if (normalizedSource.startsWith("ja")) {
-                            source = "リアルタイム字幕は素早く安定して翻訳されるべきです。";
-                        } else if (normalizedSource.startsWith("ko")) {
-                            source = "실시간 자막 번역은 빠르고 안정적이어야 합니다.";
-                        } else if (normalizedSource.startsWith("zh")) {
-                            source = "实时字幕翻译应该快速而且稳定。";
-                        } else {
-                            source = "Real-time subtitle translation should be fast and stable.";
-                        }
-                        BergamotTranslationEngine.Result result = engine.translate(source);
-                        long loadMs = loadedAt - startedAt;
-                        float tokensPerSecond = result.totalMs <= 0 ? 0f
-                                : result.tokens * 1000f / result.totalMs;
-                        finalStatus = "翻译引擎可用：" + model.name
-                                + "\n测试结果：" + result.text
-                                + "\n加载：" + loadMs + " ms"
-                                + " · 翻译总计：" + result.totalMs + " ms"
-                                + "\n输出 token：" + result.tokens
-                                + " · " + String.format(java.util.Locale.ROOT,
-                                "%.1f token/s", tokensPerSecond)
-                                + "\nCPU 核心：" + CpuCoreSelection.coreList(cpuMask);
-                    }
-                } else if (marian) {
-                    try (MarianTranslationEngine engine =
-                                 new MarianTranslationEngine(model.directory, cpuMask)) {
-                        long loadedAt = SystemClock.elapsedRealtime();
-                        String source = model.sourceLanguage.toLowerCase(java.util.Locale.ROOT)
-                                .startsWith("zh") ? "实时字幕翻译应该快速而且稳定。"
-                                : "Real-time subtitle translation should be fast and stable.";
-                        MarianTranslationEngine.Result result = engine.translate(source);
-                        if (result.capHit) {
-                            throw new MarianTranslationEngine.OutputTruncatedException(
-                                    result.generationBudget);
-                        }
-                        long loadMs = loadedAt - startedAt;
-                        finalStatus = "翻译引擎可用：" + model.name
-                                + "\n测试结果：" + result.text
-                                + "\n加载：" + loadMs + " ms"
-                                + " · 编码器：" + result.encoderMs + " ms"
-                                + " · 首 token：" + result.firstDecoderMs + " ms"
-                                + "\n翻译总计：" + result.totalMs + " ms"
-                                + " · 输出 token：" + result.tokens
-                                + " / " + result.generationBudget
-                                + "\nCPU 核心：" + CpuCoreSelection.coreList(cpuMask);
-                    }
-                } else {
-                    try (QwenTranslationEngine engine =
-                                 new QwenTranslationEngine(model.entryFile, cpuMask)) {
-                        long loadedAt = SystemClock.elapsedRealtime();
-                        String source;
-                        if (inputLanguage.startsWith("ja")) {
-                            source = "もうすぐ列車が出る。急いで！";
-                        } else if (inputLanguage.startsWith("ko")) {
-                            source = "곧 기차가 출발합니다. 서두르세요!";
-                        } else if (inputLanguage.startsWith("zh")) {
-                            source = "实时字幕翻译应该快速而且稳定。";
-                        } else {
-                            source = "Real-time subtitle translation should be fast and stable.";
-                        }
-                        QwenTranslationEngine.Result result =
-                                engine.translateWithMetrics(source, targetLanguage);
-                        long loadMs = loadedAt - startedAt;
-                        float tokensPerSecond = result.totalMs <= 0 ? 0f
-                                : result.tokens * 1000f / result.totalMs;
-                        finalStatus = "翻译引擎可用：" + model.name
-                                + "\n测试结果：" + result.text
-                                + "\n加载：" + loadMs + " ms"
-                                + " · 翻译总计：" + result.totalMs + " ms"
-                                + "\n输出 token：" + result.tokens
-                                + " · " + String.format(java.util.Locale.ROOT,
-                                "%.1f token/s", tokensPerSecond)
-                                + "\nCPU 核心：" + CpuCoreSelection.coreList(cpuMask);
-                    }
-                }
-                successful = true;
-                finalColor = ui.stateSuccess;
-            } catch (Exception error) {
-                finalStatus = "翻译引擎检查失败：" + conciseError(error);
-            } finally {
-                ModelOperationCoordinator.complete(
-                        handle, successful, finalStatus, finalColor);
-            }
-        }, "translation-probe").start();
+        showModelOperationRejection(modelManagement.probeTranslation(model,
+                selectedInputLanguage(), selectedTargetLanguage(),
+                model == null ? 0L : CpuCoreSelection.load(
+                        preferences, CpuCoreSelection.ROLE_TRANSLATION, model)));
     }
 
-    private void probeRemoteTranslationModel(ModelOperationCoordinator.Handle handle) {
+    private void probeRemoteTranslationModel() {
         boolean openAi = isOpenAiTranslationSelected();
         String apiUrl = preferences.getString(openAi
                         ? PREF_OPENAI_TRANSLATION_BASE_URL : PREF_REMOTE_TRANSLATION_API_URL,
@@ -2637,44 +2411,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 true);
         RemoteApiFormat apiFormat = openAi
                 ? RemoteApiFormat.OPENAI_RESPONSES : RemoteApiFormat.ANTHROPIC_MESSAGES;
-        String error = remoteTranslationConfigurationError(apiUrl, model, apiKey);
+        showModelOperationRejection(modelManagement.probeRemoteTranslation(
+                new ModelManager.RemoteProbe(apiUrl, model, apiKey, apiFormat, disableReasoning,
+                        selectedInputLanguage(), selectedTargetLanguage())));
+    }
+
+    private void showModelOperationRejection(String error) {
         if (error != null) {
-            ModelOperationCoordinator.complete(handle, false, error, ui.stateWarning);
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-            return;
+            Toast.makeText(this, error, ModelManagementController.BUSY_MESSAGE.equals(error)
+                    ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
         }
-        ModelOperationCoordinator.publishStatus(handle,
-                "正在连接远程模型并执行流式翻译…", ui.actionPrimary);
-        String inputLanguage = selectedInputLanguage();
-        String targetLanguage = selectedTargetLanguage();
-        new Thread(() -> {
-            long startedAt = SystemClock.elapsedRealtime();
-            boolean successful = false;
-            String finalStatus;
-            int finalColor = ui.stateWarning;
-            try (RemoteTranslationEngine engine =
-                         new RemoteTranslationEngine(apiUrl, model, apiKey, apiFormat,
-                                 disableReasoning)) {
-                String source = "ja".equals(inputLanguage)
-                        ? "リアルタイム字幕は素早く安定して翻訳されるべきです。"
-                        : "Real-time subtitles should be translated quickly and reliably.";
-                String result = engine.translate(
-                        source, inputLanguage, targetLanguage, null);
-                long totalMs = SystemClock.elapsedRealtime() - startedAt;
-                if (result.isEmpty()) {
-                    throw new IllegalStateException("远程模型返回了空结果");
-                }
-                successful = true;
-                finalColor = ui.stateSuccess;
-                finalStatus = "远程翻译可用：" + model
-                        + "\n测试结果：" + result
-                        + "\n总延迟：" + totalMs + " ms";
-            } catch (Exception exception) {
-                finalStatus = "远程翻译检查失败：" + conciseError(exception);
-            }
-            ModelOperationCoordinator.complete(
-                    handle, successful, finalStatus, finalColor);
-        }, "remote-translation-probe").start();
     }
 
     private LinearLayout createCpuCoreSection(String role) {
@@ -2830,15 +2576,13 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                 || OPENAI_TRANSLATION_MODEL_ID.equals(wanted))) {
             renderRemoteTranslationPicker();
         } else if (!models.isEmpty()) {
-            int selection = defaultModelSelection(models);
-            for (int index = 0; index < models.size(); index++) {
-                if (wanted.equals(models.get(index).id)) {
-                    selection = index;
-                    break;
-                }
+            ModelRepository.ModelInfo selected = ModelRepository.findSelected(models, wanted);
+            if (selected == null) {
+                selected = models.get(defaultModelSelection(models));
             }
-            preferences.edit().putString(preferenceKey, models.get(selection).id).apply();
-            renderModelPicker(picker, models.get(selection));
+            preferences.edit().putString(preferenceKey,
+                    ModelRepository.selectionIdentity(selected)).apply();
+            renderModelPicker(picker, selected);
         } else {
             picker.setText("选择翻译模型");
             picker.setContentDescription("尚未选择翻译模型。点击选择远程模型");
@@ -2856,9 +2600,23 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (picker == null || model == null) {
             return;
         }
-        picker.setText(views.styledModelChoice(ModelProfile.optionLabel(model)));
-        picker.setContentDescription("当前模型：" + model.displayName + "，已就绪。点击更换模型");
+        picker.setText(views.styledModelChoice(modelChoiceLabel(model)));
+        picker.setContentDescription("当前模型：" + model.displayName + "，目录："
+                + model.directory.getName() + "，已就绪。点击更换模型");
         views.setStateDescription(picker, "已就绪，当前已选择");
+    }
+
+    private String modelChoiceLabel(ModelRepository.ModelInfo model) {
+        List<ModelRepository.ModelInfo> models = "translation".equals(model.role)
+                ? translationModels : asrModels;
+        int sameId = 0;
+        for (ModelRepository.ModelInfo candidate : models) {
+            if (candidate.id.equals(model.id)) {
+                sameId++;
+            }
+        }
+        return ModelProfile.optionLabel(model)
+                + (sameId > 1 ? "\n目录：" + model.directory.getName() : "");
     }
 
     private void renderRemoteTranslationPicker() {
@@ -2956,6 +2714,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                                           AlertDialog dialog) {
         choices.removeAllViews();
         String selectedId = preferences.getString(preferenceKey, "");
+        ModelRepository.ModelInfo selectedLocal = ModelRepository.findSelected(models, selectedId);
         int matchCount = 0;
         boolean allowsRemote = PREF_TRANSLATION_MODEL.equals(preferenceKey);
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(
@@ -3022,8 +2781,8 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
             }
             matchCount++;
             RadioButton choice = new RadioButton(this);
-            choice.setText(views.styledModelChoice(ModelProfile.optionLabel(model)));
-            choice.setChecked(selectedId.equals(model.id));
+            choice.setText(views.styledModelChoice(modelChoiceLabel(model)));
+            choice.setChecked(selectedLocal == model);
             choice.setButtonTintList(new ColorStateList(
                     new int[][]{
                             new int[]{android.R.attr.state_checked},
@@ -3035,7 +2794,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
                     views.roundedBackground(choice.isChecked() ? ui.actionPrimaryContainer
                             : Color.TRANSPARENT, 8, 0, Color.TRANSPARENT),
                     8, ui.ripple));
-            choice.setContentDescription(model.name + "，已就绪"
+            choice.setContentDescription(model.name + "，目录：" + model.directory.getName() + "，已就绪"
                     + (choice.isChecked() ? "，当前已选择" : ""));
             views.setStateDescription(choice, choice.isChecked() ? "已选择" : "未选择");
             choice.setOnClickListener(view -> {
@@ -3057,7 +2816,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (model == null || !models.contains(model)) {
             return;
         }
-        preferences.edit().putString(preferenceKey, model.id).apply();
+        preferences.edit().putString(preferenceKey, ModelRepository.selectionIdentity(model)).apply();
         renderModelPicker(PREF_ASR_MODEL.equals(preferenceKey)
                 ? asrModelPicker : translationModelPicker, model);
         if (PREF_TRANSLATION_MODEL.equals(preferenceKey)) {
@@ -3105,14 +2864,12 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         if (modelPathValue == null || modelDiscoveryValue == null) {
             return;
         }
-        File asrDirectory = asrModelDirectory();
-        File translationDirectory = translationModelDirectory();
-        int fileCount = ModelRepository.countFiles(asrDirectory)
-                + ModelRepository.countFiles(translationDirectory);
+        File asrDirectory = modelManager.recognitionDirectory();
+        File translationDirectory = modelManager.translationDirectory();
         modelPathValue.setText("识别模型：\n" + asrDirectory.getAbsolutePath()
                 + "\n\n翻译模型：\n" + translationDirectory.getAbsolutePath()
-                + "\n\n模型目录覆盖：\n" + modelCatalogDirectory().getAbsolutePath()
-                + "\n\n已发现文件：" + fileCount + " 个；模型清单：" + allModels.size() + " 个");
+                + "\n\n模型目录覆盖：\n" + modelManager.catalogDirectory().getAbsolutePath()
+                + "\n\n已发现文件：" + modelFileCount + " 个；模型清单：" + allModels.size() + " 个");
 
         if (allModels.isEmpty()) {
             modelDiscoveryValue.setText("尚未发现带 manifest.json 的完整模型目录。可选择“导入模型目录”，或将完整文件树放入上述目录。 ");
@@ -3229,11 +2986,10 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         String audio = AUDIO_INTERNAL.equals(selectedAudioSource()) ? "内部音频" : "麦克风";
         String displayOrder = preferences.getBoolean(PREF_TRANSLATION_ON_TOP, false)
                 ? "翻译在上，原文在下" : "原文在上，翻译在下";
-        boolean recognitionEnabled = preferences.getBoolean(PREF_CAPTURE_DESIRED, false);
-        String recognitionRuntimeState = preferences.getString(
-                PREF_RECOGNITION_RUNTIME_STATE, RUNTIME_STOPPED);
-        String recognitionRuntimeMessage = preferences.getString(
-                PREF_RECOGNITION_RUNTIME_MESSAGE, "");
+        CaptureState captureState = SettingsBridge.getCaptureState(this);
+        boolean recognitionEnabled = captureState.desired;
+        String recognitionRuntimeState = captureState.runtimeState;
+        String recognitionRuntimeMessage = captureState.runtimeMessage;
         String translationError = translationConfigurationError();
         String runtimeState;
         if (asr == null) {
@@ -3313,16 +3069,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
 
     private ModelRepository.ModelInfo selectedModel(List<ModelRepository.ModelInfo> models,
                                                     String preferenceKey) {
-        if (models.isEmpty()) {
-            return null;
-        }
-        String selectedId = preferences.getString(preferenceKey, "");
-        for (ModelRepository.ModelInfo model : models) {
-            if (selectedId.equals(model.id)) {
-                return model;
-            }
-        }
-        return null;
+        return ModelRepository.findSelected(models, preferences.getString(preferenceKey, ""));
     }
 
     private String selectedTargetLanguage() {
@@ -3885,7 +3632,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private int currentFontSize() {
-        return clamp(preferences.getInt("font_size", 26), MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP);
+        return clamp(preferences.getInt(PREF_FONT_SIZE, 26), MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP);
     }
 
     private boolean isTextShadowEnabled() {
@@ -3905,20 +3652,16 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private void renderModelOperationSnapshot(ModelOperationCoordinator.Snapshot snapshot) {
-        if (snapshot == null || snapshot.revision <= renderedModelRevision) {
+        ModelManagementController.Update update = modelManagement.consume(snapshot);
+        if (update == null) {
             return;
         }
-        renderedModelRevision = snapshot.revision;
         renderModelActionControls(snapshot);
         renderModelStatus(asrRuntimeValue, snapshot.asrStatusText, snapshot.asrStatusColor);
         renderModelStatus(translationRuntimeValue, snapshot.translationStatusText,
                 snapshot.translationStatusColor);
-        if (snapshot.completionId != renderedModelCompletionId) {
-            renderedModelCompletionId = snapshot.completionId;
-            if (snapshot.completedOperation.isDownload()
-                    || snapshot.completedOperation.isImport()) {
-                refreshModels();
-            }
+        if (update.refreshModels) {
+            refreshModels();
         }
     }
 
@@ -4005,4 +3748,5 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
         public void onNothingSelected(AdapterView<?> parent) {
         }
     }
+
 }

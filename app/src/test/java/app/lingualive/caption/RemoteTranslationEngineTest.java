@@ -1,6 +1,8 @@
 package app.lingualive.caption;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -28,10 +30,271 @@ import java.io.StringReader;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class RemoteTranslationEngineTest {
+    @Test
+    public void rejectsInvalidKeysWithOnlyAFixedMessageForBothFormats() {
+        for (RemoteApiFormat format : RemoteApiFormat.values()) {
+            for (String suffix : new String[] {"\u200b", "\r\nInjected: value", "\tinside"}) {
+                ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+                try {
+                    new RemoteTranslationEngine("https://example.test/messages", "test-model",
+                            "synthetic-invalid-key" + suffix, format,
+                            request -> { throw new AssertionError("must not construct a Call"); },
+                            RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+                    fail("Expected key validation");
+                } catch (IllegalArgumentException expected) {
+                    assertEquals("远程 API Key 包含非法字符", expected.getMessage());
+                    assertFalse(expected.toString().contains("synthetic-invalid-key"));
+                    assertNull(expected.getCause());
+                } finally {
+                    scheduler.shutdownNow();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void productionClientDisablesAllAutomaticRedirects() {
+        okhttp3.OkHttpClient client = RemoteTranslationEngine.newHttpClient();
+        assertFalse(client.followRedirects());
+        assertFalse(client.followSslRedirects());
+    }
+
+    @Test
+    public void httpErrorsRedactKnownKeyBeforeTruncationAndKeepStatus() throws Exception {
+        String key = "synthetic-secret-" + "k".repeat(80);
+        String detail = "provider rejected: " + "x".repeat(180) + key + " retry later";
+        String body = new JSONObject().put("error",
+                new JSONObject().put("message", detail)).toString();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", key,
+                request -> new FakeCall(new ByteArrayInputStream(
+                        body.getBytes(StandardCharsets.UTF_8)), request, 401),
+                RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        try {
+            engine.translate("source", "en", "zh", null);
+            fail("Expected HTTP error");
+        } catch (RemoteTranslationEngine.RemoteApiException expected) {
+            assertEquals(401, expected.statusCode);
+            assertTrue(expected.getMessage().contains("HTTP 401"));
+            assertTrue(expected.getMessage().contains("provider rejected"));
+            assertFalse(expected.getMessage().contains("synthetic-secret"));
+            assertNull(expected.getCause());
+        } finally {
+            engine.close();
+        }
+    }
+
+    @Test
+    public void streamErrorsReachFailureAndTraceWithoutKnownCredential() throws Exception {
+        String key = "synthetic-stream-credential";
+        for (RemoteApiFormat format : RemoteApiFormat.values()) {
+            JSONObject error = new JSONObject().put("message", "provider rejected " + key);
+            JSONObject event = format == RemoteApiFormat.OPENAI_RESPONSES
+                    ? new JSONObject().put("type", "response.failed")
+                            .put("response", new JSONObject().put("error", error))
+                    : new JSONObject().put("type", "error").put("error", error);
+            String stream = "data: " + event + "\n\n";
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+            RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                    "https://example.test/messages", "test-model", key, format,
+                    request -> new FakeCall(new ByteArrayInputStream(
+                            stream.getBytes(StandardCharsets.UTF_8)), request),
+                    RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+            try {
+                engine.translate("source", "en", "zh", null);
+                fail("Expected stream error");
+            } catch (IllegalStateException expected) {
+                assertFalse(expected.getMessage().contains(key));
+                assertTrue(expected.getMessage().contains("provider rejected"));
+                assertNull(expected.getCause());
+                RealtimeTranslationController.Failure failure =
+                        RealtimeTranslationController.failure(
+                                RealtimeTranslationController.FailurePhase.INFERENCE,
+                                expected, 7L, "source", key);
+                assertFalse(failure.message.contains(key));
+                String trace = DiagnosticTrace.translationFailureSummary(failure);
+                assertFalse(trace.contains(key));
+                assertTrue(trace.contains("provider rejected"));
+            } finally {
+                engine.close();
+            }
+        }
+    }
+
+    @Test
+    public void requestConstructionErrorsDoNotRetainRawCredentialsOrCauses() throws Exception {
+        String key = "synthetic-construction-secret";
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", key,
+                request -> {
+                    IllegalArgumentException error = new IllegalArgumentException(
+                            "bad request " + key, new IOException("inner " + key));
+                    error.addSuppressed(new IOException("suppressed " + key));
+                    throw error;
+                }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        try {
+            engine.translate("source", "en", "zh", null);
+            fail("Expected request construction error");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("bad request"));
+            assertFalse(expected.toString().contains(key));
+            assertNull(expected.getCause());
+            assertEquals(0, expected.getSuppressed().length);
+        } finally {
+            engine.close();
+        }
+    }
+
+    @Test
+    public void requestCancelledBeforePublicationDoesNotCreateACallOrPoisonNextRequest()
+            throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key",
+                request -> {
+                    calls.incrementAndGet();
+                    return new FakeCall(new ByteArrayInputStream(
+                            "data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8)), request);
+                }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        try {
+            try {
+                engine.translateWithMetrics("old", "en", "zh", null, () -> true);
+                fail("Expected request cancellation");
+            } catch (CancellationException expected) {
+                assertEquals(0, calls.get());
+            }
+            assertEquals("", engine.translate("new", "en", "zh", null));
+            assertEquals(1, calls.get());
+        } finally {
+            engine.close();
+        }
+    }
+
+    @Test
+    public void cancelActiveRequestPersistsWhileFactoryHasNotPublishedCall() throws Exception {
+        CountDownLatch creating = new CountDownLatch(1);
+        CountDownLatch publish = new CountDownLatch(1);
+        FakeCall call = new FakeCall(new ByteArrayInputStream(
+                "data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8)));
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key", request -> {
+                    creating.countDown();
+                    try {
+                        if (!publish.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("publish barrier timed out");
+                        }
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("test interrupted", error);
+                    }
+                    return call;
+                }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        Thread worker = new Thread(() -> {
+            try {
+                engine.translate("draft", "en", "zh", null);
+            } catch (Throwable error) {
+                failure.set(error);
+            }
+        }, "cancel-before-publication-test");
+        try {
+            worker.start();
+            assertTrue(creating.await(5, TimeUnit.SECONDS));
+            engine.cancelActiveRequest();
+            publish.countDown();
+            worker.join(5_000L);
+            assertFalse(worker.isAlive());
+            assertTrue(failure.get() instanceof CancellationException);
+            assertTrue(call.isCanceled());
+            assertFalse(call.isExecuted());
+        } finally {
+            publish.countDown();
+            engine.close();
+            worker.join(1_000L);
+        }
+    }
+
+    @Test
+    public void cancellationSuppressesLaterPartialAndFinalCallbacks() throws Exception {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicInteger partials = new AtomicInteger();
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"draft\"}}\n\n"
+                + "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\" late\"}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n\n";
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        RemoteTranslationEngine engine = new RemoteTranslationEngine(
+                "https://example.test/messages", "test-model", "test-key",
+                request -> new FakeCall(new ByteArrayInputStream(
+                        stream.getBytes(StandardCharsets.UTF_8)), request),
+                RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
+        try {
+            engine.translateWithMetrics("draft", "en", "zh", text -> {
+                partials.incrementAndGet();
+                cancelled.set(true);
+            }, cancelled::get);
+            fail("Expected cancellation before a final result");
+        } catch (CancellationException expected) {
+            assertEquals(1, partials.get());
+        } finally {
+            engine.close();
+        }
+    }
+
+    @Test
+    public void combinesDataLinesAndIgnoresCommentsUntilEventDelimiter() throws Exception {
+        String stream = ": heartbeat\r\n\r\n"
+                + "event: content_block_delta\r\n"
+                + "id: first\r\n"
+                + "data: {\"type\":\"content_block_delta\",\r\n"
+                + ": comment between data fields\r\n"
+                + "data:\r\n"
+                + "data: \"delta\":{\"type\":\"text_delta\",\"text\":\"多行事件\"}}\r\n\r\n"
+                + "data: {\"type\":\r\n"
+                + "data: \"message_stop\"}\r\n\r\n";
+        assertEquals("多行事件", readStream(stream).text);
+    }
+
+    @Test
+    public void responsesMultiLineCompletionStillRequiresCompletedEvent() throws Exception {
+        String stream = "event: response.output_text.delta\n"
+                + "data:{\"type\":\"response.output_text.delta\",\n"
+                + "data: \"delta\":\"译文\"}\n\n"
+                + "data: {\"type\":\"response.completed\",\n"
+                + "data: \"response\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":2}}}\n\n";
+        RemoteTranslationEngine.StreamResult result = readResponsesStream(stream);
+        assertEquals("译文", result.text);
+        assertEquals(9, result.inputTokens);
+        assertEquals(2, result.outputTokens);
+    }
+
+    @Test
+    public void eofDoesNotDispatchAnUnterminatedEvent() throws Exception {
+        String stream = "data: {\"type\":\"content_block_delta\","
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"半截\"}}\n\n"
+                + "data: {\"type\":\"message_stop\"}\n";
+        try {
+            readStream(stream);
+            fail("Expected missing delimited completion event");
+        } catch (EOFException expected) {
+            assertTrue(expected.getMessage().contains("完成事件前断开"));
+        }
+    }
+
     @Test
     public void rejectsPlainHttpEndpoint() {
         try {
@@ -196,8 +459,11 @@ public final class RemoteTranslationEngineTest {
                     "https://api.example.test/v1", "test-model", "test-key", format, false,
                     request -> {
                         captured.set(request);
+                        String terminal = format == RemoteApiFormat.OPENAI_RESPONSES
+                                ? "data: {\"type\":\"response.completed\",\"response\":{}}\n\n"
+                                : "data: [DONE]\n\n";
                         return new FakeCall(new ByteArrayInputStream(
-                                "data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8)), request);
+                                terminal.getBytes(StandardCharsets.UTF_8)), request);
                     }, RemoteTranslationEngineTest::nowMs, scheduler, 10_000L);
             try {
                 engine.translate("hello", "en", "zh", null);
@@ -262,6 +528,26 @@ public final class RemoteTranslationEngineTest {
                 + "data: [DONE]\n\n";
 
         assertEquals("兼容", readStream(stream).text);
+    }
+
+    @Test
+    public void responsesRejectsDoneMarkerWithoutCompletedEvent() throws Exception {
+        String[] prefixes = {
+                "",
+                "data: {\"type\":\"response.output_text.delta\",\"delta\":\"半截\"}\n\n",
+                "data: {\"type\":\"response.output_text.done\",\"text\":\"半截\"}\n\n"
+        };
+        for (String prefix : prefixes) {
+            try {
+                RemoteTranslationEngine.readEventStream(
+                        new BufferedReader(new StringReader(prefix + "data: [DONE]\n\n")),
+                        null, RemoteTranslationEngineTest::nowMs,
+                        RemoteApiFormat.OPENAI_RESPONSES);
+                fail("Responses requires response.completed");
+            } catch (EOFException expected) {
+                assertTrue(expected.getMessage().contains("完成事件前断开"));
+            }
+        }
     }
 
     @Test
@@ -386,7 +672,7 @@ public final class RemoteTranslationEngineTest {
             engine.cancelActiveRequest();
             worker.join(5_000L);
             assertTrue("in-flight request must fail after cancel, got " + failure.get(),
-                    failure.get() instanceof EOFException);
+                    failure.get() instanceof CancellationException);
             BlockingInputStream canceledInput = (BlockingInputStream) next.get().input;
             assertTrue("response stream must be closed by its worker, not the cancel caller",
                     canceledInput.closeThread != cancelThread);
@@ -423,9 +709,10 @@ public final class RemoteTranslationEngineTest {
         return System.nanoTime() / 1_000_000L;
     }
 
-    private static final class FakeCall implements Call {
+    static final class FakeCall implements Call {
         private final InputStream input;
         private final Request request;
+        private final int statusCode;
         private volatile boolean executed;
         private volatile boolean canceled;
         int cancelCount;
@@ -437,8 +724,13 @@ public final class RemoteTranslationEngineTest {
         }
 
         FakeCall(InputStream input, Request request) {
+            this(input, request, 200);
+        }
+
+        FakeCall(InputStream input, Request request, int statusCode) {
             this.input = input;
             this.request = request;
+            this.statusCode = statusCode;
         }
 
         @Override
@@ -469,7 +761,7 @@ public final class RemoteTranslationEngineTest {
             return new Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(200)
+                    .code(statusCode)
                     .message("OK")
                     .body(body)
                     .build();

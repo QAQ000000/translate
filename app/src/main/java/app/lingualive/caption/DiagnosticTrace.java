@@ -79,13 +79,18 @@ final class DiagnosticTrace {
         if (!enabled || failure == null) {
             return;
         }
-        Log.e(TRANSLATION_TEXT_TAG, "request_id=" + failure.requestId
+        Log.e(TRANSLATION_TEXT_TAG, translationFailureSummary(failure));
+    }
+
+    static String translationFailureSummary(RealtimeTranslationController.Failure failure) {
+        // Redact before escaping/truncating so raw header values never reach diagnostic logs.
+        return "request_id=" + failure.requestId
                 + " event=error"
                 + " phase=" + failure.phase
                 + " kind=" + failure.kind
                 + " retryable=" + failure.retryable
                 + " source=\"" + escaped(failure.source) + "\""
-                + " message=\"" + escaped(failure.message) + "\"");
+                + " message=\"" + escaped(RemoteErrorSanitizer.redact(failure.message)) + "\"";
     }
 
     static void droppedStableTranslations(TranslationRequestQueue.DroppedStableSummary summary) {

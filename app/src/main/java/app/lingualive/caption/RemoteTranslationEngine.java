@@ -25,6 +25,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /** Minimal SSE client for the optional user-configured remote translator. */
 final class RemoteTranslationEngine implements AutoCloseable {
@@ -54,7 +55,12 @@ final class RemoteTranslationEngine implements AutoCloseable {
     private final ScheduledExecutorService watchdogScheduler;
     private final long requestDeadlineMs;
     private volatile boolean closed;
-    private volatile Call activeCall;
+    private volatile ActiveRequest activeRequest;
+
+    private static final class ActiveRequest {
+        volatile boolean cancelled;
+        volatile Call call;
+    }
 
     RemoteTranslationEngine(String apiUrl, String model, String apiKey) {
         this(apiUrl, model, apiKey, RemoteApiFormat.ANTHROPIC_MESSAGES, true);
@@ -100,7 +106,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
         this.disableReasoning = disableReasoning;
         this.apiUrl = normalizeApiUrl(require(apiUrl, "远程 API 地址为空"), this.apiFormat);
         this.model = require(model, "远程模型名为空");
-        this.apiKey = require(apiKey, "远程 API Key 为空");
+        this.apiKey = validatedApiKey(apiKey);
         if (!this.apiUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
             throw new IllegalArgumentException("远程 API 必须使用 HTTPS");
         }
@@ -120,56 +126,63 @@ final class RemoteTranslationEngine implements AutoCloseable {
 
     Result translateWithMetrics(String source, String inputLanguage, String targetLanguage,
                                 PartialListener listener) throws Exception {
-        if (closed) {
-            throw new CancellationException("远程翻译已关闭");
-        }
+        return translateWithMetrics(source, inputLanguage, targetLanguage, listener, () -> false);
+    }
+
+    Result translateWithMetrics(String source, String inputLanguage, String targetLanguage,
+                                PartialListener listener,
+                                BooleanSupplier cancellationRequested) throws Exception {
         long startedAt = clock.nowMs();
         AtomicBoolean deadlineExceeded = new AtomicBoolean();
-        String requestJson = requestBody(source, inputLanguage, targetLanguage).toString();
-        Request.Builder requestBuilder = new Request.Builder()
-                .url(apiUrl)
-                .post(RequestBody.create(requestJson, JSON_MEDIA_TYPE))
-                .header("Accept", "text/event-stream");
-        if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
-            requestBuilder.header("Authorization", "Bearer " + apiKey);
-        } else {
-            requestBuilder.header("x-api-key", apiKey)
-                    .header("anthropic-version", "2023-06-01");
-        }
-        Request request = requestBuilder.build();
-        Call call = callFactory.newCall(request);
-        activeCall = call;
-        if (closed) {
-            call.cancel();
-            throw new CancellationException("远程翻译已关闭");
-        }
+        ActiveRequest requestState = new ActiveRequest();
+        activeRequest = requestState;
+        Call call = null;
         ScheduledFuture<?> watchdog = null;
         try {
+            checkCancelled(requestState, cancellationRequested);
+            String requestJson = requestBody(source, inputLanguage, targetLanguage).toString();
+            Request.Builder requestBuilder = new Request.Builder()
+                    .url(apiUrl)
+                    .post(RequestBody.create(requestJson, JSON_MEDIA_TYPE))
+                    .header("Accept", "text/event-stream");
+            if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+                requestBuilder.header("Authorization", "Bearer " + apiKey);
+            } else {
+                requestBuilder.header("x-api-key", apiKey)
+                        .header("anthropic-version", "2023-06-01");
+            }
+            call = callFactory.newCall(requestBuilder.build());
+            requestState.call = call;
+            // Cancellation belongs to the controller request, not just to a published Call.
+            // A stable subtitle may have superseded this draft while newCall was executing.
+            checkCancelled(requestState, cancellationRequested);
+            final Call deadlineCall = call;
             watchdog = watchdogScheduler.schedule(() -> {
                 deadlineExceeded.set(true);
-                call.cancel();
+                deadlineCall.cancel();
             }, requestDeadlineMs, TimeUnit.MILLISECONDS);
             try (Response response = call.execute()) {
                 long headersAt = clock.nowMs();
                 ResponseBody body = response.body();
                 if (!response.isSuccessful()) {
-                    String detail = body == null ? "" : readError(body.byteStream());
+                    String detail = body == null ? "" : readError(body.byteStream(), apiKey);
                     throw new RemoteApiException(response.code(), detail);
                 }
                 if (body == null) {
                     throw new EOFException("远程翻译响应为空");
                 }
-                if (closed) {
-                    throw new CancellationException("远程翻译已取消");
-                }
+                checkCancelled(requestState, cancellationRequested);
                 StreamResult stream;
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                         body.byteStream(), StandardCharsets.UTF_8))) {
-                    stream = readEventStream(reader, listener, clock, apiFormat);
+                    stream = readEventStream(reader, partial -> {
+                        checkCancelled(requestState, cancellationRequested);
+                        if (listener != null) {
+                            listener.onPartial(partial);
+                        }
+                    }, clock, apiFormat);
                 }
-                if (closed) {
-                    throw new CancellationException("远程翻译已取消");
-                }
+                checkCancelled(requestState, cancellationRequested);
                 if (deadlineExceeded.get()) {
                     throw new SocketTimeoutException("远程翻译超过总时限");
                 }
@@ -187,24 +200,69 @@ final class RemoteTranslationEngine implements AutoCloseable {
                         stream.cachedInputTokens, stream.outputTokens);
             }
         } catch (Exception error) {
-            if (closed) {
+            if (closed || requestState.cancelled || cancellationRequested.getAsBoolean()) {
+                if (call != null) {
+                    call.cancel();
+                }
                 throw new CancellationException("远程翻译已取消");
             }
             if (deadlineExceeded.get()) {
-                SocketTimeoutException timeout =
-                        new SocketTimeoutException("远程翻译超过总时限");
-                timeout.initCause(error);
-                throw timeout;
+                throw new SocketTimeoutException("远程翻译超过总时限");
             }
-            throw error;
+            throw sanitizedFailure(error);
         } finally {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
-            if (activeCall == call) {
-                activeCall = null;
+            if (activeRequest == requestState) {
+                activeRequest = null;
             }
         }
+    }
+
+    private void checkCancelled(ActiveRequest requestState,
+                                BooleanSupplier cancellationRequested) {
+        if (closed || requestState.cancelled || cancellationRequested.getAsBoolean()) {
+            throw new CancellationException("远程翻译已取消");
+        }
+    }
+
+    private Exception sanitizedFailure(Exception error) {
+        String message = RemoteErrorSanitizer.redact(error.getMessage(), apiKey);
+        if (message.isEmpty()) {
+            message = error.getClass().getSimpleName();
+        }
+        // Do not retain a raw cause/suppressed exception containing headers or provider input.
+        if (error instanceof RemoteApiException) {
+            RemoteApiException apiError = (RemoteApiException) error;
+            return new RemoteApiException(apiError.statusCode,
+                    RemoteErrorSanitizer.redact(apiError.detail, apiKey));
+        }
+        if (error instanceof OutputTruncatedException) {
+            return new OutputTruncatedException();
+        }
+        if (error instanceof CancellationException) {
+            return new CancellationException(message);
+        }
+        if (error instanceof SocketTimeoutException) {
+            return new SocketTimeoutException(message);
+        }
+        if (error instanceof EOFException) {
+            return new EOFException(message);
+        }
+        if (error instanceof IOException) {
+            return new IOException(message);
+        }
+        if (error instanceof IllegalArgumentException) {
+            return new IllegalArgumentException(message);
+        }
+        if (error instanceof IllegalStateException) {
+            return new IllegalStateException(message);
+        }
+        if (error instanceof InterruptedException) {
+            return new InterruptedException(message);
+        }
+        return new Exception(message);
     }
 
     static StreamResult readEventStream(BufferedReader reader, PartialListener listener,
@@ -226,16 +284,16 @@ final class RemoteTranslationEngine implements AutoCloseable {
         int inputTokens = -1;
         int cachedInputTokens = -1;
         int outputTokens = -1;
-        String line;
-        while ((line = reader.readLine()) != null) {
-            if (!line.startsWith("data:")) {
-                continue;
-            }
-            String data = line.substring(5).trim();
+        String data;
+        while ((data = readEventData(reader)) != null) {
+            data = data.trim();
             if (data.isEmpty()) {
                 continue;
             }
             if ("[DONE]".equals(data)) {
+                if (apiFormat == RemoteApiFormat.OPENAI_RESPONSES) {
+                    throw new EOFException("远程翻译流在完成事件前断开");
+                }
                 terminalSeen = true;
                 break;
             }
@@ -328,6 +386,36 @@ final class RemoteTranslationEngine implements AutoCloseable {
         }
         return new StreamResult(translation, firstDeltaAt, clock.nowMs(), deltaCount,
                 inputTokens, cachedInputTokens, outputTokens);
+    }
+
+    private static String readEventData(BufferedReader reader) throws IOException {
+        StringBuilder data = new StringBuilder();
+        boolean hasData = false;
+        String line;
+        while ((line = reader.readLine()) != null) {
+            if (line.isEmpty()) {
+                if (hasData) {
+                    return data.toString();
+                }
+                continue;
+            }
+            int colon = line.indexOf(':');
+            String field = colon < 0 ? line : line.substring(0, colon);
+            if (!"data".equals(field)) {
+                continue;
+            }
+            String value = colon < 0 ? "" : line.substring(colon + 1);
+            if (value.startsWith(" ")) {
+                value = value.substring(1);
+            }
+            if (hasData) {
+                data.append('\n');
+            }
+            data.append(value);
+            hasData = true;
+        }
+        // EOF does not dispatch an event that has no blank-line delimiter.
+        return null;
     }
 
     private static JSONObject usagePayload(JSONObject event, RemoteApiFormat apiFormat) {
@@ -446,7 +534,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
                 ? fallback : error.optString("message", fallback));
     }
 
-    private static String readError(InputStream input) {
+    private static String readError(InputStream input, String apiKey) {
         if (input == null) {
             return "";
         }
@@ -468,6 +556,7 @@ final class RemoteTranslationEngine implements AutoCloseable {
             JSONObject error = json.optJSONObject("error");
             String message = error == null ? json.optString("message", "")
                     : error.optString("message", "");
+            message = RemoteErrorSanitizer.redact(message, apiKey);
             return message.length() > 240 ? message.substring(0, 240) : message;
         } catch (Exception ignored) {
             return "";
@@ -480,6 +569,17 @@ final class RemoteTranslationEngine implements AutoCloseable {
             throw new IllegalArgumentException(message);
         }
         return result;
+    }
+
+    private static String validatedApiKey(String value) {
+        String key = require(value, "远程 API Key 为空");
+        for (int index = 0; index < key.length(); index++) {
+            char character = key.charAt(index);
+            if (character < 0x21 || character > 0x7e) {
+                throw new IllegalArgumentException("远程 API Key 包含非法字符");
+            }
+        }
+        return key;
     }
 
     static String normalizeApiUrl(String value, RemoteApiFormat apiFormat) {
@@ -501,8 +601,10 @@ final class RemoteTranslationEngine implements AutoCloseable {
         });
     }
 
-    private static OkHttpClient newHttpClient() {
+    static OkHttpClient newHttpClient() {
         return new OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .build();
@@ -510,23 +612,24 @@ final class RemoteTranslationEngine implements AutoCloseable {
 
     /**
      * Aborts the in-flight request without closing the engine. The blocked translate call
-     * fails with an IOException; subsequent requests proceed normally. Used when a stable
+     * fails with a CancellationException; subsequent requests proceed normally. Used when a stable
      * subtitle supersedes an in-flight draft and must not wait for it.
      */
     void cancelActiveRequest() {
-        Call call = activeCall;
-        if (call != null) {
-            call.cancel();
+        ActiveRequest request = activeRequest;
+        if (request != null) {
+            request.cancelled = true;
+            Call call = request.call;
+            if (call != null) {
+                call.cancel();
+            }
         }
     }
 
     @Override
     public void close() {
         closed = true;
-        Call call = activeCall;
-        if (call != null) {
-            call.cancel();
-        }
+        cancelActiveRequest();
         watchdogScheduler.shutdownNow();
     }
 
@@ -583,11 +686,13 @@ final class RemoteTranslationEngine implements AutoCloseable {
 
     static final class RemoteApiException extends Exception {
         final int statusCode;
+        final String detail;
 
         RemoteApiException(int statusCode, String detail) {
             super("远程 API 返回 HTTP " + statusCode
                     + (detail == null || detail.isEmpty() ? "" : "：" + detail));
             this.statusCode = statusCode;
+            this.detail = detail;
         }
     }
 

@@ -9,6 +9,21 @@ import static org.junit.Assert.assertTrue;
 
 public final class TranslationRequestQueueTest {
     @Test
+    public void identicalTextFromANewEventIsKeptWhileFirstRequestIsInFlight() {
+        TranslationRequestQueue queue = new TranslationRequestQueue();
+        queue.offerStable("もう一度。", 10L, 20, "s:1", true);
+        TranslationRequestQueue.Request inFlight = queue.poll();
+
+        queue.offerStable("もう一度。", 20L, 20, "s:2", true);
+        queue.offerStable("もう一度。", 30L, 20, "s:2", true);
+
+        TranslationRequestQueue.Request next = queue.poll();
+        assertEquals(inFlight.text, next.text);
+        assertFalse(inFlight.key.equals(next.key));
+        assertNull(queue.poll());
+    }
+
+    @Test
     public void adjacentStableRequestsAreBatchedWithoutLosingText() {
         TranslationRequestQueue queue = new TranslationRequestQueue();
         queue.offerDraft("replaceable", 10L);

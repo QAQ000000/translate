@@ -12,14 +12,24 @@ import com.k2fsa.sherpa.onnx.OnlineStream;
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 
 import java.io.File;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /** Runs a sherpa-onnx online Zipformer transducer with persistent decoder state. */
 public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEngine {
     private static final int SAMPLE_RATE = 16000;
+    // sherpa-onnx's online file-decoding example uses 660 ms of right context.
+    static final int TAIL_PADDING_SAMPLES = SAMPLE_RATE * 66 / 100;
+    static final int MAXIMUM_STREAM_SAMPLES = SAMPLE_RATE * 12;
 
-    private final OnlineRecognizer recognizer;
-    private OnlineStream stream;
+    private final Supplier<DecoderStream> streamFactory;
+    private final Runnable releaseRecognizer;
+    private final LongSupplier elapsedRealtime;
+    private DecoderStream stream;
     private final String encoderName;
+    private long streamSamples;
+    private boolean inputFinished;
+    private EndpointReason finishedReason = EndpointReason.NONE;
     private volatile boolean closed;
 
     public OnlineZipformerEngine(File modelDirectory, File modelFile, long cpuMask)
@@ -61,7 +71,9 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
         EndpointConfig endpoint = new EndpointConfig(
                 new EndpointRule(false, 3.0f, 0.0f),
                 new EndpointRule(true, 0.6f, 0.0f),
-                new EndpointRule(false, 0.0f, 12.0f));
+                // JNI only reports a boolean. Keep native endpoints silence-only so
+                // the explicit sample-count limit below has an unambiguous reason.
+                new EndpointRule(false, 0.0f, Float.MAX_VALUE));
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();
         config.setFeatConfig(features);
         config.setModelConfig(model);
@@ -70,8 +82,20 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
         config.setDecodingMethod("greedy_search");
         config.setMaxActivePaths(4);
 
-        recognizer = new OnlineRecognizer(null, config);
-        stream = recognizer.createStream("");
+        OnlineRecognizer recognizer = new OnlineRecognizer(null, config);
+        streamFactory = () -> new SherpaStream(recognizer, recognizer.createStream(""));
+        releaseRecognizer = recognizer::release;
+        elapsedRealtime = SystemClock::elapsedRealtime;
+        stream = streamFactory.get();
+    }
+
+    OnlineZipformerEngine(Supplier<DecoderStream> streamFactory, Runnable releaseRecognizer,
+                          LongSupplier elapsedRealtime) {
+        this.streamFactory = streamFactory;
+        this.releaseRecognizer = releaseRecognizer;
+        this.elapsedRealtime = elapsedRealtime;
+        encoderName = "test";
+        stream = streamFactory.get();
     }
 
     @Override
@@ -80,36 +104,60 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
         if (pcm == null || sampleCount <= 0) {
             return currentUpdate(0, 0L);
         }
-        int count = Math.min(sampleCount, pcm.length);
-        stream.acceptWaveform(toFloatSamples(pcm, count), SAMPLE_RATE);
-        int steps = 0;
-        long startedAt = SystemClock.elapsedRealtime();
-        while (recognizer.isReady(stream)) {
-            recognizer.decode(stream);
-            steps++;
+        if (inputFinished) {
+            throw new IllegalStateException("在线音频输入已结束");
         }
-        return currentUpdate(steps, SystemClock.elapsedRealtime() - startedAt);
+        int count = Math.min(sampleCount, pcm.length);
+        stream.acceptWaveform(toFloatSamples(pcm, count));
+        streamSamples += count;
+        long startedAt = elapsedRealtime.getAsLong();
+        int steps = drain(stream);
+        if (stream.isEndpoint()) {
+            return new Update(stream.text(), EndpointReason.MODEL, steps,
+                    elapsedRealtime.getAsLong() - startedAt);
+        }
+        if (streamSamples >= MAXIMUM_STREAM_SAMPLES) {
+            // Flush the last real samples before the controller resets this technical segment.
+            steps += finishStream(stream);
+            inputFinished = true;
+            finishedReason = EndpointReason.MAX_DURATION;
+            return new Update(stream.text(), EndpointReason.MAX_DURATION, steps,
+                    elapsedRealtime.getAsLong() - startedAt);
+        }
+        return new Update(stream.text(), EndpointReason.NONE, steps,
+                elapsedRealtime.getAsLong() - startedAt);
     }
 
     @Override
     public synchronized Update finishInput() {
         ensureOpen();
-        stream.inputFinished();
+        long startedAt = elapsedRealtime.getAsLong();
         int steps = 0;
-        long startedAt = SystemClock.elapsedRealtime();
-        while (recognizer.isReady(stream)) {
-            recognizer.decode(stream);
-            steps++;
+        if (!inputFinished) {
+            steps = finishStream(stream);
+            inputFinished = true;
         }
-        String text = recognizer.getResult(stream).getText();
-        return new Update(text, true, steps,
-                SystemClock.elapsedRealtime() - startedAt);
+        finishedReason = EndpointReason.STOP;
+        return new Update(stream.text(), EndpointReason.STOP, steps,
+                elapsedRealtime.getAsLong() - startedAt);
     }
 
     @Override
     public synchronized void resetStream() {
         ensureOpen();
-        recognizer.reset(stream);
+        if (inputFinished) {
+            // sherpa reset keeps the feature extractor; an input-finished stream
+            // must be replaced before it can accept real audio again.
+            DecoderStream finishedStream = stream;
+            stream = null;
+            finishedStream.close();
+            stream = streamFactory.get();
+        } else {
+            stream.reset();
+        }
+        streamSamples = 0L;
+        inputFinished = false;
+        finishedReason = EndpointReason.NONE;
     }
 
     @Override
@@ -119,17 +167,14 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
             return "";
         }
         int count = Math.min(sampleCount, pcm.length);
-        OnlineStream probeStream = recognizer.createStream("");
+        DecoderStream probeStream = streamFactory.get();
         try {
-            probeStream.acceptWaveform(toFloatSamples(pcm, count), SAMPLE_RATE);
-            probeStream.inputFinished();
-            while (recognizer.isReady(probeStream)) {
-                recognizer.decode(probeStream);
-            }
-            String text = recognizer.getResult(probeStream).getText();
+            probeStream.acceptWaveform(toFloatSamples(pcm, count));
+            finishStream(probeStream);
+            String text = probeStream.text();
             return text == null ? "" : text.trim();
         } finally {
-            probeStream.release();
+            probeStream.close();
         }
     }
 
@@ -152,15 +197,85 @@ public final class OnlineZipformerEngine implements StreamingSpeechRecognitionEn
         }
         closed = true;
         if (stream != null) {
-            stream.release();
+            stream.close();
             stream = null;
         }
-        recognizer.release();
+        releaseRecognizer.run();
     }
 
     private Update currentUpdate(int steps, long decodeMs) {
-        String text = recognizer.getResult(stream).getText();
-        return new Update(text, recognizer.isEndpoint(stream), steps, decodeMs);
+        EndpointReason reason = inputFinished ? finishedReason
+                : stream.isEndpoint() ? EndpointReason.MODEL : EndpointReason.NONE;
+        return new Update(stream.text(), reason, steps, decodeMs);
+    }
+
+    private static int finishStream(DecoderStream stream) {
+        stream.acceptWaveform(new float[TAIL_PADDING_SAMPLES]);
+        stream.inputFinished();
+        return drain(stream);
+    }
+
+    private static int drain(DecoderStream stream) {
+        int steps = 0;
+        while (stream.isReady()) {
+            stream.decode();
+            steps++;
+        }
+        return steps;
+    }
+
+    /** The called JNI surface, also used by deterministic JVM regression tests. */
+    interface DecoderStream {
+        void acceptWaveform(float[] samples);
+        void inputFinished();
+        boolean isReady();
+        void decode();
+        String text();
+        boolean isEndpoint();
+        void reset();
+        void close();
+    }
+
+    private static final class SherpaStream implements DecoderStream {
+        private final OnlineRecognizer recognizer;
+        private final OnlineStream stream;
+
+        SherpaStream(OnlineRecognizer recognizer, OnlineStream stream) {
+            this.recognizer = recognizer;
+            this.stream = stream;
+        }
+
+        public void acceptWaveform(float[] samples) {
+            stream.acceptWaveform(samples, SAMPLE_RATE);
+        }
+
+        public void inputFinished() {
+            stream.inputFinished();
+        }
+
+        public boolean isReady() {
+            return recognizer.isReady(stream);
+        }
+
+        public void decode() {
+            recognizer.decode(stream);
+        }
+
+        public String text() {
+            return recognizer.getResult(stream).getText();
+        }
+
+        public boolean isEndpoint() {
+            return recognizer.isEndpoint(stream);
+        }
+
+        public void reset() {
+            recognizer.reset(stream);
+        }
+
+        public void close() {
+            stream.release();
+        }
     }
 
     private void ensureOpen() {

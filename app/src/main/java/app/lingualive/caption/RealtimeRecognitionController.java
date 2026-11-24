@@ -16,6 +16,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -105,6 +106,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
 
     private final AtomicReference<AudioRecord> recorder = new AtomicReference<>();
     private volatile SpeechRecognitionEngine engine;
+    private volatile VoiceActivityPolicy.Sensitivity vadSensitivity =
+            VoiceActivityPolicy.Sensitivity.STANDARD;
     private boolean ownsEngineLease;
     private long sessionId;
     private long eventSequence;
@@ -164,6 +167,13 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         return running.get();
     }
 
+    void setVadSensitivity(VoiceActivityPolicy.Sensitivity sensitivity) {
+        if (vadSensitivity != sensitivity) {
+            vadSensitivity = sensitivity;
+            Log.d(TAG, "vad_sensitivity=" + sensitivity.preferenceValue);
+        }
+    }
+
     public boolean uses(File directory, File file, String source, String language,
                         long requestedCpuMask) {
         return uses(directory, file, "onnxruntime", "onnx", source, language,
@@ -200,7 +210,8 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     + " final_window_ms="
                     + FINAL_WINDOW_SAMPLES * 1000L / SAMPLE_RATE
                     + " silence_endpoint_ms="
-                    + SILENCE_ENDPOINT_READS * READ_SAMPLES * 1000L / SAMPLE_RATE);
+                    + SILENCE_ENDPOINT_READS * READ_SAMPLES * 1000L / SAMPLE_RATE
+                    + " vad_sensitivity=" + vadSensitivity.preferenceValue);
             SpeechRecognitionEngine openedEngine = SpeechRecognitionEngine.open(
                     engineName, format, modelDirectory, modelFile, inputLanguage, cpuMask);
             if (!running.get() || !acceptingAudio.get()) {
@@ -272,16 +283,15 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                 captureOnlineAudio(openedRecorder);
                 return;
             }
-            short[] readBuffer = new short[READ_SAMPLES];
+            PcmFrameReader frames = pcmFrames(openedRecorder);
+            short[] readBuffer = frames.samples;
             PcmRingBuffer idlePreRoll = new PcmRingBuffer(PRE_ROLL_SAMPLES);
-            PcmRingBuffer activeSegmentAudio = null;
-            boolean speechActive = false;
+            OfflineAudioSegment segment = new OfflineAudioSegment();
             int pendingSpeechReads = 0;
             int silenceReads = 0;
             int nextSegmentId = 1;
             int activeSegmentId = 0;
             long segmentStartedAt = 0L;
-            int segmentSamples = 0;
             int nextPartialAt = PARTIAL_WINDOW_SAMPLES;
             int nextFinalAt = FINAL_WINDOW_SAMPLES;
             int maximumSilenceReads = 0;
@@ -289,36 +299,39 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             int pausesAt400Ms = 0;
             int pausesAt500Ms = 0;
             int pausesAt600Ms = 0;
-            while (acceptingAudio.get()) {
-                // Non-blocking reads keep recorder ownership on this thread during shutdown.
-                int read = openedRecorder.read(readBuffer, 0, readBuffer.length,
-                        AudioRecord.READ_NON_BLOCKING);
-                if (read < 0) {
-                    if (!acceptingAudio.get()) {
-                        break;
+            while (running.get()) {
+                int read = frames.readFrame();
+                if (read == 0 || (!acceptingAudio.get() && !gracefulStopRequested.get())) {
+                    break;
+                }
+                if (read < READ_SAMPLES) {
+                    // A graceful stop can leave a short frame. Preserve its real audio in
+                    // the STOP endpoint without counting it as a full VAD/silence interval.
+                    if (segment.speechActive) {
+                        segment.append(readBuffer, read);
                     }
-                    throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
+                    break;
                 }
-                if (read == 0) {
-                    SystemClock.sleep(AUDIO_READ_IDLE_SLEEP_MS);
-                    continue;
-                }
+                VoiceActivityPolicy.Sensitivity sensitivity = vadSensitivity;
                 boolean hasVoice;
                 if (vad != null) {
                     try {
                         float probability = vad.observe(readBuffer, read);
-                        hasVoice = VoiceActivityPolicy.hasVoice(probability, speechActive);
+                        hasVoice = VoiceActivityPolicy.hasVoice(
+                                probability, segment.speechActive, sensitivity);
                     } catch (Exception vadError) {
                         Log.w(TAG, "vad=adaptive-energy status=runtime-fallback reason="
                                 + conciseError(vadError));
                         vad.close();
                         vad = null;
-                        hasVoice = fallbackVad.hasVoice(readBuffer, read, speechActive);
+                        hasVoice = fallbackVad.hasVoice(
+                                readBuffer, read, segment.speechActive, sensitivity);
                     }
                 } else {
-                    hasVoice = fallbackVad.hasVoice(readBuffer, read, speechActive);
+                    hasVoice = fallbackVad.hasVoice(
+                            readBuffer, read, segment.speechActive, sensitivity);
                 }
-                if (!speechActive) {
+                if (!segment.speechActive) {
                     idlePreRoll.append(readBuffer, read);
                     pendingSpeechReads = hasVoice ? pendingSpeechReads + 1 : 0;
                     if (pendingSpeechReads < SPEECH_START_READS) {
@@ -327,14 +340,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         }
                         continue;
                     }
-                    speechActive = true;
                     activeSegmentId = nextSegmentId++;
-                    activeSegmentAudio = new PcmRingBuffer(MAXIMUM_SEGMENT_SAMPLES);
                     short[] preRoll = idlePreRoll.snapshotAll();
-                    activeSegmentAudio.append(preRoll, preRoll.length);
-                    segmentSamples = activeSegmentAudio.size();
+                    segment.start(preRoll);
                     segmentStartedAt = SystemClock.elapsedRealtime()
-                            - segmentSamples * 1000L / SAMPLE_RATE;
+                            - segment.sampleCount * 1000L / SAMPLE_RATE;
                     nextPartialAt = PARTIAL_WINDOW_SAMPLES;
                     nextFinalAt = FINAL_WINDOW_SAMPLES;
                     silenceReads = 0;
@@ -347,8 +357,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     continue;
                 }
 
-                activeSegmentAudio.append(readBuffer, read);
-                segmentSamples += read;
+                segment.append(readBuffer, read);
                 int recoveredSilenceReads = hasVoice ? silenceReads : 0;
                 silenceReads = hasVoice ? 0 : silenceReads + 1;
                 maximumSilenceReads = Math.max(maximumSilenceReads, silenceReads);
@@ -365,28 +374,29 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                     Log.d(TAG, "segment=" + activeSegmentId
                             + " pause_candidate_ms=" + silenceReads * READ_SAMPLES * 1000L
                             / SAMPLE_RATE
-                            + " segment_audio_ms=" + segmentSamples * 1000L / SAMPLE_RATE);
+                            + " segment_audio_ms=" + segment.sampleCount * 1000L / SAMPLE_RATE);
                 }
                 if (recoveredSilenceReads >= 3) {
                     Log.d(TAG, "segment=" + activeSegmentId
                             + " pause_recovered_ms=" + recoveredSilenceReads * READ_SAMPLES
                             * 1000L / SAMPLE_RATE
-                            + " segment_audio_ms=" + segmentSamples * 1000L / SAMPLE_RATE);
+                            + " segment_audio_ms=" + segment.sampleCount * 1000L / SAMPLE_RATE);
                 }
-                while (segmentSamples >= nextPartialAt && nextPartialAt < nextFinalAt) {
-                    submitWindow(activeSegmentAudio.snapshotLast(PARTIAL_WINDOW_SAMPLES), activeSegmentId,
+                while (segment.sampleCount >= nextPartialAt && nextPartialAt < nextFinalAt) {
+                    submitWindow(segment.snapshotLast(PARTIAL_WINDOW_SAMPLES), activeSegmentId,
                             segmentStartedAt, false, false);
                     nextPartialAt += PARTIAL_INTERVAL_SAMPLES;
                 }
-                while (segmentSamples >= nextFinalAt) {
-                    submitWindow(activeSegmentAudio.snapshotLast(FINAL_WINDOW_SAMPLES), activeSegmentId,
+                while (segment.sampleCount >= nextFinalAt) {
+                    submitWindow(segment.snapshotLast(FINAL_WINDOW_SAMPLES), activeSegmentId,
                             segmentStartedAt, true, false);
                     nextFinalAt += FINAL_INTERVAL_SAMPLES;
                     nextPartialAt = Math.max(nextPartialAt,
-                            segmentSamples + PARTIAL_INTERVAL_SAMPLES);
+                            segment.sampleCount + PARTIAL_INTERVAL_SAMPLES);
                 }
-                boolean forcedEndpoint = VoiceActivityPolicy.shouldForceEndpoint(segmentSamples);
-                if (silenceReads >= SILENCE_ENDPOINT_READS || forcedEndpoint) {
+                EndpointReason endpointReason = segment.endpointReason(silenceReads);
+                boolean forcedEndpoint = endpointReason == EndpointReason.MAX_DURATION;
+                if (endpointReason != EndpointReason.NONE) {
                     Log.d(TAG, "segment=" + activeSegmentId
                             + " pause_summary max_silence_ms=" + maximumSilenceReads
                             * READ_SAMPLES * 1000L / SAMPLE_RATE
@@ -394,32 +404,40 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                             + " candidates_400=" + pausesAt400Ms
                             + " candidates_500=" + pausesAt500Ms
                             + " candidates_600=" + pausesAt600Ms
-                            + " endpoint_reason=" + (forcedEndpoint
-                            ? EndpointReason.MAX_DURATION : EndpointReason.SILENCE));
-                    if (segmentSamples >= MINIMUM_ENDPOINT_SAMPLES) {
-                        submitWindow(activeSegmentAudio.snapshotAll(), activeSegmentId,
-                                segmentStartedAt, true, true,
-                                forcedEndpoint ? EndpointReason.MAX_DURATION
-                                        : EndpointReason.SILENCE);
+                            + " endpoint_reason=" + endpointReason);
+                    if (segment.shouldSubmitEndpoint()) {
+                        submitWindow(segment.snapshotAll(), activeSegmentId,
+                                segmentStartedAt, true, true, endpointReason);
                     }
                     if (forcedEndpoint) {
                         Log.d(TAG, "segment=" + activeSegmentId
-                                + " forced_endpoint_ms=" + segmentSamples * 1000L / SAMPLE_RATE);
+                                + " forced_endpoint_ms=" + segment.sampleCount * 1000L / SAMPLE_RATE);
                     }
-                    speechActive = false;
+                    segment.finish(endpointReason);
                     pendingSpeechReads = 0;
-                    silenceReads = 0;
-                    segmentSamples = 0;
-                    activeSegmentAudio = null;
                     idlePreRoll.clear();
+                    if (segment.speechActive) {
+                        // A duration cap is a technical rollover, not a new speech start.
+                        activeSegmentId = nextSegmentId++;
+                        segmentStartedAt = SystemClock.elapsedRealtime();
+                        nextPartialAt = PARTIAL_WINDOW_SAMPLES;
+                        nextFinalAt = FINAL_WINDOW_SAMPLES;
+                        maximumSilenceReads = silenceReads;
+                        pausesAt300Ms = 0;
+                        pausesAt400Ms = 0;
+                        pausesAt500Ms = 0;
+                        pausesAt600Ms = 0;
+                    } else {
+                        silenceReads = 0;
+                    }
                 }
             }
             if (shouldSubmitStopEndpoint(gracefulStopRequested.get(), running.get(),
-                    speechActive, activeSegmentAudio != null, segmentSamples)) {
+                    segment.speechActive, segment.hasAudio(), segment.sampleCount)) {
                 Log.d(TAG, "segment=" + activeSegmentId
                         + " endpoint_reason=" + EndpointReason.STOP
-                        + " segment_audio_ms=" + segmentSamples * 1000L / SAMPLE_RATE);
-                submitWindow(activeSegmentAudio.snapshotAll(), activeSegmentId,
+                        + " segment_audio_ms=" + segment.sampleCount * 1000L / SAMPLE_RATE);
+                submitWindow(segment.snapshotAll(), activeSegmentId,
                         segmentStartedAt, true, true, EndpointReason.STOP);
             }
         } catch (Exception error) {
@@ -454,30 +472,66 @@ public final class RealtimeRecognitionController implements AutoCloseable {
     }
 
     private void captureOnlineAudio(AudioRecord openedRecorder) throws Exception {
-        short[] readBuffer = new short[READ_SAMPLES];
-        while (acceptingAudio.get()) {
-            int read = openedRecorder.read(readBuffer, 0, readBuffer.length,
-                    AudioRecord.READ_NON_BLOCKING);
-            if (read < 0) {
-                if (!acceptingAudio.get()) {
-                    return;
-                }
-                throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
-            }
-            if (read == 0) {
-                SystemClock.sleep(AUDIO_READ_IDLE_SLEEP_MS);
-                continue;
+        PcmFrameReader frames = pcmFrames(openedRecorder);
+        while (running.get()) {
+            int read = frames.readFrame();
+            if (read == 0 || (!acceptingAudio.get() && !gracefulStopRequested.get())) {
+                return;
             }
             short[] samples = new short[read];
-            System.arraycopy(readBuffer, 0, samples, 0, read);
+            System.arraycopy(frames.samples, 0, samples, 0, read);
             submitOnlineChunk(new OnlineAudioChunk(samples));
+        }
+    }
+
+    private PcmFrameReader pcmFrames(AudioRecord openedRecorder) {
+        return new PcmFrameReader(
+                (samples, offset, length) -> openedRecorder.read(
+                        samples, offset, length, AudioRecord.READ_NON_BLOCKING),
+                acceptingAudio::get, () -> SystemClock.sleep(AUDIO_READ_IDLE_SLEEP_MS));
+    }
+
+    /** Joins non-blocking short reads into the 100ms intervals used by VAD and queue sizing. */
+    static final class PcmFrameReader {
+        interface Reader {
+            int read(short[] samples, int offset, int length);
+        }
+
+        final short[] samples = new short[READ_SAMPLES];
+        private final Reader reader;
+        private final BooleanSupplier accepting;
+        private final Runnable idleWait;
+
+        PcmFrameReader(Reader reader, BooleanSupplier accepting, Runnable idleWait) {
+            this.reader = reader;
+            this.accepting = accepting;
+            this.idleWait = idleWait;
+        }
+
+        int readFrame() {
+            int filled = 0;
+            while (filled < samples.length && accepting.getAsBoolean()) {
+                int read = reader.read(samples, filled, samples.length - filled);
+                if (read < 0) {
+                    if (!accepting.getAsBoolean()) {
+                        break;
+                    }
+                    throw new IllegalStateException("音频采集已中断（错误码 " + read + "）");
+                }
+                if (read == 0) {
+                    idleWait.run();
+                } else {
+                    filled += read;
+                }
+            }
+            return filled;
         }
     }
 
     private void submitOnlineChunk(OnlineAudioChunk chunk) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + ONLINE_BACKPRESSURE_TIMEOUT_MS;
         boolean reportedBackpressure = false;
-        while (acceptingAudio.get()) {
+        while (running.get() && (acceptingAudio.get() || gracefulStopRequested.get())) {
             if (onlineInferenceQueue.offer(chunk, 100, TimeUnit.MILLISECONDS)) {
                 return;
             }
@@ -617,6 +671,11 @@ public final class RealtimeRecognitionController implements AutoCloseable {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return;
+            } catch (CancellationException cancelled) {
+                if (running.get()) {
+                    failPipeline(cancelled);
+                }
+                return;
             } catch (Exception error) {
                 failPipeline(error);
                 return;
@@ -699,9 +758,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         || (recognitionUpdate.endpoint && hasSegmentText))) {
                     publishTranscriptEvent(new RecognitionEvent(sessionId, segmentId,
                             ++eventSequence, transcriptUpdate.stableText, true,
-                            recognitionUpdate.endpoint,
-                            recognitionUpdate.endpoint ? EndpointReason.MODEL
-                                    : EndpointReason.NONE));
+                            recognitionUpdate.endpoint, recognitionUpdate.endpointReason));
                 }
 
                 long wallMs = Math.max(1L, inferenceFinishedAt - streamStartedAt);
@@ -711,8 +768,7 @@ public final class RealtimeRecognitionController implements AutoCloseable {
                         || !onlineInferenceQueue.isEmpty()) {
                     Log.d(TAG, "online segment=" + segmentId
                             + " endpoint=" + recognitionUpdate.endpoint
-                            + " endpoint_reason=" + (recognitionUpdate.endpoint
-                            ? EndpointReason.MODEL : EndpointReason.NONE)
+                            + " endpoint_reason=" + recognitionUpdate.endpointReason
                             + " chars=" + recognitionUpdate.text.length()
                             + " audio_ms=" + streamAudioMs
                             + " wall_ms=" + wallMs
@@ -1052,6 +1108,60 @@ public final class RealtimeRecognitionController implements AutoCloseable {
         OnlineAudioChunk(short[] samples) {
             this.samples = samples;
             this.capturedAt = SystemClock.elapsedRealtime();
+        }
+    }
+
+    /** Audio and VAD activity survive a technical boundary without replaying old PCM. */
+    static final class OfflineAudioSegment {
+        boolean speechActive;
+        int sampleCount;
+        private boolean continuation;
+        private PcmRingBuffer audio;
+
+        void start(short[] preRoll) {
+            speechActive = true;
+            sampleCount = 0;
+            continuation = false;
+            audio = new PcmRingBuffer(MAXIMUM_SEGMENT_SAMPLES);
+            append(preRoll, preRoll.length);
+        }
+
+        void append(short[] samples, int count) {
+            audio.append(samples, count);
+            sampleCount += count;
+        }
+
+        EndpointReason endpointReason(int silenceReads) {
+            // A real pause wins if it coincides with the duration cap.
+            if (silenceReads >= SILENCE_ENDPOINT_READS) {
+                return EndpointReason.SILENCE;
+            }
+            return VoiceActivityPolicy.shouldForceEndpoint(sampleCount)
+                    ? EndpointReason.MAX_DURATION : EndpointReason.NONE;
+        }
+
+        void finish(EndpointReason reason) {
+            speechActive = reason == EndpointReason.MAX_DURATION;
+            continuation = speechActive;
+            sampleCount = 0;
+            audio = speechActive ? new PcmRingBuffer(MAXIMUM_SEGMENT_SAMPLES) : null;
+        }
+
+        boolean hasAudio() {
+            return audio != null;
+        }
+
+        boolean shouldSubmitEndpoint() {
+            // A short suffix of an already confirmed utterance must survive rollover.
+            return sampleCount >= MINIMUM_ENDPOINT_SAMPLES || (continuation && sampleCount > 0);
+        }
+
+        short[] snapshotAll() {
+            return audio.snapshotAll();
+        }
+
+        short[] snapshotLast(int count) {
+            return audio.snapshotLast(count);
         }
     }
 

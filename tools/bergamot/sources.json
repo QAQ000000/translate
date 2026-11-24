@@ -1,0 +1,37 @@
+[
+  {
+    "path": ".",
+    "repository": "https://github.com/browsermt/bergamot-translator.git",
+    "commit": "9271618ebbdc5d21ac4dc4df9e72beb7ce644774"
+  },
+  {
+    "path": "3rd_party/marian-dev",
+    "repository": "https://github.com/browsermt/marian-dev.git",
+    "commit": "2781d735d4a10dca876d61be587afdab2726293c"
+  },
+  {
+    "path": "3rd_party/ssplit-cpp",
+    "repository": "https://github.com/browsermt/ssplit-cpp.git",
+    "commit": "a311f9865ade34db1e8e080e6cc146f55dafb067"
+  },
+  {
+    "path": "3rd_party/marian-dev/src/3rd_party/ruy",
+    "repository": "https://github.com/google/ruy.git",
+    "commit": "2d950b3bfa7ebfbe7a97ecb44b1cc4da5ac1d6f0"
+  },
+  {
+    "path": "3rd_party/marian-dev/src/3rd_party/ruy/third_party/cpuinfo",
+    "repository": "https://github.com/pytorch/cpuinfo.git",
+    "commit": "5916273f79a21551890fd3d56fc5375a78d1598d"
+  },
+  {
+    "path": "3rd_party/marian-dev/src/3rd_party/sentencepiece",
+    "repository": "https://github.com/browsermt/sentencepiece.git",
+    "commit": "ae41b7740d7006596bb9257e83340b2620db9d00"
+  },
+  {
+    "path": "3rd_party/marian-dev/src/3rd_party/simd_utils",
+    "repository": "https://github.com/browsermt/simd_utils.git",
+    "commit": "d0793d86aea9036a5bc77b9ca7791dff024168ca"
+  }
+]

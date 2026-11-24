@@ -13,7 +13,12 @@ final class OverlayResizePolicy {
 
     static int handleAt(int width, int height, float x, float y,
                         int targetSize, boolean allowVerticalResize) {
-        if (width <= 0 || height <= 0 || targetSize <= 0
+        return handleAt(width, height, x, y, targetSize, allowVerticalResize, false);
+    }
+
+    static int handleAt(int width, int height, float x, float y,
+                        int targetSize, boolean allowVerticalResize, boolean controlsHit) {
+        if (controlsHit || width <= 0 || height <= 0 || targetSize <= 0
                 || x < 0 || y < 0 || x > width || y > height) {
             return NONE;
         }

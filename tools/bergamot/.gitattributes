@@ -1,0 +1,4 @@
+# Bash and patch files must survive checkout with core.autocrlf enabled.
+*.sh text eol=lf
+# A unified diff represents a blank context line with one required space.
+*.patch text eol=lf whitespace=-blank-at-eol

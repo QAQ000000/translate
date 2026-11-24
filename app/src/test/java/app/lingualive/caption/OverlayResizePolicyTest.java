@@ -38,4 +38,31 @@ public final class OverlayResizePolicyTest {
         assertEquals(OverlayResizePolicy.LEFT,
                 OverlayResizePolicy.handleAt(320, 140, 10, 70, TARGET, false));
     }
+
+    @Test
+    public void narrowMenuButtonCentersRemainClickableInsideBothBottomCornerTargets() {
+        int height = 220;
+        float buttonY = height - 38;
+        assertEquals(OverlayResizePolicy.LEFT,
+                OverlayResizePolicy.handleAt(160, height, 33.5f, buttonY, TARGET, false));
+        assertEquals(OverlayResizePolicy.RIGHT,
+                OverlayResizePolicy.handleAt(160, height, 126.5f, buttonY, TARGET, false));
+
+        assertEquals(OverlayResizePolicy.NONE,
+                OverlayResizePolicy.handleAt(160, height, 33.5f, buttonY, TARGET, false, true));
+        assertEquals(OverlayResizePolicy.NONE,
+                OverlayResizePolicy.handleAt(160, height, 126.5f, buttonY, TARGET, false, true));
+    }
+
+    @Test
+    public void colorStripExcludesResizeWhileAnUncoveredBorderStillResizes() {
+        assertEquals(OverlayResizePolicy.NONE,
+                OverlayResizePolicy.handleAt(160, 280, 20, 242, TARGET, false, true));
+        assertEquals(OverlayResizePolicy.NONE,
+                OverlayResizePolicy.handleAt(160, 280, 140, 242, TARGET, false, true));
+        assertEquals(OverlayResizePolicy.LEFT,
+                OverlayResizePolicy.handleAt(160, 280, 8, 272, TARGET, false, false));
+        assertEquals(OverlayResizePolicy.RIGHT,
+                OverlayResizePolicy.handleAt(160, 280, 152, 272, TARGET, false, false));
+    }
 }

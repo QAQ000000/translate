@@ -3,7 +3,7 @@ package app.lingualive.caption;
 import android.content.Context;
 import android.os.Bundle;
 
-/** Process-safe write facade backed by {@link SettingsProvider}. */
+/** Cross-process settings access and atomic capture-state snapshots. */
 public final class SettingsBridge {
     private SettingsBridge() {
     }
@@ -34,6 +34,20 @@ public final class SettingsBridge {
         return result == null ? fallback : result.getLong(SettingsProvider.EXTRA_VALUE, fallback);
     }
 
+    public static CaptureState getCaptureState(Context context) {
+        Bundle result = context.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_GET_CAPTURE_STATE,
+                "capture", new Bundle());
+        if (result == null) {
+            return new CaptureState(0L, false, CaptureState.RUNTIME_STOPPED, "");
+        }
+        return new CaptureState(
+                result.getLong(SettingsProvider.EXTRA_GENERATION, 0L),
+                result.getBoolean(SettingsProvider.EXTRA_DESIRED, false),
+                result.getString(SettingsProvider.EXTRA_RUNTIME_STATE, CaptureState.RUNTIME_STOPPED),
+                result.getString(SettingsProvider.EXTRA_RUNTIME_MESSAGE, ""));
+    }
+
     public static long updateCaptureState(Context context, boolean desired,
                                           String runtimeState, String runtimeMessage) {
         Bundle extras = new Bundle();
@@ -43,7 +57,7 @@ public final class SettingsBridge {
         Bundle result = context.getContentResolver().call(
                 SettingsProvider.URI, SettingsProvider.METHOD_UPDATE_CAPTURE_STATE,
                 "capture", extras);
-        return result == null ? getLong(context, MainActivity.PREF_CAPTURE_GENERATION, 0L)
+        return result == null ? getCaptureState(context).generation
                 : result.getLong(SettingsProvider.EXTRA_GENERATION, 0L);
     }
 

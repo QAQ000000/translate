@@ -1,6 +1,6 @@
 package app.lingualive.caption;
 
-/** Accumulates newly confirmed ASR prefixes without duplicating them in live drafts. */
+/** Accumulates stable ASR deltas and composes them with full live hypotheses. */
 final class StableSourceBuffer {
     private String stableText = "";
 
@@ -9,9 +9,9 @@ final class StableSourceBuffer {
         if (text.isEmpty()) {
             return;
         }
-        int overlap = longestOverlap(stableText, text);
-        stableText = overlap > 0 ? stableText + text.substring(overlap)
-                : join(stableText, text);
+        // The assembler already removes the previously promoted prefix from each
+        // stable delta. Equal words at the boundary are separate spoken words.
+        stableText = join(stableText, text);
     }
 
     String composeDraft(String hypothesis) {

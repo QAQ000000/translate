@@ -20,9 +20,9 @@ public final class BootReceiver extends BroadcastReceiver {
         }
         // Audio permission grants and capture sessions cannot survive reboot or package replacement.
         SettingsBridge.updateCaptureState(
-                context, false, MainActivity.RUNTIME_STOPPED, "");
-        SharedPreferences preferences = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
-        if (!preferences.getBoolean("auto_show_overlay", false) || !Settings.canDrawOverlays(context)) {
+                context, false, CaptureState.RUNTIME_STOPPED, "");
+        SharedPreferences preferences = context.getSharedPreferences(AppSettings.PREFS, Context.MODE_PRIVATE);
+        if (!preferences.getBoolean(AppSettings.PREF_AUTO_SHOW_OVERLAY, false) || !Settings.canDrawOverlays(context)) {
             return;
         }
         Intent service = new Intent(context, SubtitleOverlayService.class);
