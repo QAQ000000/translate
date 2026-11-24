@@ -39,9 +39,6 @@ final class CpuCoreSelection {
             return fallback;
         }
         long saved = preferences.getLong(preferenceKey(role, modelId), fallback);
-        if (hasOnlyEfficiencyCores(saved)) {
-            return fallback;
-        }
         return sanitize(saved, fallback);
     }
 
@@ -232,22 +229,6 @@ final class CpuCoreSelection {
             }
         }
         return Math.max(1, count);
-    }
-
-    static boolean hasOnlyEfficiencyCores(long mask) {
-        int[] ordered = performanceOrder();
-        long maxFreq = maximumFrequency(ordered[0]);
-        if (maxFreq <= 0L) {
-            return false;
-        }
-        long threshold = (long) (maxFreq * 0.70);
-        long performanceMask = 0L;
-        for (int core : ordered) {
-            if (maximumFrequency(core) >= threshold) {
-                performanceMask |= (1L << core);
-            }
-        }
-        return performanceMask != 0L && (mask & performanceMask) == 0L;
     }
 
     private static int[] performanceOrder() {

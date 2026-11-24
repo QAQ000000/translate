@@ -32,13 +32,18 @@ final class OverlayRegressionProbe {
         fixture.firstStableUsesAvailableLines();
         fixture.reflowKeepsTheLatestEnd();
         fixture.narrowOriginalKeepsTheLatestEnd();
+        fixture.multilineOriginalKeepsTheLatestEnd();
+        fixture.identicalTextAdvancesCaptionIdentity();
+        fixture.unlockSettlesPendingCaptionText();
         fixture.menuButtonsReceiveTouches();
         fixture.idleAppearanceUpdatesPreview();
         fixture.translationResetPreservesRecognitionPrefix();
         fixture.translationResetIsolatesLateCacheWrites();
+        new Fixture(context).failedRemotePartialRestoresCommittedTranslation();
+        new Fixture(context).supersededRemotePartialRestoresCommittedTranslation();
         freshGeometryIgnoresStalePreferences(context);
         windowVisibilityAndLockFlags(context);
-        results.putInt("checks", 9);
+        results.putInt("checks", 14);
     }
 
     private static void freshGeometryIgnoresStalePreferences(Context context) throws Exception {
@@ -229,6 +234,127 @@ final class OverlayRegressionProbe {
             require(source.getText().toString().endsWith("尾"), "Narrow source hid the latest end");
             require(lines(source, source.getText().toString()) <= 1,
                     "Narrow source still relies on END ellipsis");
+        }
+
+        void multilineOriginalKeepsTheLatestEnd() throws Exception {
+            set("translationEnabled", false);
+            window.setTranslation(false, "", "");
+            window.setAppearance(26, 0, Color.WHITE, false, true);
+            resize(220, 180);
+            String original = repeat("前面已经说过的字幕内容", 20) + "最新识别句尾";
+            window.setRecognitionText(10L, 1L, original);
+            TextView source = subtitleView();
+            require(source.getMaxLines() >= 2, "Fixture must have multiple source lines");
+            require(lines(source, original) > source.getMaxLines(), "Fixture must overflow");
+            String visible = source.getText().toString();
+            require(visible.endsWith("最新识别句尾"), "Multiline source hid the latest end");
+            require(lines(source, visible) <= source.getMaxLines(),
+                    "Multiline source still relies on END ellipsis");
+        }
+
+        void identicalTextAdvancesCaptionIdentity() throws Exception {
+            window.setRecognitionText(20L, 1L, "はい");
+            window.setRecognitionText(21L, 7L, "はい");
+            require(((Long) channelField("recognitionChannel", "currentUnitId")) == 21L,
+                    "Repeated text kept the previous recognition unit");
+            require(((Long) channelField("recognitionChannel", "currentVersion")) == 7L,
+                    "Repeated text did not advance the recognition version");
+            window.setTranslation(true, 30L, 1L, "好的", "");
+            window.setTranslation(true, 31L, 8L, "好的", "");
+            require(((Long) channelField("translationChannel", "currentUnitId")) == 31L,
+                    "Repeated text kept the previous translation unit");
+            require(((Long) channelField("translationChannel", "currentVersion")) == 8L,
+                    "Repeated text did not advance the translation version");
+        }
+
+        void unlockSettlesPendingCaptionText() throws Exception {
+            window.setRecognitionText(40L, 1L, "旧原文");
+            window.setTranslation(true, 50L, 1L, "旧译文", "");
+            // Arrange the exit-animation state: accepted text has not reached TextView yet.
+            setChannelField("recognitionChannel", "latestText", "最新原文");
+            setChannelField("recognitionChannel", "isAnimating", true);
+            setChannelField("translationChannel", "latestText", "最新译文");
+            setChannelField("translationChannel", "isAnimating", true);
+            window.setLocked(false);
+            require("最新原文".contentEquals(subtitleView().getText()),
+                    "Unlock discarded the pending recognition text");
+            require("最新译文".contentEquals(translationView().getText()),
+                    "Unlock discarded the pending translation text");
+            for (TextView view : new TextView[]{subtitleView(), translationView()}) {
+                require(view.getAlpha() == 1f && view.getTranslationY() == 0f,
+                        "Unlock left a caption partly hidden");
+            }
+            require(!((Boolean) channelField("recognitionChannel", "isAnimating"))
+                            && !((Boolean) channelField("translationChannel", "isAnimating")),
+                    "Unlock left an active caption animation");
+        }
+
+        void failedRemotePartialRestoresCommittedTranslation() throws Exception {
+            prepareRemotePartial();
+            RealtimeTranslationController.Failure failure = new RealtimeTranslationController.Failure(
+                    RealtimeTranslationController.FailurePhase.INFERENCE,
+                    RealtimeTranslationController.FailureKind.CONFIGURATION,
+                    false, 73L, "next source", "probe failure");
+            call("handleTranslationFailure",
+                    new Class<?>[]{long.class, long.class, RealtimeTranslationController.Failure.class},
+                    71L, 72L, failure);
+            require("上一条完整译文".equals(get("lastTranslationText")),
+                    "Failed partial restored an empty translation");
+            require("上一条完整译文".contentEquals(translationView().getText()),
+                    "Failed partial did not render the last committed translation");
+            call("stopTranslation");
+        }
+
+        void supersededRemotePartialRestoresCommittedTranslation() throws Exception {
+            prepareRemotePartial();
+            set("translationInFlight", true);
+            set("activeTranslationStable", false);
+            call("queueRecognizedTranslation",
+                    new Class<?>[]{String.class, boolean.class, String.class},
+                    "next complete source", true, "probe-stable");
+            require("上一条完整译文".equals(get("lastTranslationText")),
+                    "Stable preemption restored an empty translation");
+            require("上一条完整译文".contentEquals(translationView().getText()),
+                    "Stable preemption blanked the translation view");
+            call("stopTranslation");
+        }
+
+        private void prepareRemotePartial() throws Exception {
+            set("translationEnabled", true);
+            set("translationGeneration", 71L);
+            set("translationControllerEpoch", 72L);
+            set("activeTranslationControllerRequestId", 73L);
+            set("activeTranslationSource", "next source");
+            set("translationUnitEnded", true);
+            set("committedTranslationText", "上一条完整译文");
+            set("latestCommittedTranslationText", "上一条完整译文");
+            set("lastTranslationText", "上一条完整译文");
+            call("applyRemoteTranslationPartial",
+                    new Class<?>[]{long.class, long.class, long.class, String.class, String.class},
+                    71L, 72L, 73L, "next source", "新草稿");
+            require("新草稿".equals(get("lastTranslationText")), "Partial was not applied");
+            require("上一条完整译文".equals(get("committedTranslationText")),
+                    "Partial discarded the last committed translation");
+        }
+
+        private Object channel(String name) throws Exception {
+            Field field = OverlayWindow.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(window);
+        }
+
+        private Object channelField(String name, String fieldName) throws Exception {
+            Object channel = channel(name);
+            Field field = channel.getClass().getDeclaredField(fieldName);
+            field.setAccessible(true);
+            return field.get(channel);
+        }
+
+        private void setChannelField(String name, String fieldName, Object value) throws Exception {
+            Object channel = channel(name);
+            Field field = channel.getClass().getDeclaredField(fieldName);
+            field.setAccessible(true);
+            field.set(channel, value);
         }
 
         void menuButtonsReceiveTouches() throws Exception {

@@ -174,7 +174,7 @@ final class OverlayWindow {
 
     void setAppearance(int fontSize, int colorIndex, int color, boolean customColor, boolean shadow) {
         cancelCaptionAnimations();
-        activeFontSize = Math.max(18, Math.min(42, fontSize));
+        activeFontSize = AppSettings.clampSubtitleFontSize(fontSize);
         activeColorIndex = SubtitleColorPalette.clampIndex(colorIndex);
         activeSubtitleColor = color;
         activeCustomColor = customColor;
@@ -913,7 +913,7 @@ final class OverlayWindow {
     }
 
     private void changeFontSize(int delta) {
-        activeFontSize = Math.max(18, Math.min(42, activeFontSize + delta));
+        activeFontSize = AppSettings.clampSubtitleFontSize(activeFontSize + delta);
         SettingsBridge.putInt(context, AppSettings.PREF_FONT_SIZE, activeFontSize);
         applyCaptionAppearance();
         renderSubtitleText();
@@ -923,10 +923,10 @@ final class OverlayWindow {
 
     private void updateFontSizeButtonState() {
         if (decreaseFontButton != null) {
-            decreaseFontButton.setEnabled(activeFontSize > 18);
+            decreaseFontButton.setEnabled(activeFontSize > AppSettings.MIN_FONT_SIZE_SP);
         }
         if (increaseFontButton != null) {
-            increaseFontButton.setEnabled(activeFontSize < 42);
+            increaseFontButton.setEnabled(activeFontSize < AppSettings.MAX_FONT_SIZE_SP);
         }
     }
 
@@ -1071,6 +1071,8 @@ final class OverlayWindow {
         }
         String newStr = text == null ? "" : text.trim();
         if (TextUtils.equals(channel.latestText, newStr) && TextUtils.equals(view.getText(), newStr)) {
+            channel.currentUnitId = unitId;
+            channel.currentVersion = version;
             return;
         }
         channel.latestText = newStr;
@@ -1151,18 +1153,20 @@ final class OverlayWindow {
     }
 
     private void cancelCaptionAnimations() {
-        if (subtitleView != null) {
-            subtitleView.animate().cancel();
-            subtitleView.setAlpha(1f);
-            subtitleView.setTranslationY(0f);
+        cancelCaptionAnimation(subtitleView, recognitionChannel);
+        cancelCaptionAnimation(translationView, translationChannel);
+    }
+
+    private static void cancelCaptionAnimation(TextView view, CaptionChannel channel) {
+        if (view != null) {
+            view.animate().cancel();
+            if (!TextUtils.equals(view.getText(), channel.latestText)) {
+                view.setText(channel.latestText);
+            }
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
         }
-        if (translationView != null) {
-            translationView.animate().cancel();
-            translationView.setAlpha(1f);
-            translationView.setTranslationY(0f);
-        }
-        recognitionChannel.isAnimating = false;
-        translationChannel.isAnimating = false;
+        channel.isAnimating = false;
     }
 
     private void applyCaptionAppearance() {
@@ -1272,25 +1276,17 @@ final class OverlayWindow {
                 - overlayRoot.getPaddingLeft() - overlayRoot.getPaddingRight()
                 - subtitleView.getPaddingLeft() - subtitleView.getPaddingRight());
         int visibleLines = Math.max(1, subtitleView.getMaxLines());
-        String display;
-        if (visibleLines >= 2) {
-            // For standard viewing with 2+ lines, preserve the complete natural utterance
-            // rather than mangling the beginning with leading ellipses.
-            display = lastRecognitionText;
-        } else {
-            // Constrained single-line fallback (for fixture / narrow probe compatibility)
-            display = OverlayCaptionDisplayPolicy.recognitionText(
-                    lastRecognitionText, value -> StaticLayout.Builder.obtain(
-                                    value, 0, value.length(), subtitleView.getPaint(), availableTextWidth)
-                            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                            .setIncludePad(subtitleView.getIncludeFontPadding())
-                            .setTextDirection(subtitleView.getTextMetricsParams().getTextDirection())
-                            .setBreakStrategy(subtitleView.getBreakStrategy())
-                            .setHyphenationFrequency(subtitleView.getHyphenationFrequency())
-                            .setLineSpacing(subtitleView.getLineSpacingExtra(),
-                                    subtitleView.getLineSpacingMultiplier())
-                            .build().getLineCount() <= visibleLines, menuExpanded);
-        }
+        String display = OverlayCaptionDisplayPolicy.recognitionText(
+                lastRecognitionText, value -> StaticLayout.Builder.obtain(
+                                value, 0, value.length(), subtitleView.getPaint(), availableTextWidth)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setIncludePad(subtitleView.getIncludeFontPadding())
+                        .setTextDirection(subtitleView.getTextMetricsParams().getTextDirection())
+                        .setBreakStrategy(subtitleView.getBreakStrategy())
+                        .setHyphenationFrequency(subtitleView.getHyphenationFrequency())
+                        .setLineSpacing(subtitleView.getLineSpacingExtra(),
+                                subtitleView.getLineSpacingMultiplier())
+                        .build().getLineCount() <= visibleLines, menuExpanded);
         renderCaptionChannel(subtitleView, recognitionChannel, unitId, version, display);
     }
 

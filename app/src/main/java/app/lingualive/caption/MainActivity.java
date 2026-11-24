@@ -81,8 +81,6 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     private static final int MEDIA_PROJECTION_REQUEST = 1004;
     private static final int IMPORT_TRANSLATION_DIRECTORY_REQUEST = 1005;
     private static final int NOTIFICATION_REQUEST = 1006;
-    private static final int MIN_FONT_SIZE_SP = 14;
-    private static final int MAX_FONT_SIZE_SP = 32;
     private static final String STATE_SELECTED_MAIN_PAGE = "selected_main_page";
     private static final String STATE_CAPTURE_PERMISSION_STAGE = "capture_permission_stage";
     private static final String STATE_PENDING_CAPTURE_GENERATION = "pending_capture_generation";
@@ -3755,7 +3753,7 @@ public final class MainActivity extends Activity implements ModelOperationCoordi
     }
 
     private int currentFontSize() {
-        return clamp(preferences.getInt(PREF_FONT_SIZE, 18), MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP);
+        return clampSubtitleFontSize(preferences.getInt(PREF_FONT_SIZE, 18));
     }
 
     private boolean isTextShadowEnabled() {

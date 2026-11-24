@@ -1,10 +1,12 @@
 # LinguaLive 开发交接
 
 本文是新开发会话的首要入口，描述当前实现而不是历史设想。文档已经同步到
-`0.3.32 (47)` 发布基线；如果当前 `HEAD` 已经包含后续提交，先检查该版本之后的差异，
+`0.3.33 (48)` 发布基线；如果当前 `HEAD` 已经包含后续提交，先检查该版本之后的差异，
 再更新本文中的状态。
 
-工作区另含 2026-11-24 的链路修复、人声检测和后台运行设置、排版测量优化，见本文最近验证基线及 `CHANGELOG.md`。
+`0.3.33 (48)` 包含 `v0.3.32` 之后的全部本轮变化：`ce97d2a` 的链路修复与职责提取、
+`3e03826` 的卡片界面及字幕调度调整，以及后续 6 项回归修复。
+逐项变化及验证见本文最近验证基线和 `CHANGELOG.md`。
 
 ## 1. 新会话先做什么
 
@@ -38,7 +40,7 @@ git diff --stat
 | 项目 | 当前值 |
 | --- | --- |
 | 应用 ID | `app.lingualive.caption` |
-| 版本 | `0.3.32 (47)` |
+| 版本 | `0.3.33 (48)` |
 | 最低 Android | API 29 |
 | 目标 Android | API 35 |
 | 编译 SDK | API 36 |
@@ -83,8 +85,10 @@ git diff --stat
 - 离线推理窗口队列有界且 endpoint 优先，避免慢设备无限积压旧字幕。
   同一语段的旧 correction 会被替换；队列满时优先淘汰 partial、再淘汰 correction，
   correction 本身不会触发会话终止。仅当队列被 endpoint 占满时等待腾出空间，
-  等待预算为 `max(0, 3000ms - 最老 endpoint 排队时长)`；仍无空间才报过载。
-  这是有界退让，不保证性能持续不足时无限保留音频；停止会唤醒等待并禁止重新入队。
+  等待预算为 `max(0, 3000ms - 最老 endpoint 排队时长)`；仍无空间则淘汰最旧任务，
+  尝试加入当前窗口并继续采集。worker 在还有后续任务时跳过排队超过 15 秒的窗口，
+  以追赶当前音频；持续性能不足时可能漏掉旧片段。停止会唤醒等待并禁止重新入队。
+- 在线识别在当前段积累至少 2 秒音频后才将 partial 标为可翻译草稿，识别文字仍可先行显示。
 - 离线和在线采集共用 `PcmFrameReader`：把 `READ_NON_BLOCKING` 短读拼成
   1600 样本（100 ms）帧，VAD 连续次数、静音间隔和在线队列容量以完整帧为单位。
   graceful stop 的不足一帧尾音按实际样本数送入离线 STOP endpoint 或在线队列，
@@ -121,7 +125,9 @@ git diff --stat
   API Key。OpenAI 项默认 Base URL 为 `https://api.deepseek.com`、默认模型为
   `deepseek-flash`，请求时自动在 Base URL 后补 `/responses`。应用不附带密钥。
 - 远程翻译只发送识别文字和必要上下文，不发送音频；SSE 增量译文会更新当前 draft，
-  最终结果再提交为正式字幕。
+  最终结果再提交为正式字幕。译文按当前字幕单元替换显示，草稿不与旧正式译文拼接。
+  新字幕单元的草稿另行保留上一条 committed 译文，
+  请求失败或稳定请求抢占草稿时回退到该完整译文，直到新稳定结果替换它。
 - Responses 请求使用 `instructions`、字符串 `input`、`stream:true`、
   `max_output_tokens:512` 和 `store:false`；只累积 `response.output_text.delta`，
   `response.output_text.done` 仅在没有 delta 时兜底，`response.completed` 才算成功完成。
@@ -129,7 +135,9 @@ git diff --stat
 - `response.incomplete`、`response.failed` 和 `error` 不会提交已累积的半截译文；其中
   `incomplete_details.reason=max_output_tokens` 归类为输出截断。
 - 远程 stable/draft 单次输入上限分别为 120/64 字符；本地语义模型仍使用较短的
-  48/32 字符策略。
+  100/64 字符阈值，优先切分位置从 36 调整为 60；句末仍可立即提交待译尾部。
+- 远程草稿要求至少 12 个 CJK 字符或 5 词；包含软分隔或句末边界时，要求降为
+  6 个 CJK 字符或 3 词。在线识别的 2 秒草稿门槛与该内容门槛分别检查。
 - stable 请求优先且可重试，draft 可替换；旧代次和旧请求的结果不得覆盖新字幕。
 - stable 请求按识别事件 key 去重，不按当前在途请求的文字去重，连续重复的独立句子均可入队。
 - `StableSourceBuffer.append()` 接收已去重的稳定增量，直接追加以保留实际重复词；
@@ -156,10 +164,16 @@ git diff --stat
 - `TranslationPageMeasureCache` 在主线程缓存最多 32 个文本的行数；文字宽度、
   `TextView.getTextMetricsParams()` 或字体内边距改变时清空。可见行数在每次调用时重新判断，
   不缓存分页是否容纳的布尔值，保证菜单展开、字号调整和窗口缩放后结果有效。
-- 相同原文或译文不重复调用 `TextView.setText()`。性能改进的自动化证据是减少重复测量，
+- 原文与译文分别按字幕单元标识判断换句，同一单元的文字重写保持原地更新。
+  相同原文或译文不重复调用 `TextView.setText()`，但仍更新单元标识和版本。
+  取消换句动画时将最新文字立即写回 TextView。性能改进的自动化证据是减少重复测量，
   尚无本轮设备帧耗时数据。
 - 原文后缀按实际 StaticLayout 容量截取；首条非空译文按即将显示时的行数分页，
   重新排版时保留最新正式译文尾页。独立 stable 译文不按文字后缀去重。
+- 设置页与悬浮窗共享 18–42 sp 字号边界，保存的有效大字号不被设置页截小。
+- 默认字号为 18 sp，深色半透明圆角背景下突出译文，原文采用辅助字号。
+  横屏默认宽度为安全区域的约 76%；旋转时根据安全区域及锁定状态重新适配窗口。
+  不同字幕单元的上滑动画采用 600 ms 冷却，同一单元改写不等待冷却。
 - 菜单和色条的可点击区域不参与缩放命中；外观应用使用独立 action，未采集时可更新预览，
   采集中只更新外观。窗口重建的四个几何键统一通过 SettingsBridge 读取。
 
@@ -191,6 +205,10 @@ WebSocket 字幕协议或自托管服务端。
 
 所有 Java 主代码当前集中在 `app.lingualive.caption` 包。增加新类前先确认能否归入现有
 链路；不要仅为了分层而重写包结构。
+
+实时字幕、模型和设置页采用统一卡片布局。CPU 默认策略以性能核为候选，
+ASR 和 llama.cpp 目标各 3 个核心、Marian/Bergamot 目标 2 个核心；核心不足时缩减，
+条件允许时将 ASR 与 llama.cpp 分开。有效用户选择按模型与角色恢复，不强制替换小核选择。
 
 模型后台任务只接收已选模型、语言、CPU 配置和 application 的文档解析器，不持有
 Activity 或 View。`ModelOperationCoordinator` 保留进程内任务状态；新 Activity 的
@@ -259,8 +277,29 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ## 6. 最近验证基线
 
+2026-11-24 对 `3e03826` 的 6 项回归完成修复：
+
+- 原文在单行和多行窗口均按实际排版容量显示最新尾部。
+- 新字幕单元的草稿不再清空上一条正式译文，失败和稳定请求抢占均可恢复完整译文。
+- 设置页和悬浮窗统一为 18–42 sp；有效 CPU 核心选择按保存值恢复，包括显式选择的小核。
+- 取消字幕动画时立即显示最新文本；相同文字的新单元仍推进标识与版本，避免后续误滚动。
+
+本轮 51 个测试类、384 项 JVM 测试通过，失败、错误和跳过均为 0；lint 为 0 错误、
+41 条警告。Debug、Release、androidTest 构建及三个 APK 的正式证书核验通过。
+新增 7 项 JVM 回归覆盖字号边界和 CPU 选择持久化；另从生产源码提取渲染、取消动画
+和远程草稿方法，5 组主机回归通过。该主机测试使用模拟 View，不替代 Android 实际动画。
+Android 窗口探针从 9 项扩展至 14 项，新增多行尾页、重复文本单元、取消动画、
+翻译失败回退和稳定请求抢占检查，经无线 ADB 在 Redmi K20 Pro Premium Edition
+（Android 11）全部通过。修复版使用正式签名覆盖安装，设备 APK 摘要与本地构建一致；
+复用独立 validation 测试包，默认 androidTest 构建输出已恢复。
+测试后恢复原 ReazonSpeech 日语识别、OPUS-MT 日译中和内部音频采集，
+返回原视频页面；模型、CPU、外观及窗口几何等 21 项设置核对一致。
+停止和恢复使采集代次从 189 正常递增至 191，最终 desired 为 true、运行状态为 running。
+构建日志、主机回归和 APK 证书摘要见 `artifacts/review-fixes/2026-11-24/`。
+本轮无线设备的安装、14 项探针结果及设置对照见该目录下的 `wireless-device/`。
+
 2026-11-24 全链路审查的 7 项 P1、26 项 P2 已修复，逐项对照见
-`chain-repair-2026-11-24.md`。随后完成职责提取，最新结果为 50 个测试类、
+`chain-repair-2026-11-24.md`。随后完成职责提取，当时结果为 50 个测试类、
 377 项 JVM 单测全部通过，
 失败、错误和跳过均为 0；lint 为 0 错误、41 条警告。Debug、Release、androidTest
 构建通过且正式证书一致，Release 混淆后的 sherpa JNI 字段检查通过。
@@ -269,7 +308,7 @@ Bergamot 固定依赖干净重建并替换应用库，ASan/UBSan 下 500 轮竞�
 
 职责提取前后的物理行数（含空行）：
 
-| 文件 | 提取前 | 当前 |
+| 文件 | 提取前 | 职责提取完成时 |
 | --- | ---: | ---: |
 | `MainActivity.java` | 4247 | 3752 |
 | `SubtitleOverlayService.java` | 3487 | 2322 |
@@ -309,8 +348,9 @@ Activity 对应控制器重建后的结果消费，以及不重复刷新。清�
 应用页面和导入复制期间的旋转已通过。复现记录见
 `artifacts/maintainability/2026-11-24/unlocked/standalone-saf-rotation.json`。
 
-新增工作流已完成本地配置检查，所用 Action 标签存在；尚未提交或推送，
-因此未触发 GitHub Actions 远端运行。
+新增工作流已完成本地配置检查，所用 Action 标签存在，已纳入 `ce97d2a`。
+远端检查由 `main` 推送触发；发布时同时核对该提交的 Android Checks 与版本 tag 的
+Android Release 运行结果。
 
 职责提取前的链路修复真机回归：
 

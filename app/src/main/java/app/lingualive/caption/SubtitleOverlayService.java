@@ -890,7 +890,6 @@ public final class SubtitleOverlayService extends Service {
                                     translationUnitId++;
                                     translationVersion = 0L;
                                     translationUnitEnded = false;
-                                    committedTranslationText = "";
                                     draftTranslationText = "";
                                 }
                                 translationVersion++;
@@ -967,7 +966,6 @@ public final class SubtitleOverlayService extends Service {
             translationUnitId++;
             translationVersion = 0L;
             translationUnitEnded = false;
-            committedTranslationText = "";
             draftTranslationText = "";
         }
         translationVersion++;

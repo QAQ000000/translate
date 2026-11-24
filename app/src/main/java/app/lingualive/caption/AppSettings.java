@@ -48,6 +48,8 @@ final class AppSettings {
     static final String PREF_DIAGNOSTIC_TRANSLATION_LOG_URI = "diagnostic_translation_log_uri";
     static final String PREF_DIAGNOSTIC_LOG_SESSION = "diagnostic_log_session_files";
     static final String PREF_FONT_SIZE = "font_size";
+    static final int MIN_FONT_SIZE_SP = 18;
+    static final int MAX_FONT_SIZE_SP = 42;
     static final String PREF_LOCKED = "locked";
     static final String PREF_AUTO_SHOW_OVERLAY = "auto_show_overlay";
     static final String PREF_PREVIEW_TEXT = "preview_text";
@@ -57,6 +59,10 @@ final class AppSettings {
     static final String PREF_OVERLAY_HEIGHT = "overlay_height";
     static final String AUDIO_MICROPHONE = "microphone";
     static final String AUDIO_INTERNAL = "internal";
+
+    static int clampSubtitleFontSize(int size) {
+        return Math.max(MIN_FONT_SIZE_SP, Math.min(MAX_FONT_SIZE_SP, size));
+    }
 
     private AppSettings() {
     }
